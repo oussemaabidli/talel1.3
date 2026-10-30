@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useStore } from '../../store/useStore';
 import { clientApiRoutes } from '../../api/client';
@@ -46,8 +46,25 @@ export const ClientCreateRequest: React.FC = () => {
   const [location, setLocation] = useState<string>(currentClient.city || '');
   const [governorate, setGovernorate] = useState('');
   const [governorates, setGovernorates] = useState<string[]>([]);
+  const [governoratesLoading, setGovernoratesLoading] = useState(true);
+  const [governoratesError, setGovernoratesError] = useState('');
 
-  useEffect(() => { clientApiRoutes.governorates().then(setGovernorates).catch((e) => addToast('error', e instanceof Error ? e.message : 'Could not load Tunisian governorates.')); }, [addToast]);
+  const loadGovernorates = useCallback(async () => {
+    setGovernoratesLoading(true);
+    setGovernoratesError('');
+    try {
+      const names = await clientApiRoutes.governorates();
+      setGovernorates(names.filter((name) => typeof name === 'string' && name.trim().length > 0));
+      if (names.length === 0) setGovernoratesError('No active governorates are available. Try again later.');
+    } catch (error) {
+      setGovernorates([]);
+      setGovernoratesError(error instanceof Error ? error.message : 'Could not load Tunisian governorates.');
+    } finally {
+      setGovernoratesLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { void loadGovernorates(); }, [loadGovernorates]);
 
   const handlePhotoSelection = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const input = event.currentTarget;
@@ -141,7 +158,7 @@ export const ClientCreateRequest: React.FC = () => {
       return;
     }
     if (!governorates.includes(governorate)) {
-      addToast('error', 'Select a Tunisian governorate.');
+      addToast('error', governoratesError || 'Select a Tunisian governorate.');
       setCurrentStep(4);
       return;
     }
@@ -153,7 +170,7 @@ export const ClientCreateRequest: React.FC = () => {
     setIsPublishing(true);
     try {
       const saved = await clientApiRoutes.createRequest({ partName: partName.trim(), category: category.trim(), oemReference: referenceUnavailable ? undefined : referenceNumber.trim(), referenceUnavailable, vehicleMake: finalVehicle.brand.trim(), vehicleModel: finalVehicle.model.trim(), vehicleEngine: finalVehicle.engine.trim() || undefined, vehicleYear: finalVehicle.year || undefined, governorate, location: location.trim(), photoIds: requestPhotos.map((photo) => photo.id), condition: condition.toUpperCase(), quantity, description: [description.trim(), additionalRequirements.trim()].filter(Boolean).join('\n\nAdditional requirements: '), minBudget, maxBudget, deliveryMethod }, submissionKey.current);
-      addRequest({ id: saved.id, clientId: currentClient.id, clientName: currentClient.name, vehicle: { ...finalVehicle, brand: saved.vehicleMake, model: saved.vehicleModel, engine: saved.vehicleEngine ?? '', year: saved.vehicleYear ?? 0 }, category: saved.category, partName: saved.partName, referenceNumber: saved.oemReference, referenceUnavailable: saved.referenceUnavailable, quantity: saved.quantity, condition: String(saved.condition).toLowerCase() as PartCondition, description: saved.description, images: (saved.images ?? []).map((image: { id: string }) => image.id), minBudget: Number(saved.minBudget ?? 0), maxBudget: Number(saved.maxBudget ?? 0), deliveryMethod: (saved.deliveryMethod ?? deliveryMethod) as DeliveryMethod, location: saved.location ?? '', governorate: saved.governorate, status: String(saved.status).toLowerCase() as any, offersCount: saved._count?.offers ?? 0, createdAt: saved.createdAt, updatedAt: saved.updatedAt });
+      addRequest({ id: saved.id, clientId: currentClient.id, clientName: currentClient.name, vehicle: { ...finalVehicle, brand: saved.vehicleMake, model: saved.vehicleModel, engine: saved.vehicleEngine ?? '', year: saved.vehicleYear ?? 0 }, category: typeof saved.category === 'string' ? saved.category : saved.category?.name ?? category.trim(), partName: saved.partName, referenceNumber: saved.oemReference, referenceUnavailable: saved.referenceUnavailable, quantity: saved.quantity, condition: String(saved.condition).toLowerCase() as PartCondition, description: saved.description, images: (saved.images ?? []).map((image: { id: string }) => image.id), minBudget: Number(saved.minBudget ?? 0), maxBudget: Number(saved.maxBudget ?? 0), deliveryMethod: (saved.deliveryMethod ?? deliveryMethod) as DeliveryMethod, location: saved.location ?? '', governorate: saved.governorate, status: String(saved.status).toLowerCase() as any, offersCount: saved._count?.offers ?? 0, createdAt: saved.createdAt, updatedAt: saved.updatedAt });
       addToast('success', 'Request published successfully.'); navigate('/client/requests');
     } catch (e) { addToast('error', e instanceof Error ? e.message : 'Request could not be published.'); }
     finally { setIsPublishing(false); }
@@ -461,10 +478,14 @@ export const ClientCreateRequest: React.FC = () => {
 
             <div>
               <label className="label" htmlFor="request-governorate">Governorate <span aria-hidden="true">*</span></label>
-              <select id="request-governorate" value={governorate} onChange={(e) => setGovernorate(e.target.value)} className="input-field" required aria-required="true">
-                <option value="">Select a governorate</option>
+              <select id="request-governorate" value={governorate} onChange={(e) => setGovernorate(e.target.value)} className="input-field" required aria-required="true" disabled={governoratesLoading || governorates.length === 0}>
+                <option value="">{governoratesLoading ? 'Loading governorates…' : 'Select a governorate'}</option>
                 {governorates.map((name) => <option key={name} value={name}>{name}</option>)}
               </select>
+              {governoratesError && <div role="alert" className="mt-2 flex items-center gap-2 text-xs text-red-700">
+                <span>{governoratesError}</span>
+                <button type="button" className="font-semibold underline" onClick={() => void loadGovernorates()}>Retry</button>
+              </div>}
             </div>
             <div>
               <label className="label" htmlFor="request-location">City or address <span aria-hidden="true">*</span></label>

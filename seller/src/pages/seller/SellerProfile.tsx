@@ -35,28 +35,9 @@ export const SellerProfile: React.FC = () => {
       setBusinessPhone(data.businessPhone ?? '');
       setSpecialties(data.specialties.join(', '));
       setLoadError('');
-    } catch {
-      const current = useStore.getState().currentSeller;
-      const fallback: Profile = {
-        name: current.name,
-        shopName: current.shopName,
-        description: current.shopDescription,
-        address: current.address,
-        city: current.city,
-        specialties: current.specialties,
-        businessPhone: current.phone,
-        verificationStatus: current.isVerified ? 'verified' : 'pending',
-        user: { email: current.email, phone: current.phone }
-      };
-      setProfile(fallback);
-      setName(fallback.name);
-      setShopName(fallback.shopName);
-      setDescription(fallback.description);
-      setAddress(fallback.address ?? '');
-      setCity(fallback.city ?? '');
-      setBusinessPhone(fallback.businessPhone ?? '');
-      setSpecialties(fallback.specialties.join(', '));
-      setLoadError('');
+    } catch (error) {
+      setProfile(null);
+      setLoadError(error instanceof ApiError ? error.message : 'Unable to load the seller profile.');
     } finally {
       setLoading(false);
     }
@@ -70,11 +51,11 @@ export const SellerProfile: React.FC = () => {
     try {
       const result = await api.patch<{ data: Profile }>('/seller/profile', { name, shopName, description, address, city, businessPhone: businessPhone || undefined, specialties: specialties.split(',').map((value) => value.trim()).filter(Boolean) });
       if (profile) setProfile({ ...profile, ...result.data });
-    } catch {
-      if (profile) setProfile({ ...profile, name, shopName, description, address, city, businessPhone, specialties: specialties.split(',').map((value) => value.trim()).filter(Boolean) });
-    } finally {
       updateSeller({ name, shopName, shopDescription: description, address, city, specialties: specialties.split(',').map((value) => value.trim()).filter(Boolean) });
       addToast('success', 'Shop profile updated successfully');
+    } catch (error) {
+      addToast('error', error instanceof ApiError ? error.message : 'Unable to save the seller profile.');
+    } finally {
       setSaving(false);
     }
   };

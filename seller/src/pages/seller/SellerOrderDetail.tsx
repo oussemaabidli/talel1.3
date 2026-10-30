@@ -34,7 +34,7 @@ export const SellerOrderDetail: React.FC = () => {
         const request = raw.request as Record<string, unknown>;
         const events = (raw.events as Array<Record<string, unknown>>) || [];
         const status = String(raw.status).toLowerCase();
-        const mapped: Order = { id: String(raw.id), requestId: String(raw.requestId), offerId: String(raw.offerId), clientId: '', clientName: 'Marketplace customer', sellerId: '', sellerName: '', sellerShop: '', partName: String(offer.partName), partBrand: String(offer.brand), referenceNumber: String(offer.referenceNumber), condition: String(offer.condition).toLowerCase() as Order['condition'], quantity: Number(offer.quantity), price: Number(offer.price), deliveryCost: Number(offer.deliveryFee), totalAmount: Number(raw.totalAmount), deliveryMethod: 'unknown', location: String(request.location || ''), status: (status === 'dispatched' ? 'delivery' : status) as OrderStatus, timeline: events.map((event) => { const itemStatus = String(event.status).toLowerCase(); return { status: (itemStatus === 'dispatched' ? 'delivery' : itemStatus) as OrderStatus, label: itemStatus.replaceAll('_', ' '), date: String(event.createdAt), description: String(event.note || ''), completed: true }; }), createdAt: String(raw.createdAt), updatedAt: String(raw.updatedAt) };
+        const mapped: Order = { id: String(raw.id), requestId: String(raw.requestId), offerId: String(raw.offerId), clientId: '', clientName: 'Marketplace customer', sellerId: '', sellerName: '', sellerShop: '', partName: String(offer.partName), partBrand: String(offer.brand), referenceNumber: String(offer.referenceNumber), condition: String(offer.condition).toLowerCase() as Order['condition'], quantity: Number(offer.quantity), price: Number(offer.price), deliveryCost: Number(offer.deliveryFee), totalAmount: Number(raw.total ?? raw.totalAmount), deliveryMethod: 'unknown', location: String(request.location || ''), status: (status === 'dispatched' ? 'delivery' : status) as OrderStatus, timeline: events.map((event) => { const itemStatus = String(event.toState ?? event.status).toLowerCase(); return { status: (itemStatus === 'dispatched' ? 'delivery' : itemStatus) as OrderStatus, label: itemStatus.replaceAll('_', ' '), date: String(event.createdAt), description: String(event.note || ''), completed: true }; }), createdAt: String(raw.createdAt), updatedAt: String(raw.updatedAt) };
         const rawConversation = conversationResult.data.find((item) => item.orderId === id);
         let mappedConversation: Conversation | undefined;
         if (rawConversation) {
@@ -42,16 +42,10 @@ export const SellerOrderDetail: React.FC = () => {
           mappedConversation = { id: String(rawConversation.id), contextType: 'order', contextId: id, contextLabel: `Order #${id}`, participants: [], messages: messages.map((message) => { const mine = message.senderId === userResult.data.id; return { id: String(message.id), contextType: 'order', contextId: id, contextLabel: `Order #${id}`, senderId: String(message.senderId), senderName: mine ? 'You' : 'Marketplace participant', senderRole: mine ? 'seller' : 'client', senderAvatar: '', content: String(message.body), timestamp: String(message.createdAt), isRead: false }; }), lastMessage: '', lastMessageTime: '', unreadCount: 0 };
         }
         setOrder(mapped); setConversation(mappedConversation); useStore.setState((state) => ({ orders: [mapped, ...state.orders.filter((item) => item.id !== mapped.id)] })); setLoadError('');
-      }).catch(() => {
-        const storeOrder = useStore.getState().orders.find((o) => o.id === id);
-        if (storeOrder) {
-          setOrder(storeOrder);
-          const storeConv = isSellerVerified ? useStore.getState().conversations.find((c) => c.contextId === id || c.id === id) : undefined;
-          setConversation(storeConv);
-          setLoadError('');
-        } else {
-          setLoadError('Order Not Found');
-        }
+      }).catch((error) => {
+        setOrder(null);
+        setConversation(undefined);
+        setLoadError(error instanceof ApiError ? error.message : 'Could not load the latest order state. Check your connection and retry.');
       }).finally(() => setLoading(false));
   }, [id, isSellerVerified]);
 
@@ -73,26 +67,12 @@ export const SellerOrderDetail: React.FC = () => {
     try {
       const status = nextStatus === 'delivery' ? 'DISPATCHED' : nextStatus.toUpperCase();
       const result = await api.post<{ data: { status: string; updatedAt: string } }>(`/seller/orders/${order.id}/events`, { status });
-      setOrder({ ...order, status: nextStatus, updatedAt: result.data.updatedAt });
+      setOrder({ ...order, status: nextStatus, updatedAt: result.data.updatedAt, timeline: [...order.timeline.filter((event) => event.status !== nextStatus), { status: nextStatus, label: nextStatus.replace('_', ' '), date: result.data.updatedAt, description: '', completed: true }] });
       useStore.setState((state) => ({ orders: state.orders.map((item) => item.id === order.id ? { ...item, status: nextStatus, updatedAt: result.data.updatedAt } : item) }));
       addToast('success', `Order #${order.id} status updated to: ${nextStatus.replace('_', ' ')}`);
       setConfirmStatusModal(null);
-    } catch {
-      const now = new Date().toISOString();
-      const updatedTimeline = [
-        ...(order.timeline || []),
-        {
-          status: nextStatus,
-          label: nextStatus.replace('_', ' '),
-          date: now,
-          description: `Status changed to ${nextStatus.replace('_', ' ')} by seller`,
-          completed: true
-        }
-      ];
-      setOrder({ ...order, status: nextStatus, timeline: updatedTimeline, updatedAt: now });
-      useStore.getState().updateOrderStatus(order.id, nextStatus);
-      addToast('success', `Order #${order.id} status updated to: ${nextStatus.replace('_', ' ')}`);
-      setConfirmStatusModal(null);
+    } catch (error) {
+      addToast('error', error instanceof ApiError ? error.message : 'Order status was not confirmed by the server. Reload the order before retrying.');
     }
   };
 

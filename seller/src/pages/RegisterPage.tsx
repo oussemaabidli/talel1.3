@@ -2,9 +2,9 @@ import React, { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Check, FileUp, Store } from 'lucide-react';
 import { api, ApiError } from '../api/client';
-import { useStore } from '../store/useStore';
 
 const steps = ['Compte', 'Entreprise', 'Activité', 'Documents & envoi'];
+const documentKindById: Record<string, string> = { rneDoc: 'RNE_DOC', taxDoc: 'TAX_DOC', addressDoc: 'ADDRESS_DOC', authorizationDoc: 'AUTHORIZATION_DOC' };
 const fieldClass = 'w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10';
 const labelClass = 'mb-1.5 block text-sm font-medium text-slate-700';
 
@@ -19,17 +19,16 @@ const RegisterPage: React.FC = () => {
   const [documentErrors, setDocumentErrors] = useState<Record<string, string>>({});
   const [uploadedDocuments, setUploadedDocuments] = useState<Record<string, string>>({});
   const formRef = useRef<HTMLFormElement>(null);
-  const login = useStore((state) => state.login);
 
   const selectDocument = (id: string, file?: File) => {
     if (!file) return true;
     const validTypes = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
     const validExtensions = /\.(pdf|jpe?g|png|webp)$/i.test(file.name);
-    if ((!validTypes.includes(file.type) && !validExtensions) || file.size > 10 * 1024 * 1024) {
+    if ((!validTypes.includes(file.type) && !validExtensions) || file.size > 5 * 1024 * 1024) {
       setDocumentErrors((current) => ({
         ...current,
-        [id]: file.size > 10 * 1024 * 1024
-          ? 'Chaque fichier doit faire 10 Mo maximum.'
+        [id]: file.size > 5 * 1024 * 1024
+          ? 'Chaque fichier doit faire 5 Mo maximum.'
           : 'Choisissez un fichier PDF, JPG, PNG ou WebP.',
       }));
       return false;
@@ -43,7 +42,7 @@ const RegisterPage: React.FC = () => {
 
   const removeDocument = async (id: string) => {
     if (accountCreated && uploadedDocuments[id]) {
-      try { await api.delete(`/seller/documents/${encodeURIComponent(id)}`); }
+      try { await api.delete(`/seller/documents/${encodeURIComponent(documentKindById[id] ?? id)}`); }
       catch (error) { setMessage(error instanceof ApiError ? error.message : 'Impossible de retirer le document du serveur.'); return; }
     }
     setDocuments((current) => {
@@ -98,12 +97,11 @@ const RegisterPage: React.FC = () => {
       if (!wasAccountCreated) {
         wasAccountCreated = true;
         setAccountCreated(true);
-        login('seller', false);
       }
       for (const [id, file] of Object.entries(documents)) {
         const fingerprint = `${file.name}:${file.size}:${file.lastModified}`;
         if (uploadedDocuments[id] === fingerprint) continue;
-        await api.upload(`/seller/documents/${encodeURIComponent(id)}`, file);
+        await api.upload(`/seller/documents?kind=${encodeURIComponent(documentKindById[id] ?? id)}`, file);
         setUploadedDocuments((current) => ({ ...current, [id]: fingerprint }));
       }
       setMessage('');
@@ -142,9 +140,9 @@ const RegisterPage: React.FC = () => {
                 <div><label className={labelClass} htmlFor="representativeRole">Fonction</label><select className={fieldClass} id="representativeRole" name="representativeRole" required defaultValue=""><option value="" disabled>Choisir une fonction</option><option>Propriétaire</option><option>Gérant(e)</option><option>Représentant(e) autorisé(e)</option><option>Autre</option></select></div>
                 <div><label className={labelClass} htmlFor="phone">Téléphone (+216)</label><input className={fieldClass} id="phone" name="phone" type="tel" required pattern="(?:\+216\s*)?[2-9](?:\s?\d){7}" placeholder="+216 22 345 678" autoComplete="tel" /></div>
                 <div className="sm:col-span-2"><label className={labelClass} htmlFor="email">E-mail professionnel</label><input className={fieldClass} id="email" name="email" type="email" required placeholder="vous@entreprise.tn" autoComplete="email" /></div>
-                <div><label className={labelClass} htmlFor="password">Mot de passe</label><input className={fieldClass} id="password" name="password" type="password" minLength={10} required autoComplete="new-password" /></div>
-                <div><label className={labelClass} htmlFor="confirmPassword">Confirmer le mot de passe</label><input className={fieldClass} id="confirmPassword" name="confirmPassword" type="password" minLength={10} required autoComplete="new-password" /></div>
-                <p className="sm:col-span-2 text-xs leading-5 text-slate-500">Choisissez au moins 10 caractères. Le serveur stocke uniquement une empreinte sécurisée du mot de passe.</p>
+                <div><label className={labelClass} htmlFor="password">Mot de passe</label><input className={fieldClass} id="password" name="password" type="password" minLength={12} required autoComplete="new-password" /></div>
+                <div><label className={labelClass} htmlFor="confirmPassword">Confirmer le mot de passe</label><input className={fieldClass} id="confirmPassword" name="confirmPassword" type="password" minLength={12} required autoComplete="new-password" /></div>
+                <p className="sm:col-span-2 text-xs leading-5 text-slate-500">Choisissez au moins 12 caractères. Le serveur stocke uniquement une empreinte sécurisée du mot de passe.</p>
               </section>}
               {step === 1 && <section className="grid gap-4 sm:grid-cols-2">
                 <div className="sm:col-span-2"><label className={labelClass} htmlFor="legalName">Raison sociale</label><input className={fieldClass} id="legalName" name="legalName" required /></div>
@@ -168,7 +166,7 @@ const RegisterPage: React.FC = () => {
                 <div className="sm:col-span-2"><label className={labelClass} htmlFor="brands">Marques de véhicules prises en charge</label><input id="brands" name="brands" className={fieldClass} placeholder="Ex. Renault, Peugeot, Volkswagen" /></div><div className="sm:col-span-2"><label className={labelClass} htmlFor="description">Description de l’activité</label><textarea id="description" name="description" rows={4} maxLength={1000} className={fieldClass} placeholder="Présentez votre entreprise et vos spécialités." /></div></div>
               </section>}
               {step === 3 && <section className="space-y-5">
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4"><h2 className="font-semibold text-slate-900">Documents de l’entreprise</h2><p className="mt-1 text-sm leading-6 text-slate-600">Les fichiers seront transmis au serveur privé après la création du compte. Formats acceptés : PDF, JPG, PNG et WebP ; 10 Mo maximum par fichier.</p></div>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4"><h2 className="font-semibold text-slate-900">Documents de l’entreprise</h2><p className="mt-1 text-sm leading-6 text-slate-600">Les fichiers seront transmis au serveur privé après la création du compte. Formats acceptés : PDF, JPG, PNG et WebP ; 5 Mo maximum par fichier.</p></div>
                 {[['rneDoc','Extrait RNE (si applicable)'],['taxDoc','Document d’identification fiscale (si applicable)'],['addressDoc','Justificatif d’adresse professionnelle (requis pour la validation)'],['authorizationDoc','Justificatif de représentation (si requis)']].map(([id, title]) => <div key={id}>
                   <label htmlFor={id} className={labelClass}>{title}</label>
                   <label htmlFor={id} className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-600 hover:border-emerald-500">

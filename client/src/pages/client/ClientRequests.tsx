@@ -10,6 +10,12 @@ import {
   Eye, XCircle, FileEdit, AlertTriangle
 } from 'lucide-react';
 
+const categoryName = (value: unknown): string => {
+  if (typeof value === 'string') return value;
+  if (value && typeof value === 'object' && 'name' in value && typeof value.name === 'string') return value.name;
+  return '';
+};
+
 export const ClientRequests: React.FC = () => {
   const navigate = useNavigate();
   const { currentClient, requests, updateRequest, clientDataLoadState, clientDataLoadErrors, addToast } = useStore();
@@ -40,7 +46,7 @@ export const ClientRequests: React.FC = () => {
         const query = search.toLowerCase();
         const matchPart = req.partName.toLowerCase().includes(query);
         const matchVehicle = `${req.vehicle.brand} ${req.vehicle.model}`.toLowerCase().includes(query);
-        const matchCategory = req.category.toLowerCase().includes(query);
+        const matchCategory = categoryName(req.category).toLowerCase().includes(query);
         const matchLocation = `${req.governorate ?? ''} ${req.location}`.toLowerCase().includes(query);
         const matchId = req.id.toLowerCase().includes(query);
         return matchPart || matchVehicle || matchCategory || matchLocation || matchId;
@@ -161,7 +167,7 @@ export const ClientRequests: React.FC = () => {
                     <td className="py-3.5 px-4">
                       <span className="font-medium text-navy-900">{req.partName}</span>
                       <p className="text-[11px] text-text-secondary">
-                        {req.category} • Qty: {req.quantity}
+                        {categoryName(req.category)} • Qty: {req.quantity}
                       </p>
                     </td>
                     <td className="py-3.5 px-4 text-xs font-semibold text-text-primary">

@@ -1,7 +1,7 @@
 import type { ActivityLog, Category, Client, Offer, Order, Seller, SparePartRequest, Transaction } from '../types';
 import { useStore } from '../store/useStore';
-const defaultApiHost = window.location.hostname || 'localhost';
-const configuredApiBase = import.meta.env.VITE_API_BASE_URL || `http://${defaultApiHost}:4000/api/v1`;
+const defaultApiHost = window.location.hostname === '127.0.0.1' ? '127.0.0.1' : 'localhost';
+const configuredApiBase = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || `http://${defaultApiHost}:4101/api/v1`;
 const apiBaseUrl = new URL(configuredApiBase, window.location.origin);
 if (window.location.hostname === '127.0.0.1' && apiBaseUrl.hostname === 'localhost') {
   apiBaseUrl.hostname = '127.0.0.1';
@@ -94,7 +94,14 @@ export async function getHostRegistration(userId: string) {
 }
 
 export async function listSellerDocuments(sellerId: string) {
-  return hostApi<HostSellerDocument[]>(`/host/sellers/${encodeURIComponent(sellerId)}/documents`);
+  const documents = await hostApi<HostSellerDocument[]>(`/host/sellers/${encodeURIComponent(sellerId)}/documents`);
+  const kindAliases: Record<string, string> = {
+    RNE_DOC: 'rneDoc',
+    TAX_DOC: 'taxDoc',
+    ADDRESS_DOC: 'addressDoc',
+    AUTHORIZATION_DOC: 'authorizationDoc',
+  };
+  return documents.map((document) => ({ ...document, kind: kindAliases[document.kind] ?? document.kind }));
 }
 
 export async function reviewSellerDocument(sellerId: string, documentId: string, status: 'approved' | 'rejected', rejectionReason?: string) {

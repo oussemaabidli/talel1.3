@@ -4,16 +4,25 @@
   "version": "1.0.0",
   "scripts": {
     "dev:server": "npm --prefix server run dev",
+    "dev:api": "npm --prefix server1.1 run dev",
     "dev:client": "npm --prefix client run dev",
     "dev:seller": "npm --prefix seller run dev",
     "dev:admin": "npm --prefix admin run dev",
     "build:server": "npm --prefix server run build",
+    "build:api": "npm --prefix server1.1 run build",
     "build:client": "npm --prefix client run build",
     "build:seller": "npm --prefix seller run build",
     "build:admin": "npm --prefix admin run build",
+    "test:api": "npm --prefix server1.1 test",
+    "typecheck:api": "npm --prefix server1.1 run typecheck",
+    "db:validate:api": "npm --prefix server1.1 run db:validate",
+    "db:deploy:api:dev": "npm --prefix server1.1 run db:deploy:dev",
+    "db:seed:api:dev": "npm --prefix server1.1 run db:seed:dev",
+    "db:create-host:api:dev": "npm --prefix server1.1 run db:create-host:dev",
+    "db:deploy:api:test": "npm --prefix server1.1 run db:deploy:test",
+    "test:api:integration": "npm --prefix server1.1 run test:integration",
     "db:migrate": "npm --prefix server run db:migrate",
     "db:seed": "npm --prefix server run db:seed",
     "db:deploy": "npm --prefix server run db:deploy"
   }
 }
-

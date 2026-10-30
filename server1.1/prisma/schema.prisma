@@ -1,0 +1,597 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  CLIENT
+  SELLER
+  HOST
+}
+
+enum PartCondition {
+  NEW
+  USED
+  EITHER
+}
+
+enum RequestStatus {
+  PUBLISHED
+  OFFERS_RECEIVED
+  OFFER_ACCEPTED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum OfferStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+  EXPIRED
+}
+
+enum OrderStatus {
+  OFFER_ACCEPTED
+  SELLER_CONFIRMED
+  PREPARING
+  READY
+  DISPATCHED
+  COMPLETED
+  CANCELLED
+}
+
+enum SellerVerificationStatus {
+  PENDING_VERIFICATION
+  VERIFIED
+  REJECTED
+}
+
+enum SellerDocumentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum SellerDocumentKind {
+  RNE_DOC
+  TAX_DOC
+  ADDRESS_DOC
+  AUTHORIZATION_DOC
+}
+
+enum ConversationType {
+  MARKETPLACE
+  SUPPORT
+}
+
+enum SupportStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum InventoryStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+model User {
+  id             String               @id @default(cuid())
+  email          String
+  emailNormalized String              @unique
+  phone          String?
+  isActive       Boolean              @default(true)
+  lastActiveAt   DateTime?
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+  roles          UserRoleAssignment[]
+  credential     UserCredential?
+  identities     AuthIdentity[]
+  sessions       Session[]
+  clientProfile  ClientProfile?
+  sellerProfile  SellerProfile?
+  clientRequests MarketplaceRequest[] @relation("RequestClient")
+  requestImages  RequestImage[]        @relation("ImageClient")
+  offers         Offer[]               @relation("OfferSeller")
+  orders         Order[]               @relation("OrderSeller")
+  clientOrders   Order[]               @relation("OrderClient")
+  reviewedDocs   SellerDocument[]      @relation("DocumentReviewer")
+  conversations  ConversationParticipant[]
+  messages       Message[]
+  notifications  Notification[]
+  auditEvents    AuditEvent[]           @relation("AuditActor")
+  settingsEdited PlatformSetting[]     @relation("SettingEditor")
+  idempotency    IdempotencyRecord[]
+  inventoryItems InventoryItem[]       @relation("InventorySeller")
+  supportCases   SupportCase[]
+  verificationActions SellerVerificationEvent[]
+  requestActions RequestEvent[]
+  offerActions   OfferEvent[]
+  orderActions   OrderEvent[]
+  inventoryActions InventoryEvent[]
+
+  @@index([isActive, createdAt])
+}
+
+model UserRoleAssignment {
+  userId    String
+  role      UserRole
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@id([userId, role])
+  @@index([role, createdAt])
+}
+
+model UserCredential {
+  userId       String   @id
+  passwordHash String
+  changedAt    DateTime @default(now())
+  user         User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+}
+
+model AuthIdentity {
+  id                String   @id @default(cuid())
+  userId            String
+  provider          String
+  providerSubject   String
+  createdAt         DateTime @default(now())
+  user              User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([provider, providerSubject])
+  @@index([userId])
+}
+
+model Session {
+  id         String   @id @default(cuid())
+  userId     String
+  tokenHash  String   @unique
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  createdAt  DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, expiresAt])
+}
+
+model ClientProfile {
+  userId    String   @id
+  name      String
+  phone     String?
+  address   String?
+  city      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  vehicles  ClientVehicle[]
+}
+
+model ClientVehicle {
+  id        String       @id @default(cuid())
+  clientId  String
+  make      String
+  model     String
+  year      Int?
+  engine    String?
+  createdAt DateTime     @default(now())
+  client    ClientProfile @relation(fields: [clientId], references: [userId], onDelete: Restrict)
+
+  @@index([clientId, createdAt])
+}
+
+model SellerProfile {
+  userId                      String                  @id
+  name                        String
+  shopName                    String
+  legalName                   String?
+  commercialName              String?
+  legalForm                   String?
+  rneNumber                   String?
+  taxIdentifier               String?
+  address                     String?
+  city                        String?
+  governorateId               String?
+  postalCode                  String?
+  businessPhone               String?
+  businessEmail               String?
+  website                     String?
+  productsSold                String?
+  salesType                   String?
+  locationType                String?
+  experienceYears             Int?
+  businessHours               String?
+  supportedMakes              String[]                @default([])
+  specialties                 String[]                @default([])
+  paymentTerms                String[]                @default([])
+  description                 String                  @default("")
+  verificationStatus          SellerVerificationStatus @default(PENDING_VERIFICATION)
+  verificationRejectionReason String?
+  createdAt                   DateTime                @default(now())
+  updatedAt                   DateTime                @updatedAt
+  user                        User                    @relation(fields: [userId], references: [id], onDelete: Restrict)
+  governorate                 Governorate?            @relation(fields: [governorateId], references: [id], onDelete: Restrict)
+  categoryLinks               SellerCategory[]
+  documents                   SellerDocument[]
+  verificationEvents          SellerVerificationEvent[]
+
+  @@index([verificationStatus, createdAt])
+  @@index([governorateId, city])
+}
+
+model SellerCategory {
+  sellerId   String
+  categoryId String
+  seller     SellerProfile @relation(fields: [sellerId], references: [userId], onDelete: Restrict)
+  category   Category      @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+
+  @@id([sellerId, categoryId])
+  @@index([categoryId])
+}
+
+model SellerDocument {
+  id              String               @id @default(cuid())
+  sellerId        String
+  kind            SellerDocumentKind
+  originalName    String
+  storageKey      String               @unique
+  mimeType        String
+  sizeBytes       Int
+  sha256          String
+  status          SellerDocumentStatus @default(PENDING)
+  rejectionReason String?
+  submittedAt     DateTime             @default(now())
+  reviewedAt      DateTime?
+  reviewerId      String?
+  seller          SellerProfile        @relation(fields: [sellerId], references: [userId], onDelete: Restrict)
+  reviewer        User?                @relation("DocumentReviewer", fields: [reviewerId], references: [id], onDelete: Restrict)
+
+  @@unique([sellerId, kind])
+  @@index([status, submittedAt])
+}
+
+model SellerVerificationEvent {
+  id        String                   @id @default(cuid())
+  sellerId  String
+  actorId   String?
+  fromState SellerVerificationStatus?
+  toState   SellerVerificationStatus
+  reason    String?
+  createdAt DateTime                 @default(now())
+  seller    SellerProfile            @relation(fields: [sellerId], references: [userId], onDelete: Restrict)
+  actor     User?                    @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([sellerId, createdAt])
+}
+
+model Category {
+  id          String           @id @default(cuid())
+  name        String
+  normalizedName String        @unique
+  description String           @default("")
+  icon        String           @default("box")
+  isActive    Boolean          @default(true)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  requests    MarketplaceRequest[]
+  sellers     SellerCategory[]
+  inventoryItems InventoryItem[]
+
+  @@index([isActive, name])
+}
+
+model Governorate {
+  id          String           @id @default(cuid())
+  name        String           @unique
+  nameLatin   String           @unique
+  isActive    Boolean          @default(true)
+  profiles    SellerProfile[]
+  requests    MarketplaceRequest[]
+}
+
+model PlatformSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+  editorId  String?
+  editor    User?    @relation("SettingEditor", fields: [editorId], references: [id], onDelete: Restrict)
+}
+
+model MarketplaceRequest {
+  id                   String        @id @default(cuid())
+  clientId             String
+  categoryId           String
+  partName             String
+  oemReference         String?
+  referenceUnavailable Boolean       @default(false)
+  brand                String?
+  vehicleMake          String?
+  vehicleModel         String?
+  vehicleEngine        String?
+  vehicleYear          Int?
+  condition            PartCondition @default(EITHER)
+  quantity             Int           @default(1)
+  minBudgetMinor       BigInt?
+  maxBudgetMinor       BigInt?
+  governorateId        String?
+  location             String?
+  deliveryMethod       String?
+  description          String        @default("")
+  status               RequestStatus @default(PUBLISHED)
+  cancellationReason   String?
+  clientSubmissionKey  String?
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+  client               User          @relation("RequestClient", fields: [clientId], references: [id], onDelete: Restrict)
+  category             Category      @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  governorate          Governorate?  @relation(fields: [governorateId], references: [id], onDelete: Restrict)
+  offers               Offer[]
+  orders               Order[]
+  images               RequestImage[]
+  events               RequestEvent[]
+  conversations        Conversation[]
+
+  @@unique([id, clientId])
+  @@unique([clientId, clientSubmissionKey])
+  @@index([status, categoryId, createdAt])
+  @@index([clientId, createdAt])
+  @@index([governorateId, status, createdAt])
+}
+
+model RequestImage {
+  id           String             @id @default(cuid())
+  requestId    String?
+  clientId     String
+  originalName String
+  storageKey   String             @unique
+  mimeType     String
+  sizeBytes    Int
+  sha256       String
+  createdAt    DateTime           @default(now())
+  request      MarketplaceRequest? @relation(fields: [requestId, clientId], references: [id, clientId], onDelete: Restrict)
+  client       User               @relation("ImageClient", fields: [clientId], references: [id], onDelete: Restrict)
+
+  @@index([requestId, createdAt])
+  @@index([clientId, createdAt])
+}
+
+model RequestEvent {
+  id        String        @id @default(cuid())
+  requestId String
+  actorId   String?
+  fromState RequestStatus?
+  toState   RequestStatus
+  note      String?
+  createdAt DateTime      @default(now())
+  request   MarketplaceRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  actor     User?         @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([requestId, createdAt])
+}
+
+model Offer {
+  id                String        @id @default(cuid())
+  sellerId          String
+  requestId         String
+  partName          String
+  brand             String        @default("")
+  referenceNumber   String        @default("")
+  condition         PartCondition
+  unitPriceMinor    BigInt
+  quantity          Int           @default(1)
+  deliveryFeeMinor  BigInt        @default(0)
+  currency          String        @default("TND")
+  warranty          String        @default("")
+  estimatedDelivery String        @default("")
+  description       String        @default("")
+  status            OfferStatus   @default(PENDING)
+  expiresAt         DateTime
+  reminderSentAt    DateTime?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  seller            User          @relation("OfferSeller", fields: [sellerId], references: [id], onDelete: Restrict)
+  request           MarketplaceRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  order             Order?
+  events            OfferEvent[]
+
+  @@unique([id, sellerId, requestId])
+  @@index([sellerId, requestId, status])
+  @@index([requestId, status, expiresAt])
+  @@index([sellerId, status, createdAt])
+}
+
+model OfferEvent {
+  id        String      @id @default(cuid())
+  offerId   String
+  actorId   String?
+  fromState OfferStatus?
+  toState   OfferStatus
+  note      String?
+  createdAt DateTime    @default(now())
+  offer     Offer       @relation(fields: [offerId], references: [id], onDelete: Restrict)
+  actor     User?       @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([offerId, createdAt])
+}
+
+model Order {
+  id              String      @id @default(cuid())
+  clientId        String
+  sellerId        String
+  requestId       String
+  offerId         String      @unique
+  status          OrderStatus @default(OFFER_ACCEPTED)
+  totalMinor      BigInt
+  currency        String      @default("TND")
+  deliveryInfo    String      @default("")
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  client          User        @relation("OrderClient", fields: [clientId], references: [id], onDelete: Restrict)
+  seller          User        @relation("OrderSeller", fields: [sellerId], references: [id], onDelete: Restrict)
+  request         MarketplaceRequest @relation(fields: [requestId, clientId], references: [id, clientId], onDelete: Restrict)
+  offer           Offer       @relation(fields: [offerId, sellerId, requestId], references: [id, sellerId, requestId], onDelete: Restrict)
+  events          OrderEvent[]
+  conversations   Conversation[]
+
+  @@index([clientId, status, createdAt])
+  @@index([sellerId, status, createdAt])
+  @@unique([offerId, sellerId, requestId])
+}
+
+model OrderEvent {
+  id        String      @id @default(cuid())
+  orderId   String
+  actorId   String?
+  fromState OrderStatus?
+  toState   OrderStatus
+  note      String?
+  createdAt DateTime    @default(now())
+  order     Order       @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  actor     User?       @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([orderId, createdAt])
+}
+
+model InventoryItem {
+  id                 String        @id @default(cuid())
+  sellerId           String
+  partName           String
+  sku                String
+  oemReference       String?
+  brand              String
+  categoryId         String
+  description        String        @default("")
+  compatibleVehicles String[]      @default([])
+  condition          PartCondition @default(NEW)
+  unitPriceMinor     BigInt
+  stockQuantity      Int           @default(0)
+  minimumStock       Int           @default(0)
+  warranty           String        @default("")
+  status             InventoryStatus @default(ACTIVE)
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+  seller             User          @relation("InventorySeller", fields: [sellerId], references: [id], onDelete: Restrict)
+  category           Category      @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  stockEvents        InventoryEvent[]
+
+  @@unique([sellerId, sku])
+  @@index([sellerId, categoryId, status])
+  @@index([partName, brand, oemReference])
+}
+
+model InventoryEvent {
+  id             String   @id @default(cuid())
+  inventoryItemId String
+  actorId        String?
+  quantityDelta  Int
+  reason         String
+  createdAt      DateTime @default(now())
+  item           InventoryItem @relation(fields: [inventoryItemId], references: [id], onDelete: Restrict)
+  actor          User?    @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([inventoryItemId, createdAt])
+}
+
+model Conversation {
+  id              String                    @id @default(cuid())
+  type            ConversationType           @default(MARKETPLACE)
+  requestId       String?
+  orderId         String?
+  createdAt       DateTime                   @default(now())
+  request         MarketplaceRequest?        @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  order           Order?                    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  participants    ConversationParticipant[]
+  messages        Message[]
+  supportCase     SupportCase?
+
+  @@index([type, createdAt])
+  @@index([requestId])
+  @@index([orderId])
+}
+
+model ConversationParticipant {
+  conversationId String
+  userId         String
+  joinedAt       DateTime     @default(now())
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Restrict)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@id([conversationId, userId])
+  @@index([userId, joinedAt])
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  conversationId String
+  senderId       String
+  body           String
+  createdAt      DateTime     @default(now())
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Restrict)
+  sender         User         @relation(fields: [senderId], references: [id], onDelete: Restrict)
+
+  @@index([conversationId, createdAt])
+}
+
+model SupportCase {
+  id             String        @id @default(cuid())
+  conversationId String        @unique
+  clientId       String
+  subject        String        @default("Client support")
+  status         SupportStatus @default(OPEN)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  conversation   Conversation  @relation(fields: [conversationId], references: [id], onDelete: Restrict)
+  client         User          @relation(fields: [clientId], references: [id], onDelete: Restrict)
+
+  @@index([status, updatedAt])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String
+  title     String
+  message   String
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, readAt, createdAt])
+}
+
+model IdempotencyRecord {
+  id          String   @id @default(cuid())
+  userId      String
+  scope       String
+  key         String
+  requestHash String
+  response    Json?
+  createdAt   DateTime @default(now())
+  expiresAt   DateTime
+  user        User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, scope, key])
+  @@index([expiresAt])
+}
+
+model AuditEvent {
+  id         String   @id @default(cuid())
+  actorId    String?
+  action     String
+  entityType String
+  entityId   String
+  details    Json     @default("{}")
+  createdAt  DateTime @default(now())
+  actor      User?    @relation("AuditActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([createdAt])
+  @@index([entityType, entityId, createdAt])
+  @@index([actorId, createdAt])
+}

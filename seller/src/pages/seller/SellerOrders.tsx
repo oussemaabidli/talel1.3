@@ -19,13 +19,13 @@ export const SellerOrders: React.FC = () => {
   const loadOrders = useCallback(async () => {
     setLoading(true);
     try {
-      const result = await api.get<{ data: Array<Record<string, unknown>> }>('/seller/orders');
-      const mapped = result.data.map((raw) => {
+      const result = await api.get<{ data: { items: Array<Record<string, unknown>>; pagination: { page: number; limit: number; total: number; totalPages: number } } }>('/seller/orders');
+      const mapped = result.data.items.map((raw) => {
         const offer = raw.offer as Record<string, unknown>;
         const request = raw.request as Record<string, unknown>;
         const events = (raw.events as Array<Record<string, unknown>>) || [];
         const status = String(raw.status).toLowerCase();
-        return { id: String(raw.id), requestId: String(raw.requestId), offerId: String(raw.offerId), clientId: '', clientName: 'Marketplace customer', sellerId: '', sellerName: '', sellerShop: '', partName: String(offer.partName), partBrand: String(offer.brand), referenceNumber: String(offer.referenceNumber), condition: String(offer.condition).toLowerCase() as Order['condition'], quantity: Number(offer.quantity), price: Number(offer.price), deliveryCost: Number(offer.deliveryFee), totalAmount: Number(raw.totalAmount), deliveryMethod: 'unknown' as Order['deliveryMethod'], location: String(request.location || ''), status: (status === 'dispatched' ? 'delivery' : status) as Order['status'], timeline: events.map((event) => { const eventStatus = String(event.status).toLowerCase(); return { status: (eventStatus === 'dispatched' ? 'delivery' : eventStatus) as Order['status'], label: eventStatus.replaceAll('_', ' '), date: String(event.createdAt), description: String(event.note || ''), completed: true }; }), createdAt: String(raw.createdAt), updatedAt: String(raw.updatedAt) };
+        return { id: String(raw.id), requestId: String(raw.requestId), offerId: String(raw.offerId), clientId: '', clientName: 'Marketplace customer', sellerId: '', sellerName: '', sellerShop: '', partName: String(offer.partName), partBrand: String(offer.brand), referenceNumber: String(offer.referenceNumber), condition: String(offer.condition).toLowerCase() as Order['condition'], quantity: Number(offer.quantity), price: Number(offer.price), deliveryCost: Number(offer.deliveryFee), totalAmount: Number(raw.total ?? raw.totalAmount), deliveryMethod: 'unknown' as Order['deliveryMethod'], location: String(request.location || ''), status: (status === 'dispatched' ? 'delivery' : status) as Order['status'], timeline: events.map((event) => { const eventStatus = String(event.status).toLowerCase(); return { status: (eventStatus === 'dispatched' ? 'delivery' : eventStatus) as Order['status'], label: eventStatus.replaceAll('_', ' '), date: String(event.createdAt), description: String(event.note || ''), completed: true }; }), createdAt: String(raw.createdAt), updatedAt: String(raw.updatedAt) };
       });
       setOrders(mapped); useStore.setState({ orders: mapped }); setError('');
     } catch (cause) { setError(cause instanceof ApiError ? cause.message : 'Unable to load orders.'); }

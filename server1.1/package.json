@@ -1,0 +1,57 @@
+{
+  "name": "talel-server-1-1",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.19.0 <25"
+  },
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "build": "prisma generate && tsc -p tsconfig.build.json",
+    "start": "node dist/main.js",
+    "test": "vitest run",
+    "typecheck": "prisma generate && tsc --noEmit -p tsconfig.json",
+    "db:validate": "node scripts/prisma-offline.mjs validate",
+    "db:generate": "node scripts/prisma-offline.mjs generate",
+    "db:migrate:diff": "node scripts/prisma-offline.mjs migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script",
+    "db:deploy:dev": "node scripts/database-command.mjs dev",
+    "db:migrate:dev": "node scripts/database-command.mjs migrate-dev",
+    "db:seed:dev": "node scripts/database-command.mjs seed-dev",
+    "db:create-host:dev": "node scripts/database-command.mjs create-host-dev",
+    "db:reset-host-password:dev": "node scripts/database-command.mjs reset-host-password-dev",
+    "db:deploy:test": "node scripts/database-command.mjs deploy-test",
+    "db:migrate:initial": "node scripts/generate-initial-migration.mjs",
+    "test:integration": "node scripts/database-command.mjs test"
+  },
+  "dependencies": {
+    "@prisma/client": "6.19.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^5.1.0",
+    "helmet": "^8.1.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.17",
+    "@types/express": "^5.0.1",
+    "@types/node": "^22.13.10",
+    "@types/supertest": "^6.0.2",
+    "prisma": "6.19.3",
+    "supertest": "^7.1.0",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2",
+    "vitest": "^5.0.5"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "@prisma/client@6.19.3": true,
+    "prisma@6.19.3": true,
+    "@prisma/engines@6.19.3": true
+  },
+  "overrides": {
+    "@prisma/config": {
+      "deepmerge-ts": "8.0.2"
+    }
+  }
+}

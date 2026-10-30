@@ -1,4 +1,12 @@
-export const CLIENT_API_BASE = (import.meta.env.VITE_API_BASE_URL ?? import.meta.env.VITE_API_URL ?? 'http://localhost:4000/api/v1').replace(/\/$/, '');
+const getClientApiBase = () => {
+  const configuredBase = import.meta.env.VITE_API_BASE_URL ?? import.meta.env.VITE_API_URL;
+  if (configuredBase) return configuredBase.replace(/\/$/, '');
+
+  const preferredHost = window.location.hostname === '127.0.0.1' ? '127.0.0.1' : 'localhost';
+  return `http://${preferredHost}:4101/api/v1`;
+};
+
+export const CLIENT_API_BASE = getClientApiBase();
 
 export class ApiError extends Error {
   status: number;
@@ -73,7 +81,7 @@ export const clientApiRoutes = {
   acceptOffer: (id: string) => clientApi<any>(`/client/offers/${encodeURIComponent(id)}/accept`, { method: 'POST' }),
   rejectOffer: (id: string) => clientApi<any>(`/client/offers/${encodeURIComponent(id)}/reject`, { method: 'POST' }),
   offerConversation: (id: string) => clientApi<any>(`/client/offers/${encodeURIComponent(id)}/conversation`, { method: 'POST' }),
-  orders: () => clientApi<any[]>('/client/orders'),
+  orders: async () => (await clientApi<{ items: any[] }>('/client/orders')).items,
   order: (id: string) => clientApi<any>(`/client/orders/${encodeURIComponent(id)}`),
   cancelOrder: (id: string) => clientApi<any>(`/client/orders/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),
   profile: (input: unknown) => clientApi<any>('/client/profile', { method: 'PATCH', body: JSON.stringify(input) }),

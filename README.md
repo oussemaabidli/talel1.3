@@ -1,5 +1,11 @@
 # AutoParts Pro - Multi-App Architecture
 
+## Backend transition
+
+`server1.1/` is the target backend. From the repository root, run it with `npm run dev:api`; its default port is 4101. Root convenience commands also include `npm run build:api`, `npm run test:api`, `npm run typecheck:api`, and `npm run db:validate:api`. Database deploy and integration commands are `npm run db:deploy:api:dev`, `npm run db:deploy:api:test`, and `npm run test:api:integration`; they retain the backend's development/test target guards.
+
+The legacy backend remains available as `npm run dev:server` on port 4000 during the compatibility transition, but the three frontends now default to the current API at `server1.1/` on port 4101. If you need to point them to the legacy backend instead, set `VITE_API_BASE_URL` in the app-specific `.env.local` file. Do not use the unguarded legacy database scripts for the new backend.
+
 The project has been separated into 3 independent, dedicated applications:
 
 ---

@@ -16,6 +16,9 @@ export const SellerOffers: React.FC = () => {
   const [requests, setRequests] = useState<SparePartRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [editingOfferId, setEditingOfferId] = useState<string | null>(null);
+  const [editPrice, setEditPrice] = useState('');
+  const [actionError, setActionError] = useState('');
 
   const loadOffers = useCallback(async () => {
     setLoading(true);
@@ -32,6 +35,32 @@ export const SellerOffers: React.FC = () => {
     finally { setLoading(false); }
   }, []);
   useEffect(() => { void loadOffers(); }, [loadOffers]);
+
+  const savePrice = async (offerId: string) => {
+    const price = Number(editPrice);
+    if (!Number.isFinite(price) || price <= 0) {
+      setActionError('Enter a valid price greater than zero.');
+      return;
+    }
+    try {
+      await api.put(`/seller/offers/${encodeURIComponent(offerId)}`, { price });
+      setEditingOfferId(null);
+      setActionError('');
+      await loadOffers();
+    } catch (cause) {
+      setActionError(cause instanceof ApiError ? cause.message : 'Unable to update this offer.');
+    }
+  };
+
+  const withdrawOffer = async (offerId: string) => {
+    try {
+      await api.patch(`/seller/offers/${encodeURIComponent(offerId)}`, { status: 'WITHDRAWN' });
+      setActionError('');
+      await loadOffers();
+    } catch (cause) {
+      setActionError(cause instanceof ApiError ? cause.message : 'Unable to withdraw this offer.');
+    }
+  };
 
   const [search, setSearch] = useState('');
   const [activeTab, setActiveTab] = useState('all');
@@ -113,6 +142,7 @@ export const SellerOffers: React.FC = () => {
 
       {/* Offers Table */}
       {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}<button className="ml-3 font-semibold underline" onClick={() => void loadOffers()}>Retry</button></div>}
+      {actionError && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{actionError}<button className="ml-3 font-semibold underline" onClick={() => setActionError('')}>Dismiss</button></div>}
       <div className="card overflow-hidden">
         {loading ? <div className="p-12 text-center text-sm text-text-secondary">Loading offers…</div> : filteredOffers.length === 0 ? (
           <div className="py-16 text-center">
@@ -174,12 +204,26 @@ export const SellerOffers: React.FC = () => {
                         {formatDate(o.createdAt)}
                       </td>
                       <td className="py-3.5 px-4 text-right">
-                        <button
-                          onClick={() => navigate(`/seller/requests/${o.requestId}`)}
-                          className="px-3 py-1 border border-border text-xs font-semibold rounded-lg text-accent hover:bg-accent-light transition-colors"
-                        >
-                          View Request
-                        </button>
+                        <div className="flex justify-end gap-2">
+                          <button
+                            onClick={() => navigate(`/seller/requests/${o.requestId}`)}
+                            className="px-3 py-1 border border-border text-xs font-semibold rounded-lg text-accent hover:bg-accent-light transition-colors"
+                          >
+                            View Request
+                          </button>
+                          {o.status === 'pending' && (editingOfferId === o.id ? (
+                            <span className="inline-flex items-center gap-1">
+                              <input aria-label="Updated offer price" type="number" min="0.01" step="0.01" value={editPrice} onChange={(event) => setEditPrice(event.target.value)} className="w-24 rounded-lg border border-border px-2 py-1 text-xs" />
+                              <button onClick={() => void savePrice(o.id)} className="px-2 py-1 rounded-lg bg-accent text-xs font-semibold text-white">Save</button>
+                              <button onClick={() => setEditingOfferId(null)} className="px-2 py-1 rounded-lg border border-border text-xs">Cancel</button>
+                            </span>
+                          ) : (
+                            <>
+                              <button onClick={() => { setEditingOfferId(o.id); setEditPrice(String(o.price)); setActionError(''); }} className="px-3 py-1 border border-border text-xs font-semibold rounded-lg text-navy-800 hover:bg-surface-secondary">Edit price</button>
+                              <button onClick={() => void withdrawOffer(o.id)} className="px-3 py-1 border border-red-200 text-xs font-semibold rounded-lg text-red-700 hover:bg-red-50">Withdraw</button>
+                            </>
+                          ))}
+                        </div>
                       </td>
                     </tr>
                   );

@@ -19,6 +19,34 @@ export const ClientOrderDetail: React.FC = () => {
 
   const order = orders.find((o) => o.id === id);
 
+  useEffect(() => {
+    if (!id) return;
+    let current = true;
+    clientApiRoutes.order(id).then((raw: any) => {
+      if (!current) return;
+      const status = String(raw.status).toLowerCase();
+      const timeline = (raw.events ?? []).map((event: any) => {
+        const eventStatus = String(event.toState ?? event.status);
+        return {
+          status: eventStatus.toLowerCase().replace('dispatched', 'delivery') as any,
+          label: eventStatus.replaceAll('_', ' '),
+          date: event.createdAt,
+          description: event.note ?? '',
+          completed: true,
+        };
+      });
+      updateOrder(id, {
+        status: status.replace('dispatched', 'delivery') as any,
+        updatedAt: raw.updatedAt,
+        totalAmount: Number(raw.total ?? raw.totalAmount),
+        timeline,
+      });
+    }).catch((error) => {
+      if (current) addToast('error', error instanceof Error ? error.message : 'Could not load the latest order status.');
+    });
+    return () => { current = false; };
+  }, [id, updateOrder, addToast]);
+
   // Contextual conversation for this order
   const conversation = conversations.find(
     (c) => c.contextType === 'order' && c.contextId === id
@@ -65,7 +93,7 @@ export const ClientOrderDetail: React.FC = () => {
   };
 
   const handleCancelOrder = async () => {
-    try { const updated = await clientApiRoutes.cancelOrder(order.id); updateOrder(order.id, { status: String(updated.status).toLowerCase() as any, updatedAt: updated.updatedAt }); updateRequestStatus(order.requestId, String(updated.requestStatus).toLowerCase() as any); addToast('success', 'Order cancelled. Available alternative offers have been reopened.'); }
+    try { const updated = await clientApiRoutes.cancelOrder(order.id); updateOrder(order.id, { status: String(updated.status).toLowerCase() as any, updatedAt: updated.updatedAt }); updateRequestStatus(order.requestId, String(updated.requestStatus).toLowerCase() as any); addToast('success', 'Order cancelled. The related request is closed.'); }
     catch (e) { addToast('error', e instanceof Error ? e.message : 'Order could not be cancelled.'); }
   };
 
