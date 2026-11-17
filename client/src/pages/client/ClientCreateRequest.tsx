@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useStore } from '../../store/useStore';
 import { clientApiRoutes } from '../../api/client';
+import { getClientSessionSnapshot, isClientSessionCurrent, markClientResourceChanged } from '../../utils/clientDataRuntime';
+import { formatTndBudgetRange, normalizeTndAmount, validateRequestBudgetRange } from '../../../../shared/money.ts';
 import type { Vehicle, PartCondition, DeliveryMethod } from '../../types';
 import {
   Car, Wrench, FileText, DollarSign, CheckCircle2,
@@ -40,8 +42,8 @@ export const ClientCreateRequest: React.FC = () => {
   const [isUploadingPhotos, setIsUploadingPhotos] = useState(false);
 
   // Step 4: Budget & Delivery
-  const [minBudget, setMinBudget] = useState<number>(2000);
-  const [maxBudget, setMaxBudget] = useState<number>(6000);
+  const [minBudget, setMinBudget] = useState('2000');
+  const [maxBudget, setMaxBudget] = useState('6000');
   const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>('delivery');
   const [location, setLocation] = useState<string>(currentClient.city || '');
   const [governorate, setGovernorate] = useState('');
@@ -162,15 +164,24 @@ export const ClientCreateRequest: React.FC = () => {
       setCurrentStep(4);
       return;
     }
-    if (!Number.isInteger(quantity) || quantity < 1 || minBudget < 0 || maxBudget < 0 || minBudget > maxBudget) {
+    if (!Number.isInteger(quantity) || quantity < 1) {
       addToast('error', 'Enter a positive whole-number quantity and a valid budget range.');
+      return;
+    }
+    const budgetValidation = validateRequestBudgetRange(minBudget, maxBudget);
+    if (!budgetValidation.valid) {
+      addToast('error', budgetValidation.message);
+      setCurrentStep(4);
       return;
     }
 
     setIsPublishing(true);
+    const session = getClientSessionSnapshot();
     try {
-      const saved = await clientApiRoutes.createRequest({ partName: partName.trim(), category: category.trim(), oemReference: referenceUnavailable ? undefined : referenceNumber.trim(), referenceUnavailable, vehicleMake: finalVehicle.brand.trim(), vehicleModel: finalVehicle.model.trim(), vehicleEngine: finalVehicle.engine.trim() || undefined, vehicleYear: finalVehicle.year || undefined, governorate, location: location.trim(), photoIds: requestPhotos.map((photo) => photo.id), condition: condition.toUpperCase(), quantity, description: [description.trim(), additionalRequirements.trim()].filter(Boolean).join('\n\nAdditional requirements: '), minBudget, maxBudget, deliveryMethod }, submissionKey.current);
-      addRequest({ id: saved.id, clientId: currentClient.id, clientName: currentClient.name, vehicle: { ...finalVehicle, brand: saved.vehicleMake, model: saved.vehicleModel, engine: saved.vehicleEngine ?? '', year: saved.vehicleYear ?? 0 }, category: typeof saved.category === 'string' ? saved.category : saved.category?.name ?? category.trim(), partName: saved.partName, referenceNumber: saved.oemReference, referenceUnavailable: saved.referenceUnavailable, quantity: saved.quantity, condition: String(saved.condition).toLowerCase() as PartCondition, description: saved.description, images: (saved.images ?? []).map((image: { id: string }) => image.id), minBudget: Number(saved.minBudget ?? 0), maxBudget: Number(saved.maxBudget ?? 0), deliveryMethod: (saved.deliveryMethod ?? deliveryMethod) as DeliveryMethod, location: saved.location ?? '', governorate: saved.governorate, status: String(saved.status).toLowerCase() as any, offersCount: saved._count?.offers ?? 0, createdAt: saved.createdAt, updatedAt: saved.updatedAt });
+      const saved = await clientApiRoutes.createRequest({ partName: partName.trim(), category: category.trim(), oemReference: referenceUnavailable ? undefined : referenceNumber.trim(), referenceUnavailable, vehicleMake: finalVehicle.brand.trim(), vehicleModel: finalVehicle.model.trim(), vehicleEngine: finalVehicle.engine.trim() || undefined, vehicleYear: finalVehicle.year || undefined, governorate, location: location.trim(), photoIds: requestPhotos.map((photo) => photo.id), condition: condition.toUpperCase(), quantity, description: [description.trim(), additionalRequirements.trim()].filter(Boolean).join('\n\nAdditional requirements: '), minBudget: budgetValidation.minBudget, maxBudget: budgetValidation.maxBudget, deliveryMethod }, submissionKey.current);
+      if (!isClientSessionCurrent(session)) return;
+      addRequest({ id: saved.id, clientId: currentClient.id, clientName: currentClient.name, vehicle: { ...finalVehicle, brand: saved.vehicleMake, model: saved.vehicleModel, engine: saved.vehicleEngine ?? '', year: saved.vehicleYear ?? 0 }, category: typeof saved.category === 'string' ? saved.category : saved.category?.name ?? category.trim(), partName: saved.partName, referenceNumber: saved.oemReference, referenceUnavailable: saved.referenceUnavailable, quantity: saved.quantity, condition: String(saved.condition).toLowerCase() as PartCondition, description: saved.description, images: (saved.images ?? []).map((image: { id: string }) => image.id), minBudget: normalizeTndAmount(saved.minBudget), maxBudget: normalizeTndAmount(saved.maxBudget), deliveryMethod: (saved.deliveryMethod ?? deliveryMethod) as DeliveryMethod, location: saved.location ?? '', governorate: saved.governorate, status: String(saved.status).toLowerCase() as any, offersCount: saved._count?.offers ?? 0, createdAt: saved.createdAt, updatedAt: saved.updatedAt });
+      markClientResourceChanged('requests');
       addToast('success', 'Request published successfully.'); navigate('/client/requests');
     } catch (e) { addToast('error', e instanceof Error ? e.message : 'Request could not be published.'); }
     finally { setIsPublishing(false); }
@@ -432,10 +443,11 @@ export const ClientCreateRequest: React.FC = () => {
               <div>
                 <label className="label">Minimum Budget (TND)</label>
                 <input
-                  type="number"
-                  step="500"
+                  type="text"
+                  inputMode="decimal"
+                  maxLength={22}
                   value={minBudget}
-                  onChange={(e) => setMinBudget(parseInt(e.target.value) || 0)}
+                  onChange={(e) => setMinBudget(e.target.value)}
                   className="input-field"
                 />
               </div>
@@ -443,10 +455,11 @@ export const ClientCreateRequest: React.FC = () => {
               <div>
                 <label className="label">Maximum Budget (TND)</label>
                 <input
-                  type="number"
-                  step="500"
+                  type="text"
+                  inputMode="decimal"
+                  maxLength={22}
                   value={maxBudget}
-                  onChange={(e) => setMaxBudget(parseInt(e.target.value) || 0)}
+                  onChange={(e) => setMaxBudget(e.target.value)}
                   className="input-field"
                 />
               </div>
@@ -535,7 +548,7 @@ export const ClientCreateRequest: React.FC = () => {
 
                 <div>
                   <span className="text-[11px] text-text-tertiary uppercase font-semibold">Budget Range</span>
-                  <p className="text-sm font-bold text-navy-900">{minBudget} - {maxBudget} TND</p>
+                  <p className="text-sm font-bold text-navy-900">{formatTndBudgetRange(minBudget.trim() || null, maxBudget.trim() || null)}</p>
                   <p className="text-xs text-text-secondary">{deliveryMethod} in {location}</p>
                 </div>
               </div>

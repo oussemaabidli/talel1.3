@@ -124,7 +124,8 @@ export function createOrderRouter(config: AppConfig, dependencies: { authStore?:
           await tx.requestEvent.create({ data: { requestId: row.requestId, actorId: identity.userId, fromState: row.request.status, toState: requestStatus } });
         }
         const recipientId = identity.userId === row.clientId ? row.sellerId : row.clientId;
-        await tx.notification.create({ data: { userId: recipientId, type: `ORDER_${next}`, title: 'Order updated', message: `Order status changed to ${next}.`, link: `/orders/${id}` } });
+        const recipientPath = identity.userId === row.clientId ? 'seller' : 'client';
+        await tx.notification.create({ data: { userId: recipientId, type: `ORDER_${next}`, title: 'Order updated', message: `Order status changed to ${next}.`, link: `/${recipientPath}/orders/${id}` } });
         const updatedOrder = await tx.order.findUnique({ where: { id }, select: { updatedAt: true } });
         return { kind: 'updated' as const, id, status: next, requestStatus, updatedAt: updatedOrder?.updatedAt ?? new Date() };
       }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });

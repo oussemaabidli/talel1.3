@@ -2,8 +2,11 @@ import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useStore } from '../../store/useStore';
 import { clientApiRoutes } from '../../api/client';
+import { getClientSessionSnapshot, invalidateClientResource, isClientSessionCurrent, markClientResourceChanged, retryClientResource } from '../../utils/clientDataRuntime';
+import { formatTndBudgetRange, normalizeTndAmount, validateRequestBudgetRange } from '../../../../shared/money.ts';
 import { StatusBadge, Rating, VerifiedBadge, Avatar, EmptyState } from '../../components/ui';
 import { formatDate, formatCurrency } from '../../utils/helpers';
+import { isClientResourcePending } from '../../utils/clientDataLoading';
 import {
   ChevronLeft, Car, Calendar, MapPin, Tag, ShieldCheck, Pencil,
   Truck, ArrowRight, Clock, MessageSquare, AlertCircle, Box
@@ -44,16 +47,22 @@ export const ClientRequestDetail: React.FC = () => {
       const hasNoReference = form.get('referenceUnavailable') === 'on';
       const referenceValue = String(form.get('referenceNumber') ?? '').trim();
       if (!referenceValue && !hasNoReference) { addToast('error', 'Enter a reference number or choose “I don’t have it.”'); return; }
-      const saved = await clientApiRoutes.editRequest(request.id, { partName: String(form.get('partName')), category: String(form.get('category')), oemReference: hasNoReference ? null : referenceValue, referenceUnavailable: hasNoReference, vehicleMake: request.vehicle.brand || undefined, vehicleModel: request.vehicle.model || undefined, vehicleYear: request.vehicle.year || undefined, description: String(form.get('description')), minBudget: Number(form.get('minBudget')), maxBudget: Number(form.get('maxBudget')) });
-      updateRequest(request.id, { partName: saved.partName, category: saved.category, referenceNumber: saved.oemReference ?? '', referenceUnavailable: saved.referenceUnavailable, description: saved.description, minBudget: Number(saved.minBudget ?? 0), maxBudget: Number(saved.maxBudget ?? 0), updatedAt: saved.updatedAt });
+      const budgetValidation = validateRequestBudgetRange(String(form.get('minBudget') ?? ''), String(form.get('maxBudget') ?? ''));
+      if (!budgetValidation.valid) { addToast('error', budgetValidation.message); return; }
+      const session = getClientSessionSnapshot();
+      const saved = await clientApiRoutes.editRequest(request.id, { partName: String(form.get('partName')), category: String(form.get('category')), oemReference: hasNoReference ? null : referenceValue, referenceUnavailable: hasNoReference, vehicleMake: request.vehicle.brand || undefined, vehicleModel: request.vehicle.model || undefined, vehicleYear: request.vehicle.year || undefined, description: String(form.get('description')), minBudget: budgetValidation.minBudget, maxBudget: budgetValidation.maxBudget });
+      if (!isClientSessionCurrent(session)) return;
+      updateRequest(request.id, { partName: saved.partName, category: saved.category, referenceNumber: saved.oemReference ?? '', referenceUnavailable: saved.referenceUnavailable, description: saved.description, minBudget: normalizeTndAmount(saved.minBudget), maxBudget: normalizeTndAmount(saved.maxBudget), updatedAt: saved.updatedAt });
+      markClientResourceChanged('requests');
+      invalidateClientResource('offers');
       addToast('success', 'Request updated.'); setEditing(false);
     } catch (e) { addToast('error', e instanceof Error ? e.message : 'Request could not be updated.'); }
     finally { setSaving(false); }
   };
 
   if (!request) {
-    if (clientDataLoadState.requests === 'loading') return <div role="status" className="card mx-auto my-12 max-w-lg p-12 text-center text-sm text-text-secondary">Loading request…</div>;
-    if (clientDataLoadState.requests === 'error') return <div role="alert" className="card mx-auto my-12 max-w-lg p-8 text-center text-sm text-red-800">{clientDataLoadErrors.requests || 'Requests could not be loaded.'}<button onClick={() => window.location.reload()} className="ml-2 font-semibold underline">Retry</button></div>;
+    if (isClientResourcePending(clientDataLoadState.requests)) return <div role="status" className="card mx-auto my-12 max-w-lg p-12 text-center text-sm text-text-secondary">Loading request…</div>;
+    if (clientDataLoadState.requests === 'error') return <div role="alert" className="card mx-auto my-12 max-w-lg p-8 text-center text-sm text-red-800">{clientDataLoadErrors.requests || 'Requests could not be loaded.'}<button onClick={() => void retryClientResource('requests')} className="ml-2 font-semibold underline">Retry requests</button></div>;
     return (
       <div className="card p-12 text-center max-w-lg mx-auto my-12">
         <AlertCircle size={36} className="text-danger mx-auto mb-3" />
@@ -87,7 +96,7 @@ export const ClientRequestDetail: React.FC = () => {
         </div>
       </div>
 
-      {editing && canEdit && <form onSubmit={handleEdit} className="card p-5 grid grid-cols-1 sm:grid-cols-2 gap-4"><label className="label">Part name<input name="partName" required defaultValue={request.partName} className="input-field mt-1" /></label><label className="label">Category<input name="category" required defaultValue={request.category} className="input-field mt-1" /></label><div><label className="label">OEM / Reference Number<input name="referenceNumber" defaultValue={request.referenceNumber ?? ''} className="input-field mt-1" maxLength={100} required={!referenceUnavailable} disabled={referenceUnavailable} /></label><label className="mt-2 inline-flex items-center gap-2 text-xs text-text-secondary"><input name="referenceUnavailable" type="checkbox" checked={referenceUnavailable} onChange={(event) => setReferenceUnavailable(event.target.checked)} />I don’t have the reference number</label></div><label className="label">Description<textarea name="description" defaultValue={request.description} className="input-field mt-1" /></label><label className="label">Min budget<input name="minBudget" type="number" min="0" step="0.001" defaultValue={request.minBudget} className="input-field mt-1" /></label><label className="label">Max budget<input name="maxBudget" type="number" min="0" step="0.001" defaultValue={request.maxBudget} className="input-field mt-1" /></label><div className="sm:col-span-2 flex justify-end"><button disabled={saving} className="btn-primary">{saving?'Saving…':'Save changes'}</button></div></form>}
+      {editing && canEdit && <form onSubmit={handleEdit} className="card p-5 grid grid-cols-1 sm:grid-cols-2 gap-4"><label className="label">Part name<input name="partName" required defaultValue={request.partName} className="input-field mt-1" /></label><label className="label">Category<input name="category" required defaultValue={request.category} className="input-field mt-1" /></label><div><label className="label">OEM / Reference Number<input name="referenceNumber" defaultValue={request.referenceNumber ?? ''} className="input-field mt-1" maxLength={100} required={!referenceUnavailable} disabled={referenceUnavailable} /></label><label className="mt-2 inline-flex items-center gap-2 text-xs text-text-secondary"><input name="referenceUnavailable" type="checkbox" checked={referenceUnavailable} onChange={(event) => setReferenceUnavailable(event.target.checked)} />I don’t have the reference number</label></div><label className="label">Description<textarea name="description" defaultValue={request.description} className="input-field mt-1" /></label><label className="label">Min budget<input name="minBudget" type="text" inputMode="decimal" maxLength={22} defaultValue={request.minBudget ?? ''} className="input-field mt-1" /></label><label className="label">Max budget<input name="maxBudget" type="text" inputMode="decimal" maxLength={22} defaultValue={request.maxBudget ?? ''} className="input-field mt-1" /></label><div className="sm:col-span-2 flex justify-end"><button disabled={saving} className="btn-primary">{saving?'Saving…':'Save changes'}</button></div></form>}
 
       {/* Main Request Details Card */}
       <div className="card p-6 sm:p-8 space-y-6">
@@ -128,7 +137,7 @@ export const ClientRequestDetail: React.FC = () => {
             </div>
             <div>
               <p className="text-[11px] font-bold text-text-tertiary uppercase">Budget & Region</p>
-              <p className="text-sm font-bold text-navy-900">{request.minBudget} - {request.maxBudget} TND</p>
+              <p className="text-sm font-bold text-navy-900">{formatTndBudgetRange(request.minBudget, request.maxBudget)}</p>
               <p className="text-xs text-text-secondary">
                 {[request.governorate, request.location].filter(Boolean).join(' • ')} • Qty: {request.quantity} ({request.deliveryMethod})
               </p>
@@ -179,7 +188,7 @@ export const ClientRequestDetail: React.FC = () => {
           </div>
         </div>
 
-        {clientDataLoadState.offers === 'loading' ? <div role="status" className="card p-10 text-center text-sm text-text-secondary">Loading offers…</div> : clientDataLoadState.offers === 'error' ? <div role="alert" className="card border border-red-200 bg-red-50 p-6 text-sm text-red-800">{clientDataLoadErrors.offers || 'Offers could not be loaded.'}<button onClick={() => window.location.reload()} className="ml-2 underline">Retry</button></div> : requestOffers.length === 0 ? (
+        {isClientResourcePending(clientDataLoadState.offers) ? <div role="status" className="card p-10 text-center text-sm text-text-secondary">Loading offers…</div> : clientDataLoadState.offers === 'error' ? <div role="alert" className="card border border-red-200 bg-red-50 p-6 text-sm text-red-800">{clientDataLoadErrors.offers || 'Offers could not be loaded.'}<button onClick={() => void retryClientResource('offers')} className="ml-2 underline">Retry offers</button></div> : requestOffers.length === 0 ? (
           <div className="card p-12 text-center">
             <Clock size={36} className="text-slate-300 mx-auto mb-3" />
             <h3 className="text-sm font-bold text-navy-900">Waiting for Supplier Offers</h3>
@@ -204,7 +213,7 @@ export const ClientRequestDetail: React.FC = () => {
                           <p className="text-xs font-bold text-navy-900">{offer.sellerShop}</p>
                           {offer.sellerVerified && <VerifiedBadge />}
                         </div>
-                        <Rating rating={offer.sellerRating} reviews={offer.sellerReviews} size={12} />
+                  {offer.sellerRating !== undefined && offer.sellerReviews !== undefined && <Rating rating={offer.sellerRating} reviews={offer.sellerReviews} size={12} />}
                       </div>
                     </div>
                     <StatusBadge status={offer.status} />

@@ -1,6 +1,7 @@
 // ============================================
 // AutoParts Pro - Type Definitions
 // ============================================
+import type { TndAmount } from '../../../shared/money.ts';
 
 // ---------- Enums ----------
 export type UserRole = 'client' | 'seller' | 'host';
@@ -91,8 +92,8 @@ export interface SparePartRequest {
   description: string;
   images: string[];
   additionalRequirements?: string;
-  minBudget: number;
-  maxBudget: number;
+  minBudget: TndAmount;
+  maxBudget: TndAmount;
   deliveryMethod: DeliveryMethod;
   location: string;
   governorate?: string;
@@ -109,9 +110,9 @@ export interface Offer {
   sellerId: string;
   sellerName: string;
   sellerShop: string;
-  sellerRating: number;
-  sellerReviews: number;
-  sellerVerified: boolean;
+  sellerRating?: number;
+  sellerReviews?: number;
+  sellerVerified?: boolean;
   sellerAvatar: string;
   partName: string;
   partBrand: string;
@@ -300,8 +301,8 @@ export interface RequestFormData {
   description: string;
   images: string[];
   additionalRequirements: string;
-  minBudget: number;
-  maxBudget: number;
+  minBudget: TndAmount;
+  maxBudget: TndAmount;
   deliveryMethod: DeliveryMethod;
   location: string;
 }

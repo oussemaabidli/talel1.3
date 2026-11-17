@@ -5,6 +5,7 @@ import { SellerVerificationNotice } from '../../components/SellerVerificationNot
 import type { PartCondition, DeliveryMethod, SparePartRequest } from '../../types';
 import { api, ApiError } from '../../api/client';
 import { formatCurrency } from '../../utils/helpers';
+import { formatTndBudgetRange, normalizeTndAmount } from '../../../../shared/money.ts';
 import {
   ChevronLeft, Send, DollarSign, ShieldCheck, Truck,
   Tag, Box, CheckCircle2, AlertCircle, Wrench
@@ -35,7 +36,7 @@ export const SellerCreateOffer: React.FC = () => {
     if (!id) return;
     api.get<{ data: { id: string; partName: string; category: string | { id: string; name: string }; oemReference: string | null; referenceUnavailable: boolean; vehicleMake: string | null; vehicleModel: string | null; vehicleYear: number | null; condition: string; quantity: number; minBudget: string | null; maxBudget: string | null; location: string | null; deliveryMethod: string | null; description: string; status: string; createdAt: string; updatedAt: string; _count: { offers: number } } }>(`/seller/requests/${id}`)
       .then(({ data }) => {
-        const mapped: SparePartRequest = { id: data.id, clientId: '', clientName: 'Marketplace request', vehicle: { id: '', brand: data.vehicleMake || '', model: data.vehicleModel || '', year: data.vehicleYear || 0, engine: '' }, category: typeof data.category === 'string' ? data.category : data.category.name, partName: data.partName, referenceNumber: data.oemReference || undefined, referenceUnavailable: data.referenceUnavailable, quantity: data.quantity, condition: data.condition.toLowerCase() as SparePartRequest['condition'], description: data.description, images: [], minBudget: Number(data.minBudget || 0), maxBudget: Number(data.maxBudget || 0), deliveryMethod: (data.deliveryMethod?.toLowerCase() || 'unknown') as DeliveryMethod, location: data.location || '', status: data.status.toLowerCase() as SparePartRequest['status'], offersCount: data._count?.offers ?? 0, createdAt: data.createdAt, updatedAt: data.updatedAt };
+        const mapped: SparePartRequest = { id: data.id, clientId: '', clientName: 'Marketplace request', vehicle: { id: '', brand: data.vehicleMake || '', model: data.vehicleModel || '', year: data.vehicleYear || 0, engine: '' }, category: typeof data.category === 'string' ? data.category : data.category.name, partName: data.partName, referenceNumber: data.oemReference || undefined, referenceUnavailable: data.referenceUnavailable, quantity: data.quantity, condition: data.condition.toLowerCase() as SparePartRequest['condition'], description: data.description, images: [], minBudget: normalizeTndAmount(data.minBudget), maxBudget: normalizeTndAmount(data.maxBudget), deliveryMethod: (data.deliveryMethod?.toLowerCase() || 'unknown') as DeliveryMethod, location: data.location || '', status: data.status.toLowerCase() as SparePartRequest['status'], offersCount: data._count?.offers ?? 0, createdAt: data.createdAt, updatedAt: data.updatedAt };
         setRequest(mapped); setPartName(mapped.partName); setReferenceNumber(mapped.referenceNumber || ''); setQuantity(mapped.quantity);
       }).catch((error) => setLoadError(error instanceof ApiError ? error.message : 'Unable to load the marketplace request.')).finally(() => setLoading(false));
   }, [id]);
@@ -87,7 +88,7 @@ export const SellerCreateOffer: React.FC = () => {
           Submit Quote for {request.partName}
         </h1>
         <p className="text-sm text-text-secondary">
-          For {request.vehicle.brand} {request.vehicle.model} {request.vehicle.year ? `(${request.vehicle.year})` : ''} • Buyer Budget: {request.minBudget || request.maxBudget ? `${formatCurrency(request.minBudget)} - ${formatCurrency(request.maxBudget)}` : 'Not specified'}
+          For {request.vehicle.brand} {request.vehicle.model} {request.vehicle.year ? `(${request.vehicle.year})` : ''} • Buyer Budget: {formatTndBudgetRange(request.minBudget, request.maxBudget)}
         </p>
       </div>
 

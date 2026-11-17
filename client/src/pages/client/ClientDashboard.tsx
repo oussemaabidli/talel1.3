@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { useStore } from '../../store/useStore';
 import { StatusBadge, Avatar } from '../../components/ui';
 import { formatDate, formatCurrency } from '../../utils/helpers';
+import { isClientResourcePending } from '../../utils/clientDataLoading';
+import { retryClientResource } from '../../utils/clientDataRuntime';
 import {
   PlusCircle, FileText, Tag, Package, CheckCircle2,
   ArrowRight, Search, MessagesSquare, HelpCircle,
@@ -11,7 +13,7 @@ import {
 
 export const ClientDashboard: React.FC = () => {
   const navigate = useNavigate();
-  const { currentClient, requests, orders, offers, clientDataLoadState, clientDataLoadErrors } = useStore();
+  const { currentClient, requests, orders, offers, clientNotifications, clientDataLoadState, clientDataLoadErrors } = useStore();
 
   // Filter client's own data
   const myRequests = requests.filter(r => r.clientId === currentClient.id);
@@ -19,6 +21,7 @@ export const ClientDashboard: React.FC = () => {
 
   const activeRequestsCount = myRequests.filter(r => ['published', 'offers_received', 'offer_accepted', 'in_progress'].includes(r.status)).length;
   const offersReceivedCount = offers.filter((offer) => offer.status === 'pending').length;
+  const unreadNotificationsCount = clientNotifications.filter((notification) => !notification.isRead).length;
   const ordersInProgressCount = myOrders.filter(o => o.status !== 'completed' && o.status !== 'cancelled').length;
   const completedOrdersCount = myOrders.filter(o => o.status === 'completed').length;
 
@@ -37,10 +40,10 @@ export const ClientDashboard: React.FC = () => {
 
   return (
     <div className="space-y-6 max-w-[1600px] mx-auto pb-12">
-      {(['requests', 'orders', 'offers'] as const).filter((resource) => clientDataLoadState[resource] === 'error').map((resource) => (
+      {(['requests', 'orders', 'offers', 'notifications'] as const).filter((resource) => clientDataLoadState[resource] === 'error').map((resource) => (
         <div key={resource} role="alert" className="card border border-red-200 bg-red-50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <p className="text-sm text-red-800">{clientDataLoadErrors[resource] || `Your ${resource} could not be loaded.`} Successful dashboard sections remain available.</p>
-          <button onClick={() => window.location.reload()} className="btn-secondary shrink-0 text-xs">Retry</button>
+          <button onClick={() => void retryClientResource(resource)} className="btn-secondary shrink-0 text-xs">Retry {resource}</button>
         </div>
       ))}
       {/* Top Section: Welcome Banner & Promotional Promo Card */}
@@ -205,7 +208,7 @@ export const ClientDashboard: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border text-sm">
-                {clientDataLoadState.requests === 'loading' ? <tr><td colSpan={6} className="py-8 text-center text-sm text-text-secondary">Loading requests…</td></tr> : clientDataLoadState.requests === 'error' ? <tr><td colSpan={6} className="py-8 text-center text-sm text-red-700">Requests are unavailable. Use Retry above.</td></tr> : recentRequests.length === 0 ? (
+                {isClientResourcePending(clientDataLoadState.requests) ? <tr><td colSpan={6} className="py-8 text-center text-sm text-text-secondary">Loading requests…</td></tr> : clientDataLoadState.requests === 'error' ? <tr><td colSpan={6} className="py-8 text-center text-sm text-red-700">Requests are unavailable. Use Retry above.</td></tr> : recentRequests.length === 0 ? (
                   <tr><td colSpan={6} className="py-8 text-center text-sm text-text-secondary">No part requests yet. Create your first request to get offers.</td></tr>
                 ) : recentRequests.map((req) => (
                     <tr key={req.id} className="hover:bg-surface-secondary/60 transition-colors">
@@ -241,7 +244,7 @@ export const ClientDashboard: React.FC = () => {
 
             {/* Mobile Card View */}
             <div className="sm:hidden space-y-3">
-              {clientDataLoadState.requests === 'loading' ? <p className="py-8 text-center text-sm text-text-secondary">Loading requests…</p> : clientDataLoadState.requests === 'error' ? <p className="py-8 text-center text-sm text-red-700">Requests are unavailable. Use Retry above.</p> : recentRequests.length === 0 ? (
+              {isClientResourcePending(clientDataLoadState.requests) ? <p className="py-8 text-center text-sm text-text-secondary">Loading requests…</p> : clientDataLoadState.requests === 'error' ? <p className="py-8 text-center text-sm text-red-700">Requests are unavailable. Use Retry above.</p> : recentRequests.length === 0 ? (
                 <p className="py-8 text-center text-sm text-text-secondary">No part requests yet. Create your first request to get offers.</p>
               ) : recentRequests.map((req) => (
                 <div key={req.id} className="p-3 border border-border rounded-xl bg-surface-secondary/40 flex flex-col gap-2">
@@ -279,7 +282,7 @@ export const ClientDashboard: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-              {clientDataLoadState.orders === 'loading' ? <p className="col-span-full py-8 text-center text-sm text-text-secondary">Loading orders…</p> : clientDataLoadState.orders === 'error' ? <p className="col-span-full py-8 text-center text-sm text-red-700">Orders are unavailable. Use Retry above.</p> : recentOrders.length === 0 ? (
+              {isClientResourcePending(clientDataLoadState.orders) ? <p className="col-span-full py-8 text-center text-sm text-text-secondary">Loading orders…</p> : clientDataLoadState.orders === 'error' ? <p className="col-span-full py-8 text-center text-sm text-red-700">Orders are unavailable. Use Retry above.</p> : recentOrders.length === 0 ? (
                 <p className="col-span-full py-8 text-center text-sm text-text-secondary">No orders yet. Accepted offers will appear here.</p>
               ) : recentOrders.map((order) => (
                 <div
@@ -379,13 +382,12 @@ export const ClientDashboard: React.FC = () => {
             </button>
           </div>
 
-          {/* Notifications Preview Box (matching image empty state) */}
+          {/* Notifications Preview */}
           <div className="card p-6 flex flex-col items-center justify-center text-center">
             <div className="w-12 h-12 rounded-xl bg-surface-tertiary flex items-center justify-center text-text-tertiary mb-3">
               <Box size={24} />
             </div>
-            <p className="text-xs font-bold text-navy-900">No new alerts</p>
-            <p className="text-[11px] text-text-secondary mt-0.5">You're all caught up with your orders!</p>
+            {isClientResourcePending(clientDataLoadState.notifications) ? <p role="status" className="text-xs text-text-secondary">Loading notifications…</p> : clientDataLoadState.notifications === 'error' ? <><p role="alert" className="text-xs text-red-700">{clientDataLoadErrors.notifications || 'Notifications could not be loaded.'}</p><button onClick={() => void retryClientResource('notifications')} className="mt-2 text-xs underline">Retry notifications</button></> : unreadNotificationsCount > 0 ? <><p className="text-xs font-bold text-navy-900">You have {unreadNotificationsCount} new alert{unreadNotificationsCount === 1 ? '' : 's'}</p><button onClick={() => navigate('/client/notifications')} className="mt-2 text-xs font-semibold text-accent underline">View notifications</button></> : <><p className="text-xs font-bold text-navy-900">No new alerts</p><p className="text-[11px] text-text-secondary mt-0.5">You’re all caught up with your notifications.</p></>}
           </div>
         </div>
       </div>

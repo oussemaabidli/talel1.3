@@ -1,54 +1,85 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useStore } from '../../store/useStore';
 import { clientApiRoutes } from '../../api/client';
 import { Avatar } from '../../components/ui';
 import { formatTimeAgo, formatDateTime } from '../../utils/helpers';
+import { isClientResourcePending } from '../../utils/clientDataLoading';
+import { markClientResourceChanged, retryClientResource } from '../../utils/clientDataRuntime';
+import { mergeMessages } from '../../utils/messageMerge';
 import {
   MessageSquare, Send, ShieldAlert, Lock, ArrowRight,
   Package, FileText
 } from 'lucide-react';
 
 export const ClientMessages: React.FC = () => {
-  const { currentClient, conversations, addMessage, markConversationRead, addToast } = useStore();
+  const { currentClient, clientSessionGeneration, conversations, markConversationRead, addToast, clientDataLoadState, clientDataLoadErrors } = useStore();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const clientConversations = conversations.filter((c) =>
     c.participants.some((p) => p.id === currentClient.id)
   );
 
-  const [activeConvId, setActiveConvId] = useState<string>(
-    clientConversations[0]?.id || ''
-  );
+  const requestedConversationId = searchParams.get('conversationId');
+  const activeConvId = clientConversations.some((conversation) => conversation.id === requestedConversationId)
+    ? requestedConversationId!
+    : clientConversations[0]?.id || '';
   const [inputText, setInputText] = useState('');
+  const [messageLoadState, setMessageLoadState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const [messageLoadError, setMessageLoadError] = useState('');
+  const [loadedMessageConversationId, setLoadedMessageConversationId] = useState('');
+  const messageLoadRequest = useRef(0);
 
   const activeConversation = clientConversations.find((c) => c.id === activeConvId);
 
-  useEffect(() => {
-    if (!activeConversation) return;
-    let current = true;
-    clientApiRoutes.messages(activeConversation.id).then((rawMessages) => {
-      if (!current) return;
+  const loadActiveMessages = useCallback(async () => {
+    const conversation = useStore.getState().conversations.find((item) => item.id === activeConvId);
+    if (!conversation) return;
+    const requestId = ++messageLoadRequest.current;
+    const sessionId = currentClient.id;
+    const sessionGeneration = clientSessionGeneration;
+    setLoadedMessageConversationId(conversation.id);
+    setMessageLoadState('loading');
+    setMessageLoadError('');
+    try {
+      const rawMessages = await clientApiRoutes.messages(conversation.id);
+      if (requestId !== messageLoadRequest.current || useStore.getState().currentClient.id !== sessionId || useStore.getState().clientSessionGeneration !== sessionGeneration) return;
       const messages = rawMessages.map((message: any) => {
-        const sender = activeConversation.participants.find((participant) => participant.id === message.senderId);
-        return { id: message.id, contextType: activeConversation.contextType, contextId: activeConversation.contextId, contextLabel: activeConversation.contextLabel, senderId: message.senderId, senderName: sender?.name ?? 'Talel member', senderRole: sender?.role ?? 'seller', senderAvatar: '', content: message.body, timestamp: message.createdAt, isRead: true };
+        const sender = conversation.participants.find((participant) => participant.id === message.senderId);
+        return { id: message.id, contextType: conversation.contextType, contextId: conversation.contextId, contextLabel: conversation.contextLabel, senderId: message.senderId, senderName: sender?.name ?? 'Talel member', senderRole: sender?.role ?? 'seller', senderAvatar: '', content: message.body, timestamp: message.createdAt, isRead: true };
       });
-      useStore.setState((state) => ({ conversations: state.conversations.map((conversation) => conversation.id === activeConversation.id ? { ...conversation, messages, lastMessage: messages.at(-1)?.content ?? 'No messages yet', lastMessageTime: messages.at(-1)?.timestamp ?? conversation.lastMessageTime } : conversation) }));
-    }).catch((error) => {
-      if (current) addToast('error', error instanceof Error ? error.message : 'Could not load conversation history.');
-    });
-    return () => { current = false; };
-  }, [activeConvId, addToast]);
+      useStore.setState((state) => state.currentClient.id === sessionId && state.clientSessionGeneration === sessionGeneration ? ({ conversations: state.conversations.map((item) => item.id === conversation.id ? (() => { const merged = mergeMessages(item.messages, messages); return { ...item, messages: merged, lastMessage: merged.at(-1)?.content ?? '', lastMessageTime: merged.at(-1)?.timestamp ?? item.lastMessageTime }; })() : item) }) : {});
+      setMessageLoadState('ready');
+    } catch (error) {
+      if (requestId === messageLoadRequest.current) {
+        setMessageLoadError(error instanceof Error ? error.message : 'Could not load conversation history. Check your connection and retry.');
+        setMessageLoadState('error');
+      }
+    }
+  }, [activeConvId, currentClient.id, clientSessionGeneration]);
+
+  useEffect(() => {
+    void loadActiveMessages();
+    return () => { messageLoadRequest.current += 1; };
+  }, [loadActiveMessages]);
 
   const handleSelectConversation = (id: string) => {
-    setActiveConvId(id);
+    setSearchParams({ conversationId: id });
     markConversationRead(id);
   };
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!inputText.trim() || !activeConversation) return;
+    const sessionId = currentClient.id;
+    const sessionGeneration = clientSessionGeneration;
     try {
       const saved = await clientApiRoutes.sendMessage(activeConversation.id, inputText.trim());
-      addMessage(activeConversation.id, { id: saved.id, contextType: activeConversation.contextType, contextId: activeConversation.contextId, contextLabel: activeConversation.contextLabel, senderId: saved.senderId, senderName: currentClient.name, senderRole: 'client', senderAvatar: '', content: saved.body, timestamp: saved.createdAt, isRead: true });
+      const session = useStore.getState();
+      if (session.currentClient.id !== sessionId || session.clientSessionGeneration !== sessionGeneration) return;
+      const sentMessage = { id: saved.id, contextType: activeConversation.contextType, contextId: activeConversation.contextId, contextLabel: activeConversation.contextLabel, senderId: saved.senderId, senderName: currentClient.name, senderRole: 'client' as const, senderAvatar: '', content: saved.body, timestamp: saved.createdAt, isRead: true };
+      useStore.setState((state) => state.currentClient.id === sessionId && state.clientSessionGeneration === sessionGeneration ? ({ conversations: state.conversations.map((item) => item.id === activeConversation.id ? (() => { const merged = mergeMessages(item.messages, [sentMessage]); return { ...item, messages: merged, lastMessage: merged.at(-1)?.content ?? '', lastMessageTime: merged.at(-1)?.timestamp ?? item.lastMessageTime }; })() : item) }) : {});
+      markClientResourceChanged('conversations');
       setInputText(''); addToast('success', 'Message sent.');
     }
     catch (e) { addToast('error', e instanceof Error ? e.message : 'Message could not be sent.'); }
@@ -83,7 +114,7 @@ export const ClientMessages: React.FC = () => {
           </div>
 
           <div className="flex-1 overflow-y-auto divide-y divide-border">
-            {clientConversations.map((conv) => {
+            {isClientResourcePending(clientDataLoadState.conversations) ? <p role="status" className="p-5 text-center text-xs text-text-secondary">Loading conversations…</p> : clientDataLoadState.conversations === 'error' ? <div role="alert" className="p-5 text-center text-xs text-red-700">{clientDataLoadErrors.conversations || 'Conversations could not be loaded.'}<button onClick={() => void retryClientResource('conversations')} className="mt-2 block w-full underline font-semibold">Retry conversations</button></div> : clientConversations.length === 0 ? <p className="p-5 text-center text-xs text-text-secondary">No conversations yet. Messages appear here when you contact a seller about an offer or order.</p> : clientConversations.map((conv) => {
               const other = conv.participants.find((p) => p.id !== currentClient.id);
               const isActive = conv.id === activeConvId;
 
@@ -144,7 +175,7 @@ export const ClientMessages: React.FC = () => {
 
               {/* Message History */}
               <div className="flex-1 overflow-y-auto p-5 space-y-4">
-                {activeConversation.messages.map((msg) => {
+                {loadedMessageConversationId !== activeConversation.id || messageLoadState === 'loading' || messageLoadState === 'idle' ? <p role="status" className="py-8 text-center text-sm text-text-secondary">Loading messages…</p> : messageLoadState === 'error' ? <div role="alert" className="py-8 text-center text-sm text-red-700">{messageLoadError}<button onClick={() => void loadActiveMessages()} className="mt-2 block w-full underline font-semibold">Retry messages</button></div> : activeConversation.messages.length === 0 ? <p className="py-8 text-center text-sm text-text-secondary">No messages in this conversation yet.</p> : activeConversation.messages.map((msg) => {
                   const isMe = msg.senderRole === 'client';
 
                   return (
@@ -194,10 +225,7 @@ export const ClientMessages: React.FC = () => {
           ) : (
             <div className="flex flex-col items-center justify-center h-full text-center text-text-tertiary p-8">
               <MessageSquare size={36} className="mb-2 opacity-50" />
-              <p className="text-sm font-bold text-navy-900">Select a Conversation</p>
-              <p className="text-xs text-text-secondary mt-1">
-                Choose an active order or request thread to view communication.
-              </p>
+              {isClientResourcePending(clientDataLoadState.conversations) ? <p role="status" className="text-sm text-text-secondary">Loading conversations…</p> : clientDataLoadState.conversations === 'error' ? <><p role="alert" className="text-sm text-red-700">{clientDataLoadErrors.conversations || 'Conversations could not be loaded.'}</p><button onClick={() => void retryClientResource('conversations')} className="mt-2 text-xs underline">Retry conversations</button></> : <><p className="text-sm font-bold text-navy-900">No conversation selected</p><p className="text-xs text-text-secondary mt-1">Choose an active order or request thread to view communication.</p></>}
             </div>
           )}
         </div>

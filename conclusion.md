@@ -4,15 +4,15 @@ Project guide and implementation recap for the Talel spare-parts marketplace mon
 
 ## 1. Project at a glance
 
-Talel is organized as three separate React applications backed by one shared API and one shared PostgreSQL database:
+Talel is organized as three separate React applications. The supported Client, Seller, and Host/Admin API is `server1.1/`:
 
 ```text
 Client portal (client/, port 3001) ─┐
-Seller portal (seller/, port 3002) ─┼──> Shared Express API (seller/server/, port 4000) ──> PostgreSQL
+Seller portal (seller/, port 3002) ─┼──> server1.1 Express API (port 4101) ──> PostgreSQL
 Host/Admin portal (admin/, port 3003)┘
 ```
 
-The backend lives at `seller/server/`; it is not a second API for each frontend. It was first built to support Seller. It now also has Host/Admin routes, and the Host portal uses those routes. The Client frontend remains a separate, mock-data-driven app and has not yet been connected to the API.
+The supported backend lives at `server1.1/`. The separate `server/` directory is retained for legacy-only maintenance and is not a supported Client target. Client configuration on port 4000 is rejected; use `server1.1/` on port 4101.
 
 ## 2. Languages, frameworks, and tools
 
@@ -33,7 +33,7 @@ The backend lives at `seller/server/`; it is not a second API for each frontend.
 
 ### Client portal
 
-The Client React app contains screens for a client dashboard, creating and managing spare-part requests, reviewing seller offers, tracking orders, messages, notifications, and profile settings. Its current data and login behavior come from local mock data and Zustand. There is no Client REST API integration yet, so its displayed actions do not create shared database records.
+The Client React app contains screens for a client dashboard, creating and managing spare-part requests, reviewing seller offers, tracking orders, messages, notifications, and profile settings. Its API-backed session and marketplace flows use `server1.1/`; mock fixtures remain as initial Zustand store values.
 
 ### Seller portal
 
@@ -78,7 +78,7 @@ Money is stored as PostgreSQL decimal values with three fractional digits and is
 
 ## 4. API routes
 
-Base URL in local development: `http://localhost:4000/api/v1`.
+Base URL in local development: `http://localhost:4101/api/v1` (`server1.1/`).
 
 ### Shared authentication
 
@@ -200,7 +200,14 @@ The paths below are relative to the monorepo root (`talel/`). `seller/` is the c
 - `src/pages/seller/SellerProfile.tsx` — Seller profile view and update.
 - `src/assets/hero.png`, `src/assets/react.svg`, `src/assets/vite.svg` — image and starter assets.
 
-#### `seller/server/` — shared API
+#### `server1.1/` — supported API
+
+- `README.md` — supported backend setup and operation instructions.
+- `src/index.ts` and `src/app.ts` — current API server and route registration.
+
+#### `server/` — legacy API inventory (maintenance only)
+
+This backend remains in the repository for legacy maintenance and is not supported with the Client. Use `server1.1/` on port 4101.
 
 - `package.json`, `package-lock.json` — Node API scripts, production dependencies, and lockfile.
 - `.env.example` — example API environment, including database URL, cookie secret, port, and CORS origins.
@@ -260,47 +267,25 @@ The paths below are relative to the monorepo root (`talel/`). `seller/` is the c
 
 ## 6. Local setup and run instructions
 
-### Configure the shared API/database
+### Run the supported API and frontends
 
-From `talel/seller/` in PowerShell:
-
-```powershell
-Copy-Item server/.env.example server/.env
-# Edit server/.env: set DATABASE_URL, COOKIE_SECRET (32+ random characters),
-# and APP_ORIGINS including the frontends you will run (Seller 3002, Host 3003).
-npm run server:install
-npm run server:db:deploy
-```
-
-Start the API in one terminal:
+For Client, always start `server1.1/` on port 4101. From the repository root, run these in separate terminals:
 
 ```powershell
-npm run server:dev
-```
-
-Create a Host account after the database migration has been applied. Use a unique password of at least 16 characters; do not commit or paste credentials into source files:
-
-```powershell
-$env:HOST_ADMIN_EMAIL = 'admin@example.com'
-$env:HOST_ADMIN_PASSWORD = 'use-a-unique-password-of-at-least-16-characters'
-npm run db:host:create --prefix server
-Remove-Item Env:HOST_ADMIN_EMAIL
-Remove-Item Env:HOST_ADMIN_PASSWORD
-```
-
-### Run the frontends
-
-In separate terminals, from the monorepo root:
-
-```powershell
+npm run dev:api
 npm run dev:client
+```
+
+Seller and Admin can be started separately with:
+
+```powershell
 npm run dev:seller
 npm run dev:admin
 ```
 
-The Client app is at `http://localhost:3001`, Seller at `http://localhost:3002`, Admin/Host at `http://localhost:3003`, and the shared API at `http://localhost:4000`.
+The Client app is at `http://localhost:3001`, Seller at `http://localhost:3002`, Admin/Host at `http://localhost:3003`, and `server1.1/` at `http://localhost:4101`. Do not pair `npm run dev:client` with the legacy `npm run dev:server` command.
 
-To configure Admin's API URL, copy `admin/.env.example` to `admin/.env.local`. Seller's example is `seller/.env.example`. The API's CORS allowlist is controlled by `APP_ORIGINS` in `seller/server/.env`.
+Client API configuration is documented in `client/README.md`; it defaults to `http://localhost:4101/api/v1` and rejects port 4000. Seller and Admin examples are in `seller/.env.example` and `admin/.env.example`. Backend environment and database setup are documented in `server1.1/README.md`.
 
 ## 7. Verification performed
 
@@ -316,7 +301,7 @@ The migration files are present, but the PostgreSQL migration has **not** been a
 
 Other boundaries in the current implementation:
 
-- The Client frontend still uses local mock data and does not create Client users or marketplace requests through the shared API.
+- Some initial Zustand values are mock fixtures; API-backed Client session and marketplace flows use `server1.1/`.
 - The shared API has a `CLIENT` role and marketplace request model, but Client registration/request submission/offer acceptance are not implemented in this project slice.
 - Seller registration can collect document selections in the browser, but private file upload/storage and document review are not configured. Verification status is maintained on the Seller profile; Host can update that status.
 - Admin transaction screens summarize orders. There is no payment processor, escrow, payout ledger, or actual platform fee collection model. Settings are persisted, but payment-related values are not applied to payouts.
@@ -326,8 +311,9 @@ Other boundaries in the current implementation:
 
 ## 9. Useful references
 
-- Seller and shared API instructions: `seller/README.md` and `seller/server/README.md`.
+- Seller instructions: `seller/README.md`.
+- Supported API instructions: `server1.1/README.md`.
 - Host-specific setup: `admin/README.md`.
-- Shared database model: `seller/server/prisma/schema.prisma`.
-- Host API implementation: `seller/server/src/routes/host.ts`.
+- Supported database model: `server1.1/prisma/schema.prisma`.
+- Host API implementation: `server1.1/src/marketplace/host-compat-routes.ts`.
 - Host frontend integration: `admin/src/api/host.ts`.

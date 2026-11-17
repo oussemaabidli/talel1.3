@@ -2,8 +2,11 @@ import React, { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useStore } from '../../store/useStore';
 import { clientApiRoutes } from '../../api/client';
+import { getClientSessionSnapshot, invalidateClientResource, isClientSessionCurrent, markClientResourceChanged } from '../../utils/clientDataRuntime';
 import { StatusBadge, Rating, VerifiedBadge, Avatar, ConfirmModal, Modal } from '../../components/ui';
 import { formatCurrency, formatDate } from '../../utils/helpers';
+import { isClientResourcePending } from '../../utils/clientDataLoading';
+import { retryClientResource } from '../../utils/clientDataRuntime';
 import {
   ChevronLeft, CheckCircle2, XCircle, MessageSquare, ShieldCheck,
   Truck, Clock, Tag, Box, Car, AlertCircle, HelpCircle, Send
@@ -25,8 +28,8 @@ export const ClientOfferDetail: React.FC = () => {
   const vehicle = parentRequest?.vehicle ?? offer?.request?.vehicle;
 
   if (!offer) {
-    if (clientDataLoadState.offers === 'loading') return <div role="status" className="card mx-auto my-12 max-w-lg p-12 text-center text-sm text-text-secondary">Loading offer…</div>;
-    if (clientDataLoadState.offers === 'error') return <div role="alert" className="card mx-auto my-12 max-w-lg p-8 text-center text-sm text-red-800">{clientDataLoadErrors.offers || 'Offers could not be loaded.'}<button onClick={() => window.location.reload()} className="ml-2 font-semibold underline">Retry</button></div>;
+    if (isClientResourcePending(clientDataLoadState.offers)) return <div role="status" className="card mx-auto my-12 max-w-lg p-12 text-center text-sm text-text-secondary">Loading offer…</div>;
+    if (clientDataLoadState.offers === 'error') return <div role="alert" className="card mx-auto my-12 max-w-lg p-8 text-center text-sm text-red-800">{clientDataLoadErrors.offers || 'Offers could not be loaded.'}<button onClick={() => void retryClientResource('offers')} className="ml-2 font-semibold underline">Retry offers</button></div>;
     return (
       <div className="card p-12 text-center max-w-lg mx-auto my-12">
         <AlertCircle size={36} className="text-danger mx-auto mb-3" />
@@ -40,12 +43,14 @@ export const ClientOfferDetail: React.FC = () => {
   }
 
   const handleConfirmAccept = async () => {
-    try { const createdOrder = await clientApiRoutes.acceptOffer(offer.id); addToast('success', `Offer accepted. Order ${createdOrder.id} is ready to track.`); window.location.assign('/client/orders'); }
+    const session = getClientSessionSnapshot();
+    try { const createdOrder = await clientApiRoutes.acceptOffer(offer.id); if (!isClientSessionCurrent(session)) return; invalidateClientResource('offers'); invalidateClientResource('orders'); invalidateClientResource('requests'); addToast('success', `Offer accepted. Order ${createdOrder.id} is ready to track.`); window.location.assign('/client/orders'); }
     catch (e) { addToast('error', e instanceof Error ? e.message : 'Could not accept this offer.'); setIsAcceptModalOpen(false); }
   };
 
   const handleConfirmReject = async () => {
-    try { const rejected = await clientApiRoutes.rejectOffer(offer.id); useStore.getState().updateOfferStatus(rejected.id, String(rejected.status).toLowerCase() as any); addToast('info', 'Offer rejected.'); setIsRejectModalOpen(false); }
+    const session = getClientSessionSnapshot();
+    try { const rejected = await clientApiRoutes.rejectOffer(offer.id); if (!isClientSessionCurrent(session)) return; useStore.getState().updateOfferStatus(rejected.id, String(rejected.status).toLowerCase() as any); markClientResourceChanged('offers'); addToast('info', 'Offer rejected.'); setIsRejectModalOpen(false); }
     catch (e) { addToast('error', e instanceof Error ? e.message : 'Could not reject this offer.'); setIsRejectModalOpen(false); }
   };
 
@@ -102,8 +107,8 @@ export const ClientOfferDetail: React.FC = () => {
                   <h2 className="text-base font-bold text-navy-900">{offer.sellerShop}</h2>
                   {offer.sellerVerified && <VerifiedBadge />}
                 </div>
-                <Rating rating={offer.sellerRating} reviews={offer.sellerReviews} size={14} />
-                <p className="text-xs text-text-secondary mt-1">Verified Marketplace Supplier</p>
+                {offer.sellerRating !== undefined && offer.sellerReviews !== undefined && <Rating rating={offer.sellerRating} reviews={offer.sellerReviews} size={14} />}
+                {offer.sellerVerified && <p className="text-xs text-text-secondary mt-1">Verified Marketplace Supplier</p>}
               </div>
             </div>
 

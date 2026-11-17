@@ -8,7 +8,17 @@ import type { AuthStore } from '../auth/store.js';
 import { getPrismaClient } from '../db/prisma.js';
 import { millimesToTnd, tndToMillimes } from '../domain/money.js';
 
-const moneyInput = z.union([z.string().trim().max(22), z.number().finite().nonnegative()]);
+const requestBudgetInput = z.string().trim().max(22);
+const MAX_REQUEST_BUDGET_MINOR = 1_000_000_000n;
+function requestBudgetToMinor(value: string | null | undefined): bigint | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  if (value.trim() === '') return null;
+  const minor = tndToMillimes(value);
+  if (minor > MAX_REQUEST_BUDGET_MINOR) throw new Error('Request budgets cannot exceed 1,000,000 TND.');
+  return minor;
+}
+
 const requestFields = z.object({
   partName: z.string().trim().min(1).max(200),
   category: z.string().trim().min(1).max(160),
@@ -24,8 +34,8 @@ const requestFields = z.object({
   deliveryMethod: z.string().trim().max(80).nullable().optional(),
   condition: z.enum(['NEW', 'USED', 'EITHER']).default('EITHER'),
   quantity: z.number().int().min(1).max(1000).default(1),
-  minBudget: moneyInput.nullable().optional(),
-  maxBudget: moneyInput.nullable().optional(),
+  minBudget: requestBudgetInput.nullable().optional(),
+  maxBudget: requestBudgetInput.nullable().optional(),
   description: z.string().trim().max(5000).default(''),
   photoIds: z.array(z.string().trim().min(1).max(80)).max(5).default([]),
 }).strict();
@@ -43,14 +53,21 @@ const requestInput = requestFields.superRefine((value, context) => {
     context.addIssue({ code: z.ZodIssueCode.custom, path: ['photoIds'], message: 'Photo IDs must be unique.' });
   }
   try {
-    const min = value.minBudget == null ? null : tndToMillimes(value.minBudget);
-    const max = value.maxBudget == null ? null : tndToMillimes(value.maxBudget);
+    const min = requestBudgetToMinor(value.minBudget) ?? null;
+    const max = requestBudgetToMinor(value.maxBudget) ?? null;
     if (min !== null && max !== null && min > max) context.addIssue({ code: z.ZodIssueCode.custom, path: ['maxBudget'], message: 'Maximum budget must be at least the minimum budget.' });
-  } catch {
-    context.addIssue({ code: z.ZodIssueCode.custom, path: ['minBudget'], message: 'Budget must be a nonnegative TND amount with at most three decimal places.' });
+  } catch (error) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['minBudget'], message: error instanceof Error ? error.message : 'Budget must be a nonnegative TND amount with at most three decimal places.' });
   }
 });
-const requestPatchInput = requestFields.omit({ photoIds: true }).partial().strict()
+const requestPatchInput = requestFields
+  .omit({ photoIds: true, condition: true, quantity: true, description: true })
+  .extend({
+    condition: z.enum(['NEW', 'USED', 'EITHER']).optional(),
+    quantity: z.number().int().min(1).max(1000).optional(),
+    description: z.string().trim().max(5000).optional(),
+  })
+  .partial().strict()
   .refine((value) => Object.keys(value).length > 0, 'At least one field is required.');
 
 function serializeRequest<T extends {
@@ -143,10 +160,10 @@ export function createRequestRouter(config: AppConfig, dependencies: { authStore
     let minBudgetMinor: bigint | null;
     let maxBudgetMinor: bigint | null;
     try {
-      minBudgetMinor = input.minBudget == null ? null : tndToMillimes(input.minBudget);
-      maxBudgetMinor = input.maxBudget == null ? null : tndToMillimes(input.maxBudget);
-    } catch {
-      sendError(response, 400, 'VALIDATION_ERROR', 'Budget must be a nonnegative TND amount with at most three decimal places.');
+      minBudgetMinor = requestBudgetToMinor(input.minBudget) ?? null;
+      maxBudgetMinor = requestBudgetToMinor(input.maxBudget) ?? null;
+    } catch (error) {
+      sendError(response, 400, 'INVALID_BUDGET', error instanceof Error ? error.message : 'Budget must be a nonnegative TND amount with at most three decimal places.');
       return;
     }
     const clientId = request.auth!.userId;
@@ -261,6 +278,20 @@ export function createRequestRouter(config: AppConfig, dependencies: { authStore
   router.patch('/client/requests/:requestId', clientOnly, async (request, response, next) => {
     const parsed = requestPatchInput.safeParse(request.body);
     if (!parsed.success) { sendError(response, 400, 'VALIDATION_ERROR', 'Request details are invalid.'); return; }
+    const input = parsed.data;
+    let requestedMinBudgetMinor: bigint | null | undefined;
+    let requestedMaxBudgetMinor: bigint | null | undefined;
+    try {
+      requestedMinBudgetMinor = requestBudgetToMinor(input.minBudget);
+      requestedMaxBudgetMinor = requestBudgetToMinor(input.maxBudget);
+    } catch (error) {
+      sendError(response, 400, 'INVALID_BUDGET', error instanceof Error ? error.message : 'Budget must be a nonnegative TND amount with at most three decimal places.');
+      return;
+    }
+    if (requestedMinBudgetMinor !== undefined && requestedMaxBudgetMinor !== undefined && requestedMinBudgetMinor !== null && requestedMaxBudgetMinor !== null && requestedMinBudgetMinor > requestedMaxBudgetMinor) {
+      sendError(response, 400, 'INVALID_BUDGET', 'Maximum budget must be at least the minimum budget.');
+      return;
+    }
     const prisma = database();
     if (!prisma) { sendError(response, 503, 'DATABASE_NOT_CONFIGURED', 'Requests are temporarily unavailable.'); return; }
     const id = routeId(request);
@@ -270,10 +301,10 @@ export function createRequestRouter(config: AppConfig, dependencies: { authStore
         const current = await tx.marketplaceRequest.findFirst({ where: { id, clientId }, include: { _count: { select: { offers: true } } } });
         if (!current) return { kind: 'missing' as const };
         if (current.status !== 'PUBLISHED' || current._count.offers > 0) return { kind: 'conflict' as const };
-        const input = parsed.data;
-        const minBudgetMinor = input.minBudget === undefined ? current.minBudgetMinor : input.minBudget === null ? null : tndToMillimes(input.minBudget);
-        const maxBudgetMinor = input.maxBudget === undefined ? current.maxBudgetMinor : input.maxBudget === null ? null : tndToMillimes(input.maxBudget);
+        const minBudgetMinor = requestedMinBudgetMinor === undefined ? current.minBudgetMinor : requestedMinBudgetMinor;
+        const maxBudgetMinor = requestedMaxBudgetMinor === undefined ? current.maxBudgetMinor : requestedMaxBudgetMinor;
         if (minBudgetMinor !== null && maxBudgetMinor !== null && minBudgetMinor > maxBudgetMinor) return { kind: 'invalid-budget' as const };
+        if (minBudgetMinor !== null && minBudgetMinor > MAX_REQUEST_BUDGET_MINOR || maxBudgetMinor !== null && maxBudgetMinor > MAX_REQUEST_BUDGET_MINOR) return { kind: 'invalid-budget' as const };
         if ((input.referenceUnavailable ?? current.referenceUnavailable) === false && !(input.oemReference ?? current.oemReference)?.trim()) return { kind: 'invalid-reference' as const };
         const data: Prisma.MarketplaceRequestUncheckedUpdateManyInput = {
           ...(input.partName !== undefined ? { partName: input.partName } : {}),
@@ -289,7 +320,8 @@ export function createRequestRouter(config: AppConfig, dependencies: { authStore
           ...(input.description !== undefined ? { description: input.description } : {}),
           ...(input.location !== undefined ? { location: input.location } : {}),
           ...(input.deliveryMethod !== undefined ? { deliveryMethod: input.deliveryMethod } : {}),
-          minBudgetMinor, maxBudgetMinor,
+          ...(requestedMinBudgetMinor !== undefined ? { minBudgetMinor: requestedMinBudgetMinor } : {}),
+          ...(requestedMaxBudgetMinor !== undefined ? { maxBudgetMinor: requestedMaxBudgetMinor } : {}),
         };
         if (input.category !== undefined) {
           const categoryName = input.category.trim();

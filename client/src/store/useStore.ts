@@ -3,6 +3,8 @@
 // ============================================
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { clearedClientProfile, clearedClientState, clientPersistenceOptions } from './privacy.ts';
+import type { ClientResource, ClientResourceStatus } from '../utils/clientDataLoading';
 import type {
   UserRole, SparePartRequest, Offer, Order, Transaction,
   Conversation, Message, Notification, InventoryItem, Category,
@@ -19,10 +21,11 @@ interface AppState {
   // Auth
   currentRole: UserRole;
   isAuthenticated: boolean;
-  clientDataLoadState: Record<'requests' | 'offers' | 'orders' | 'notifications' | 'conversations', 'loading' | 'ready' | 'error'>;
-  clientDataLoadErrors: Partial<Record<'requests' | 'offers' | 'orders' | 'notifications' | 'conversations', string>>;
+  clientDataLoadState: Record<ClientResource, ClientResourceStatus>;
+  clientDataLoadErrors: Partial<Record<ClientResource, string>>;
+  clientSessionGeneration: number;
   beginClientDataLoad: () => void;
-  setClientResourceLoadState: (resource: 'requests' | 'offers' | 'orders' | 'notifications' | 'conversations', state: 'loading' | 'ready' | 'error', message?: string) => void;
+  setClientResourceLoadState: (resource: ClientResource, state: ClientResourceStatus, message?: string) => void;
   setRole: (role: UserRole) => void;
   login: (role: UserRole) => void;
   logout: () => void;
@@ -98,18 +101,19 @@ interface AppState {
   hydrateClientData: (data: Partial<{ requests: SparePartRequest[]; offers: Offer[]; orders: Order[]; clientNotifications: Notification[]; conversations: Conversation[] }>) => void;
 }
 
-const initialClientDataLoadState = { requests: 'loading', offers: 'loading', orders: 'loading', notifications: 'loading', conversations: 'loading' } as const;
-
+const initialClientDataLoadState = { requests: 'idle', offers: 'idle', orders: 'idle', notifications: 'idle', conversations: 'idle' } as const;
 export const useStore = create<AppState>()(
   persist(
     (set, get) => ({
       // ---------- Auth ----------
       currentRole: 'client',
       isAuthenticated: false,
+      clientSessionGeneration: 0,
       clientDataLoadState: initialClientDataLoadState,
       clientDataLoadErrors: {},
       beginClientDataLoad: () => set({
-        requests: [], offers: [], orders: [], clientNotifications: [], conversations: [],
+        requests: [], offers: [], orders: [], transactions: [], clientNotifications: [], sellerNotifications: [], conversations: [], activityLogs: [], currentClient: clearedClientProfile,
+        clientSessionGeneration: get().clientSessionGeneration + 1,
         clientDataLoadState: initialClientDataLoadState, clientDataLoadErrors: {},
       }),
       setClientResourceLoadState: (resource, status, message) => set((state) => ({
@@ -118,7 +122,11 @@ export const useStore = create<AppState>()(
       })),
       setRole: (role) => set({ currentRole: role }),
       login: (role) => set({ currentRole: role, isAuthenticated: true }),
-      logout: () => set({ isAuthenticated: false, clientDataLoadState: initialClientDataLoadState, clientDataLoadErrors: {} }),
+      logout: () => set({
+        ...clearedClientState(),
+        clientSessionGeneration: get().clientSessionGeneration + 1,
+        clientDataLoadState: initialClientDataLoadState, clientDataLoadErrors: {},
+      }),
 
       // ---------- Users ----------
       clients: mockClients,
@@ -498,24 +506,9 @@ export const useStore = create<AppState>()(
     }),
     {
       name: 'autoparts-pro-store',
-      partialize: (state) => ({
-        currentRole: state.currentRole,
-        isAuthenticated: state.isAuthenticated,
-        requests: state.requests,
-        offers: state.offers,
-        orders: state.orders,
-        transactions: state.transactions,
-        conversations: state.conversations,
-        clientNotifications: state.clientNotifications,
-        sellerNotifications: state.sellerNotifications,
-        inventory: state.inventory,
-        categories: state.categories,
-        activityLogs: state.activityLogs,
-        clients: state.clients,
-        sellers: state.sellers,
-        currentClient: state.currentClient,
-        currentSeller: state.currentSeller,
-      }),
+      // No user data or authentication state should survive a page reload.
+      // Version migration discards previously persisted account snapshots.
+      ...clientPersistenceOptions,
     }
   )
 );

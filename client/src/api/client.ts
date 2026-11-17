@@ -1,12 +1,11 @@
-const getClientApiBase = () => {
-  const configuredBase = import.meta.env.VITE_API_BASE_URL ?? import.meta.env.VITE_API_URL;
-  if (configuredBase) return configuredBase.replace(/\/$/, '');
+import { createRequestCache } from './requestCache';
+import { resolveClientApiBase } from './apiBase';
+import type { TndAmount } from '../../../shared/money.ts';
 
-  const preferredHost = window.location.hostname === '127.0.0.1' ? '127.0.0.1' : 'localhost';
-  return `http://${preferredHost}:4101/api/v1`;
-};
-
-export const CLIENT_API_BASE = getClientApiBase();
+export const CLIENT_API_BASE = resolveClientApiBase(
+  import.meta.env.VITE_API_BASE_URL ?? import.meta.env.VITE_API_URL,
+  window.location.hostname,
+);
 
 export class ApiError extends Error {
   status: number;
@@ -14,43 +13,28 @@ export class ApiError extends Error {
   constructor(message: string, status: number, code?: string) { super(message); this.status = status; this.code = code; }
 }
 
-// In-flight request deduplication map to prevent accidental infinite query storms
-const activeGetRequests = new Map<string, Promise<any>>();
+// Scope request deduplication to a session so a new account cannot reuse an old account's response.
+const activeGetRequests = createRequestCache();
+export const clearClientApiGetCache = () => activeGetRequests.clear();
 
 export async function clientApi<T>(path: string, options: RequestInit = {}): Promise<T> {
   const method = (options.method || 'GET').toUpperCase();
 
-  // Deduplicate concurrent GET requests to the exact same path
-  if (method === 'GET') {
-    const existing = activeGetRequests.get(path);
-    if (existing) return existing as Promise<T>;
-  }
-
-  const fetchPromise = (async () => {
-    try {
-      const response = await fetch(`${CLIENT_API_BASE}${path}`, {
-        ...options,
-        credentials: 'include',
-        headers: { ...(options.body && !(options.body instanceof Blob) ? { 'Content-Type': 'application/json' } : {}), ...options.headers },
-      });
-      if (response.status === 204) return undefined as T;
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        throw new ApiError(payload?.error?.message ?? 'The request failed.', response.status, payload?.error?.code);
-      }
-      return payload.data as T;
-    } finally {
-      if (method === 'GET') {
-        activeGetRequests.delete(path);
-      }
+  const execute = async () => {
+    const response = await fetch(`${CLIENT_API_BASE}${path}`, {
+      ...options,
+      credentials: 'include',
+      headers: { ...(options.body && !(options.body instanceof Blob) ? { 'Content-Type': 'application/json' } : {}), ...options.headers },
+    });
+    if (response.status === 204) return undefined as T;
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new ApiError(payload?.error?.message ?? 'The request failed.', response.status, payload?.error?.code);
     }
-  })();
+    return payload.data as T;
+  };
 
-  if (method === 'GET') {
-    activeGetRequests.set(path, fetchPromise);
-  }
-
-  return fetchPromise;
+  return method === 'GET' ? activeGetRequests.run(path, execute) : execute();
 }
 
 export async function clientApiBlob(path: string): Promise<Blob> {
@@ -71,11 +55,11 @@ export const clientAuth = {
 export const clientApiRoutes = {
   requests: () => clientApi<any[]>('/client/requests'),
   request: (id: string) => clientApi<any>(`/client/requests/${encodeURIComponent(id)}`),
-  createRequest: (input: unknown, idempotencyKey: string) => clientApi<any>('/client/requests', { method: 'POST', body: JSON.stringify(input), headers: { 'Idempotency-Key': idempotencyKey } }),
+  createRequest: (input: Record<string, unknown> & { minBudget: TndAmount; maxBudget: TndAmount }, idempotencyKey: string) => clientApi<any>('/client/requests', { method: 'POST', body: JSON.stringify(input), headers: { 'Idempotency-Key': idempotencyKey } }),
   uploadRequestPhoto: (file: File) => clientApi<{ id: string; originalName: string; mimeType: string; size: number }>('/client/request-photos', { method: 'POST', body: file, headers: { 'Content-Type': file.type, 'X-File-Name': encodeURIComponent(file.name) } }),
   deleteRequestPhoto: (id: string) => clientApi<void>(`/client/request-photos/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   requestPhoto: (requestId: string, imageId: string) => clientApiBlob(`/client/requests/${encodeURIComponent(requestId)}/images/${encodeURIComponent(imageId)}`),
-  editRequest: (id: string, input: unknown) => clientApi<any>(`/client/requests/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(input) }),
+  editRequest: (id: string, input: Record<string, unknown> & Partial<{ minBudget: TndAmount; maxBudget: TndAmount }>) => clientApi<any>(`/client/requests/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(input) }),
   cancelRequest: (id: string, reason?: string) => clientApi<any>(`/client/requests/${encodeURIComponent(id)}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }),
   offers: () => clientApi<any[]>('/client/offers'),
   acceptOffer: (id: string) => clientApi<any>(`/client/offers/${encodeURIComponent(id)}/accept`, { method: 'POST' }),

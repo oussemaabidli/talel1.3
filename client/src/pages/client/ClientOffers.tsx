@@ -4,6 +4,8 @@ import { useStore } from '../../store/useStore';
 import { StatusBadge, SearchInput, Rating, VerifiedBadge, Avatar, Tabs, Modal } from '../../components/ui';
 import { formatCurrency, formatDate } from '../../utils/helpers';
 import type { Offer } from '../../types';
+import { isClientResourcePending } from '../../utils/clientDataLoading';
+import { retryClientResource } from '../../utils/clientDataRuntime';
 import {
   Tag, Filter, ArrowUpDown, ArrowRight, ShieldCheck,
   Truck, CheckCircle, Scale, X, AlertCircle
@@ -15,7 +17,7 @@ export const ClientOffers: React.FC = () => {
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
-  const [sortBy, setSortBy] = useState<'price_asc' | 'price_desc' | 'rating' | 'newest'>('newest');
+  const [sortBy, setSortBy] = useState<'price_asc' | 'price_desc' | 'newest'>('newest');
 
   // Compare mode (up to 3 offers)
   const [comparingOffers, setComparingOffers] = useState<Offer[]>([]);
@@ -50,7 +52,6 @@ export const ClientOffers: React.FC = () => {
     .sort((a, b) => {
       if (sortBy === 'price_asc') return offerTotal(a) - offerTotal(b);
       if (sortBy === 'price_desc') return offerTotal(b) - offerTotal(a);
-      if (sortBy === 'rating') return b.sellerRating - a.sellerRating;
       return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
     });
 
@@ -114,13 +115,12 @@ export const ClientOffers: React.FC = () => {
             <option value="newest">Most Recent</option>
             <option value="price_asc">Lowest Price First</option>
             <option value="price_desc">Highest Price First</option>
-            <option value="rating">Top Rated Seller</option>
           </select>
         </div>
       </div>
 
       {/* Offers Grid */}
-      {clientDataLoadState.offers === 'loading' ? <div className="card py-16 text-center text-sm text-text-secondary">Loading offers…</div> : clientDataLoadState.offers === 'error' ? <div role="alert" className="card border border-red-200 bg-red-50 p-8 text-center text-sm text-red-800">{clientDataLoadErrors.offers || 'Offers could not be loaded.'} <button onClick={() => window.location.reload()} className="ml-2 underline font-semibold">Retry</button></div> : filteredOffers.length === 0 ? (
+      {isClientResourcePending(clientDataLoadState.offers) ? <div className="card py-16 text-center text-sm text-text-secondary">Loading offers…</div> : clientDataLoadState.offers === 'error' ? <div role="alert" className="card border border-red-200 bg-red-50 p-8 text-center text-sm text-red-800">{clientDataLoadErrors.offers || 'Offers could not be loaded.'} <button onClick={() => void retryClientResource('offers')} className="ml-2 underline font-semibold">Retry offers</button></div> : filteredOffers.length === 0 ? (
         <div className="card py-16 text-center">
           <div className="w-14 h-14 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-3 text-slate-400">
             <Tag size={24} />
@@ -161,7 +161,7 @@ export const ClientOffers: React.FC = () => {
                           <p className="text-xs font-bold text-navy-900">{offer.sellerShop}</p>
                           {offer.sellerVerified && <VerifiedBadge />}
                         </div>
-                        <Rating rating={offer.sellerRating} reviews={offer.sellerReviews} size={11} />
+                        {offer.sellerRating !== undefined && offer.sellerReviews !== undefined && <Rating rating={offer.sellerRating} reviews={offer.sellerReviews} size={11} />}
                       </div>
                     </div>
                     <StatusBadge status={offer.status} />
@@ -310,14 +310,6 @@ export const ClientOffers: React.FC = () => {
                 <td className="py-2.5 px-3 font-semibold text-text-secondary">Warranty</td>
                 {comparingOffers.map((o) => (
                   <td key={o.id} className="py-2.5 px-3 text-green-700 font-bold">{o.warranty}</td>
-                ))}
-              </tr>
-              <tr>
-                <td className="py-2.5 px-3 font-semibold text-text-secondary">Seller Rating</td>
-                {comparingOffers.map((o) => (
-                  <td key={o.id} className="py-2.5 px-3">
-                    <Rating rating={o.sellerRating} reviews={o.sellerReviews} size={11} />
-                  </td>
                 ))}
               </tr>
               <tr>

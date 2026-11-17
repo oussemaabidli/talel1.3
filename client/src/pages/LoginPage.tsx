@@ -2,10 +2,10 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, LockKeyhole, Store } from 'lucide-react';
 import { useStore } from '../store/useStore';
-import { clientAuth, ApiError } from '../api/client';
+import { clientAuth, clearClientApiGetCache, ApiError } from '../api/client';
 
 const LoginPage: React.FC = () => {
-  const { login, updateClient } = useStore();
+  const { beginClientDataLoad, login, updateClient } = useStore();
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -19,6 +19,8 @@ const LoginPage: React.FC = () => {
     try {
       const result = await clientAuth.login(email, password);
       const user = result.user;
+      clearClientApiGetCache();
+      beginClientDataLoad();
       updateClient({ id: user.id, name: user.name ?? '', email: user.email, phone: user.phone ?? '' });
       login('client');
       window.location.assign('/client/dashboard');

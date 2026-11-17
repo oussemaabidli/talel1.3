@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { useStore } from '../../store/useStore';
 import { StatusBadge, SearchInput, Tabs } from '../../components/ui';
 import { formatCurrency, formatDate } from '../../utils/helpers';
+import { isClientResourcePending } from '../../utils/clientDataLoading';
+import { retryClientResource } from '../../utils/clientDataRuntime';
 import {
   Package, Search, ArrowRight, Truck, Clock, CheckCircle2,
   AlertCircle, ArrowUpDown
@@ -94,7 +96,7 @@ export const ClientOrders: React.FC = () => {
       </div>
 
       {/* Orders List / Cards */}
-      {clientDataLoadState.orders === 'loading' ? <div className="card py-16 text-center text-sm text-text-secondary">Loading orders…</div> : clientDataLoadState.orders === 'error' ? <div role="alert" className="card border border-red-200 bg-red-50 p-8 text-center text-sm text-red-800">{clientDataLoadErrors.orders || 'Orders could not be loaded.'} <button onClick={() => window.location.reload()} className="ml-2 underline font-semibold">Retry</button></div> : filteredOrders.length === 0 ? (
+      {isClientResourcePending(clientDataLoadState.orders) ? <div className="card py-16 text-center text-sm text-text-secondary">Loading orders…</div> : clientDataLoadState.orders === 'error' ? <div role="alert" className="card border border-red-200 bg-red-50 p-8 text-center text-sm text-red-800">{clientDataLoadErrors.orders || 'Orders could not be loaded.'} <button onClick={() => void retryClientResource('orders')} className="ml-2 underline font-semibold">Retry orders</button></div> : filteredOrders.length === 0 ? (
         <div className="card py-16 text-center">
           <div className="w-14 h-14 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-3 text-slate-400">
             <Package size={24} />

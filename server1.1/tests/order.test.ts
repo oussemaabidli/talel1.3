@@ -34,9 +34,10 @@ const baseOrder = { id: 'order_1', clientId: 'client_1', sellerId: 'seller_1', r
 
 describe('order workflow routes', () => {
   it('allows only the verified owning seller to confirm an accepted order', async () => {
+    const createNotification = vi.fn(async () => ({}));
     const tx = {
       order: { findUnique: vi.fn(async () => baseOrder), updateMany: vi.fn(async () => ({ count: 1 })) },
-      orderEvent: { create: vi.fn(async () => ({})) }, notification: { create: vi.fn(async () => ({})) },
+      orderEvent: { create: vi.fn(async () => ({})) }, notification: { create: createNotification },
       marketplaceRequest: { updateMany: vi.fn(async () => ({ count: 1 })) }, requestEvent: { create: vi.fn(async () => ({})) },
     };
     const prisma = { $transaction: (callback: (tx: any) => Promise<unknown>) => callback(tx) };
@@ -45,10 +46,26 @@ describe('order workflow routes', () => {
     expect(success.status).toBe(200);
     expect(tx.order.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'order_1', status: 'OFFER_ACCEPTED', sellerId: 'seller_1' } }));
     expect(tx.orderEvent.create).toHaveBeenCalledOnce();
+    expect(createNotification).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ userId: 'client_1', link: '/client/orders/order_1' }) }));
 
     const stranger = testApp('SELLER', 'seller_2', prisma);
     const denied = await request(stranger.app).patch('/api/v1/orders/order_1/status').set('Origin', 'http://localhost:3001').set('Cookie', stranger.cookie).send({ status: 'SELLER_CONFIRMED' });
     expect(denied.status).toBe(404);
+  });
+
+  it('keeps order notifications addressed to a Seller on Seller routes', async () => {
+    const createNotification = vi.fn(async () => ({}));
+    const tx = {
+      order: { findUnique: vi.fn(async () => baseOrder), updateMany: vi.fn(async () => ({ count: 1 })) },
+      orderEvent: { create: vi.fn(async () => ({})) }, notification: { create: createNotification },
+      marketplaceRequest: { updateMany: vi.fn(async () => ({ count: 1 })) }, requestEvent: { create: vi.fn(async () => ({})) },
+    };
+    const prisma = { $transaction: (callback: (tx: any) => Promise<unknown>) => callback(tx) };
+    const client = testApp('CLIENT', 'client_1', prisma);
+    const response = await request(client.app).post('/api/v1/client/orders/order_1/cancel')
+      .set('Origin', 'http://localhost:3001').set('Cookie', client.cookie);
+    expect(response.status).toBe(200);
+    expect(createNotification).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ userId: 'seller_1', link: '/seller/orders/order_1' }) }));
   });
 
   it('dispatches a ready order only for its verified owning seller and records the event', async () => {

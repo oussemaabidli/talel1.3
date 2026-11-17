@@ -3,7 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { useStore } from './store/useStore';
 import { ToastContainer } from './components/ui';
 import { AdminLayout } from './layouts/AdminLayout';
-import { hostApi, hydrateHostStore } from './api/host';
+import { HostApiError, hostApi, hydrateHostStore } from './api/host';
 
 // Lazy load pages
 const LoginPage = lazy(() => import('./pages/LoginPage'));
@@ -33,21 +33,50 @@ const PageLoader = () => (
 const App: React.FC = () => {
   const { isAuthenticated } = useStore();
   const [authReady, setAuthReady] = useState(false);
+  const [sessionError, setSessionError] = useState('');
+  const [sessionCheckAttempt, setSessionCheckAttempt] = useState(0);
   useEffect(() => {
     let mounted = true;
     hostApi('/host/auth/me').then(async () => {
       await hydrateHostStore();
       if (mounted) useStore.getState().login('host');
-    }).catch(() => { if (mounted) useStore.getState().logout(); }).finally(() => { if (mounted) setAuthReady(true); });
+    }).catch((error: unknown) => {
+      if (!mounted) return;
+      if (error instanceof HostApiError && error.status === 401) {
+        useStore.getState().logout();
+        setSessionError('');
+      } else {
+        setSessionError('Talel could not check your Host session. Check your connection and try again.');
+      }
+    }).finally(() => { if (mounted) setAuthReady(true); });
     return () => { mounted = false; };
-  }, []);
+  }, [sessionCheckAttempt]);
 
   return (
     <BrowserRouter>
       <ToastContainer />
       <Suspense fallback={<PageLoader />}>
         {!authReady ? <PageLoader /> : null}
-        {authReady && <Routes>
+        {authReady && sessionError ? (
+          <main className="grid min-h-screen place-items-center p-6">
+            <section role="alert" className="max-w-md rounded-xl border border-border bg-white p-6 text-center shadow-sm">
+              <h1 className="text-lg font-semibold text-slate-900">Host session unavailable</h1>
+              <p className="mt-2 text-sm text-slate-600">{sessionError}</p>
+              <button
+                type="button"
+                className="btn-primary mt-5"
+                onClick={() => {
+                  setAuthReady(false);
+                  setSessionError('');
+                  setSessionCheckAttempt((attempt) => attempt + 1);
+                }}
+              >
+                Try again
+              </button>
+            </section>
+          </main>
+        ) : null}
+        {authReady && !sessionError && <Routes>
           <Route path="/" element={
             isAuthenticated ? <Navigate to="/admin/overview" /> : <LoginPage />
           } />

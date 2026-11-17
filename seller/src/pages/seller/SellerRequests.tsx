@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { useStore } from '../../store/useStore';
 import { api, ApiError } from '../../api/client';
 import { SearchInput, StatusBadge } from '../../components/ui';
-import { formatDate, formatCurrency } from '../../utils/helpers';
+import { formatDate } from '../../utils/helpers';
+import { formatTndBudgetRange, normalizeTndAmount } from '../../../../shared/money.ts';
 import type { SparePartRequest } from '../../types';
 import { mockCategories, vehicleBrands } from '../../data/mockData';
 import {
@@ -22,7 +23,7 @@ export const SellerRequests: React.FC = () => {
     setLoading(true);
     try {
       const result = await api.get<{ data: { items: Array<{ id: string; partName: string; category: string | { id: string; name: string }; oemReference: string | null; referenceUnavailable: boolean; vehicleMake: string | null; vehicleModel: string | null; vehicleYear: number | null; condition: string; quantity: number; minBudget: string | null; maxBudget: string | null; location: string | null; deliveryMethod: string | null; description: string; status: string; createdAt: string; updatedAt: string; _count: { offers: number } }>; pagination: { page: number; limit: number; total: number; totalPages: number } } }>('/seller/requests');
-      const mapped = result.data.items.map((req) => ({ id: req.id, clientId: '', clientName: 'Marketplace request', vehicle: { id: '', brand: req.vehicleMake || '', model: req.vehicleModel || '', year: req.vehicleYear || 0, engine: '' }, category: typeof req.category === 'string' ? req.category : req.category.name, partName: req.partName, referenceNumber: req.oemReference || undefined, referenceUnavailable: req.referenceUnavailable, quantity: req.quantity, condition: req.condition.toLowerCase() as SparePartRequest['condition'], description: req.description, images: [], minBudget: Number(req.minBudget || 0), maxBudget: Number(req.maxBudget || 0), deliveryMethod: (req.deliveryMethod?.toLowerCase() || 'unknown') as SparePartRequest['deliveryMethod'], location: req.location || '', status: req.status.toLowerCase() as SparePartRequest['status'], offersCount: req._count.offers, createdAt: req.createdAt, updatedAt: req.updatedAt }));
+      const mapped = result.data.items.map((req) => ({ id: req.id, clientId: '', clientName: 'Marketplace request', vehicle: { id: '', brand: req.vehicleMake || '', model: req.vehicleModel || '', year: req.vehicleYear || 0, engine: '' }, category: typeof req.category === 'string' ? req.category : req.category.name, partName: req.partName, referenceNumber: req.oemReference || undefined, referenceUnavailable: req.referenceUnavailable, quantity: req.quantity, condition: req.condition.toLowerCase() as SparePartRequest['condition'], description: req.description, images: [], minBudget: normalizeTndAmount(req.minBudget), maxBudget: normalizeTndAmount(req.maxBudget), deliveryMethod: (req.deliveryMethod?.toLowerCase() || 'unknown') as SparePartRequest['deliveryMethod'], location: req.location || '', status: req.status.toLowerCase() as SparePartRequest['status'], offersCount: req._count.offers, createdAt: req.createdAt, updatedAt: req.updatedAt }));
       setRequests(mapped);
       useStore.setState({ requests: mapped });
       setError('');
@@ -178,7 +179,7 @@ export const SellerRequests: React.FC = () => {
                 <div className="flex justify-between text-text-secondary">
                   <span>Buyer Budget:</span>
                   <span className="font-bold text-navy-900">
-                    {req.minBudget || req.maxBudget ? `${formatCurrency(req.minBudget)} - ${formatCurrency(req.maxBudget)}` : 'Not specified'}
+                    {formatTndBudgetRange(req.minBudget, req.maxBudget)}
                   </span>
                 </div>
                 <div className="flex justify-between text-text-secondary">

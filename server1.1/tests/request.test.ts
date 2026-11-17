@@ -98,7 +98,169 @@ describe('client spare-part request routes', () => {
       .send(validBody);
     expect(response.status).toBe(201);
     expect(response.body.data).toMatchObject({ id: 'request_1', governorateId: 'gov_1', location: 'Tunis' });
+    expect(response.body.data).toMatchObject({ minBudget: '1.250', maxBudget: '20.000' });
+    expect(tx.marketplaceRequest.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ minBudgetMinor: 1250n, maxBudgetMinor: 20000n }),
+    }));
     expect(tx.governorate.findFirst).toHaveBeenCalledWith({ where: { isActive: true, OR: [{ name: 'Tunis' }, { nameLatin: 'Tunis' }] }, select: { id: true } });
+  });
+
+  it.each([
+    ['125', 125000n, '125.000'],
+    ['125.5', 125500n, '125.500'],
+    ['125.750', 125750n, '125.750'],
+    ['0', 0n, '0.000'],
+    ['1000000', 1000000000n, '1000000.000'],
+    ['999999.999', 999999999n, '999999.999'],
+  ])('stores and serializes %s TND exactly as integer millimes', async (amount, expectedMinor, expectedText) => {
+    let storedMin = 0n;
+    let storedMax = 0n;
+    const tx = {
+      idempotencyRecord: { findUnique: vi.fn(async () => null), create: vi.fn(async () => ({})) },
+      category: { findFirst: vi.fn(async () => ({ id: 'cat_1' })) },
+      governorate: { findFirst: vi.fn(async () => ({ id: 'gov_1' })) },
+      marketplaceRequest: {
+        create: vi.fn(async ({ data }: { data: { minBudgetMinor: bigint | null; maxBudgetMinor: bigint | null } }) => {
+          storedMin = data.minBudgetMinor ?? 0n;
+          storedMax = data.maxBudgetMinor ?? 0n;
+          return { id: 'request_1' };
+        }),
+        findUnique: vi.fn(async () => ({
+          id: 'request_1', minBudgetMinor: storedMin, maxBudgetMinor: storedMax,
+          category: { id: 'cat_1', name: 'Brakes' }, images: [], _count: { offers: 0 },
+        })),
+      },
+      requestEvent: { create: vi.fn(async () => ({})) },
+    };
+    const target = createTestApp({ $transaction: (callback: (tx: any) => Promise<unknown>) => callback(tx) });
+    const response = await request(target.app).post('/api/v1/client/requests')
+      .set('Origin', 'http://localhost:3001').set('Cookie', target.cookie).set('Idempotency-Key', `request-budget-${String(expectedMinor)}`)
+      .send({ ...validBody, minBudget: amount, maxBudget: amount });
+    expect(response.status).toBe(201);
+    expect(storedMin).toBe(expectedMinor);
+    expect(storedMax).toBe(expectedMinor);
+    expect(response.body.data).toMatchObject({ minBudget: expectedText, maxBudget: expectedText });
+  });
+
+  it('stores blank and null request budgets as unspecified null values', async () => {
+    const create = vi.fn(async () => ({ id: 'request_1' }));
+    const tx = {
+      idempotencyRecord: { findUnique: vi.fn(async () => null), create: vi.fn(async () => ({})) },
+      category: { findFirst: vi.fn(async () => ({ id: 'cat_1' })) },
+      governorate: { findFirst: vi.fn(async () => ({ id: 'gov_1' })) },
+      marketplaceRequest: {
+        create,
+        findUnique: vi.fn(async () => ({ id: 'request_1', minBudgetMinor: null, maxBudgetMinor: null, category: { id: 'cat_1', name: 'Brakes' }, images: [], _count: { offers: 0 } })),
+      },
+      requestEvent: { create: vi.fn(async () => ({})) },
+    };
+    const target = createTestApp({ $transaction: (callback: (tx: any) => Promise<unknown>) => callback(tx) });
+    const response = await request(target.app).post('/api/v1/client/requests')
+      .set('Origin', 'http://localhost:3001').set('Cookie', target.cookie).set('Idempotency-Key', 'request-budget-null')
+      .send({ ...validBody, minBudget: '  ', maxBudget: null });
+    expect(response.status).toBe(201);
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ minBudgetMinor: null, maxBudgetMinor: null }),
+    }));
+    expect(response.body.data).toMatchObject({ minBudget: null, maxBudget: null });
+  });
+
+  it.each(['-0.001', 'malformed', '1.0001', '1000000.001'])('rejects invalid create budget %s before opening a transaction', async (amount) => {
+    const transaction = vi.fn();
+    const target = createTestApp({ $transaction: transaction });
+    const response = await request(target.app).post('/api/v1/client/requests')
+      .set('Origin', 'http://localhost:3001').set('Cookie', target.cookie).set('Idempotency-Key', `invalid-budget-${amount.replaceAll('.', '-')}`)
+      .send({ ...validBody, minBudget: amount });
+    expect(response.status).toBe(400);
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it('rejects a reversed create range before opening a transaction', async () => {
+    const transaction = vi.fn();
+    const target = createTestApp({ $transaction: transaction });
+    const response = await request(target.app).post('/api/v1/client/requests')
+      .set('Origin', 'http://localhost:3001').set('Cookie', target.cookie).set('Idempotency-Key', 'reversed-budget-range')
+      .send({ ...validBody, minBudget: '125.751', maxBudget: '125.750' });
+    expect(response.status).toBe(400);
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it('rejects numeric JSON budget values so monetary precision is supplied as a decimal string', async () => {
+    const transaction = vi.fn();
+    const target = createTestApp({ $transaction: transaction });
+    const response = await request(target.app).post('/api/v1/client/requests')
+      .set('Origin', 'http://localhost:3001').set('Cookie', target.cookie).set('Idempotency-Key', 'numeric-budget-rejected')
+      .send({ ...validBody, minBudget: 125.75 });
+    expect(response.status).toBe(400);
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it.each(['-1', 'malformed', '1.0001', '1000000.001'])('rejects invalid PATCH budget %s before opening a transaction', async (amount) => {
+    const transaction = vi.fn();
+    const target = createTestApp({ $transaction: transaction });
+    const response = await request(target.app).patch('/api/v1/client/requests/request_1')
+      .set('Origin', 'http://localhost:3001').set('Cookie', target.cookie).send({ minBudget: amount });
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('INVALID_BUDGET');
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it('validates a partial PATCH against the persisted budget counterpart and preserves stored values on failure', async () => {
+    const persisted = { minBudgetMinor: 125750n, maxBudgetMinor: 130000n };
+    const updateMany = vi.fn(async () => ({ count: 1 }));
+    const transaction = vi.fn(async (callback: (tx: any) => Promise<unknown>) => callback({
+      marketplaceRequest: {
+        findFirst: vi.fn(async () => ({ status: 'PUBLISHED', ...persisted, _count: { offers: 0 } })),
+        updateMany,
+      },
+    }));
+    const target = createTestApp({ $transaction: transaction });
+    const response = await request(target.app).patch('/api/v1/client/requests/request_1')
+      .set('Origin', 'http://localhost:3001').set('Cookie', target.cookie).send({ minBudget: '130.001' });
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('INVALID_BUDGET');
+    expect(updateMany).not.toHaveBeenCalled();
+    expect(persisted).toEqual({ minBudgetMinor: 125750n, maxBudgetMinor: 130000n });
+  });
+
+  it('leaves omitted PATCH budget fields unchanged and explicitly null clears the supplied field', async () => {
+    let current = { minBudgetMinor: 125750n as bigint | null, maxBudgetMinor: 130000n as bigint | null };
+    const updatedRecords: Array<typeof current> = [];
+    const updateMany = vi.fn(async ({ data }: { data: Partial<typeof current> }) => {
+      current = { ...current, ...data };
+      updatedRecords.push(current);
+      return { count: 1 };
+    });
+    const findFirst = vi.fn(async () => ({
+      id: 'request_1', status: 'PUBLISHED', ...current, _count: { offers: 0 },
+      category: { id: 'cat_1', name: 'Brakes' }, images: [],
+    }));
+    const target = createTestApp({ $transaction: (callback: (tx: any) => Promise<unknown>) => callback({ marketplaceRequest: { findFirst, updateMany } }) });
+    const response = await request(target.app).patch('/api/v1/client/requests/request_1')
+      .set('Origin', 'http://localhost:3001').set('Cookie', target.cookie).send({ minBudget: null });
+    expect(response.status).toBe(200);
+    expect(updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      data: { minBudgetMinor: null },
+    }));
+    expect(Object.keys(updateMany.mock.calls[0]![0].data)).toEqual(['minBudgetMinor']);
+    expect(response.body.data).toMatchObject({ minBudget: null, maxBudget: '130.000' });
+    expect(updatedRecords).toHaveLength(1);
+  });
+
+  it('preserves existing budgets when a conditional PATCH update loses a race', async () => {
+    const persisted = { minBudgetMinor: 125750n, maxBudgetMinor: 130000n };
+    const updateMany = vi.fn(async () => ({ count: 0 }));
+    const target = createTestApp({ $transaction: (callback: (tx: any) => Promise<unknown>) => callback({
+      marketplaceRequest: {
+        findFirst: vi.fn(async () => ({ id: 'request_1', status: 'PUBLISHED', ...persisted, _count: { offers: 0 } })),
+        updateMany,
+      },
+    }) });
+    const response = await request(target.app).patch('/api/v1/client/requests/request_1')
+      .set('Origin', 'http://localhost:3001').set('Cookie', target.cookie).send({ maxBudget: '140.000' });
+    expect(response.status).toBe(409);
+    expect(persisted).toEqual({ minBudgetMinor: 125750n, maxBudgetMinor: 130000n });
+    expect(updateMany).toHaveBeenCalledOnce();
   });
 
   it('rejects a governorate that is not active', async () => {

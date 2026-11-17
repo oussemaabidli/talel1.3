@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useStore } from '../../store/useStore';
 import { SearchInput, StatusBadge } from '../../components/ui';
 import { formatDate } from '../../utils/helpers';
+import { formatTndBudgetRange } from '../../../../shared/money.ts';
 import { FileText, Filter, Car, MapPin, Eye } from 'lucide-react';
 
 export const HostRequests: React.FC = () => {
@@ -83,7 +84,7 @@ export const HostRequests: React.FC = () => {
                     {r.partName} <span className="text-text-secondary font-normal">({r.category})</span>
                   </td>
                   <td className="py-3.5 px-4 text-xs font-bold text-navy-900">
-                    {r.minBudget.toLocaleString()} - {r.maxBudget.toLocaleString()} TND
+                    {formatTndBudgetRange(r.minBudget, r.maxBudget)}
                   </td>
                   <td className="py-3.5 px-4 text-center">
                     <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-purple-50 text-purple-700">

@@ -4,6 +4,9 @@ import { useStore } from '../../store/useStore';
 import { clientApiRoutes } from '../../api/client';
 import { StatusBadge, Avatar } from '../../components/ui';
 import { formatCurrency, formatDate, formatDateTime } from '../../utils/helpers';
+import { isClientResourcePending } from '../../utils/clientDataLoading';
+import { getClientResourceRevision, invalidateClientResource, isClientResourceRevisionCurrent, markClientResourceChanged, retryClientResource } from '../../utils/clientDataRuntime';
+import { mergeMessages } from '../../utils/messageMerge';
 import {
   ChevronLeft, CheckCircle2, Circle, Clock, Truck,
   Package, ShieldCheck, MapPin, Send, MessageSquare,
@@ -13,7 +16,7 @@ import {
 export const ClientOrderDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { orders, conversations, currentClient, clientDataLoadState, clientDataLoadErrors, updateOrder, updateRequestStatus, addMessage, addToast } = useStore();
+  const { orders, conversations, currentClient, clientSessionGeneration, clientDataLoadState, clientDataLoadErrors, updateOrder, updateRequestStatus, addToast } = useStore();
 
   const [messageInput, setMessageInput] = useState('');
 
@@ -22,8 +25,12 @@ export const ClientOrderDetail: React.FC = () => {
   useEffect(() => {
     if (!id) return;
     let current = true;
+    const sessionId = currentClient.id;
+    const sessionGeneration = clientSessionGeneration;
+    const revision = getClientResourceRevision('orders');
     clientApiRoutes.order(id).then((raw: any) => {
-      if (!current) return;
+      const session = useStore.getState();
+      if (!current || session.currentClient.id !== sessionId || session.clientSessionGeneration !== sessionGeneration || !isClientResourceRevisionCurrent('orders', revision)) return;
       const status = String(raw.status).toLowerCase();
       const timeline = (raw.events ?? []).map((event: any) => {
         const eventStatus = String(event.toState ?? event.status);
@@ -45,7 +52,7 @@ export const ClientOrderDetail: React.FC = () => {
       if (current) addToast('error', error instanceof Error ? error.message : 'Could not load the latest order status.');
     });
     return () => { current = false; };
-  }, [id, updateOrder, addToast]);
+  }, [id, updateOrder, addToast, currentClient.id, clientSessionGeneration]);
 
   // Contextual conversation for this order
   const conversation = conversations.find(
@@ -61,14 +68,16 @@ export const ClientOrderDetail: React.FC = () => {
         const sender = conversation.participants.find((participant) => participant.id === message.senderId);
         return { id: message.id, contextType: 'order' as const, contextId: String(id), contextLabel: `Order #${id}`, senderId: message.senderId, senderName: sender?.name ?? 'Talel member', senderRole: sender?.role ?? 'seller', senderAvatar: '', content: message.body, timestamp: message.createdAt, isRead: true };
       });
-      useStore.setState((state) => ({ conversations: state.conversations.map((item) => item.id === conversation.id ? { ...item, messages } : item) }));
+      const session = useStore.getState();
+      if (session.currentClient.id !== currentClient.id || session.clientSessionGeneration !== clientSessionGeneration) return;
+      useStore.setState((state) => state.currentClient.id === currentClient.id && state.clientSessionGeneration === clientSessionGeneration ? ({ conversations: state.conversations.map((item) => item.id === conversation.id ? (() => { const merged = mergeMessages(item.messages, messages); return { ...item, messages: merged, lastMessage: merged.at(-1)?.content ?? '', lastMessageTime: merged.at(-1)?.timestamp ?? item.lastMessageTime }; })() : item) }) : {});
     }).catch((error) => { if (current) addToast('error', error instanceof Error ? error.message : 'Could not load order conversation.'); });
     return () => { current = false; };
-  }, [conversation?.id, id, addToast]);
+  }, [conversation?.id, id, addToast, currentClient.id, clientSessionGeneration]);
 
   if (!order) {
-    if (clientDataLoadState.orders === 'loading') return <div role="status" className="card mx-auto my-12 max-w-lg p-12 text-center text-sm text-text-secondary">Loading order…</div>;
-    if (clientDataLoadState.orders === 'error') return <div role="alert" className="card mx-auto my-12 max-w-lg p-8 text-center text-sm text-red-800">{clientDataLoadErrors.orders || 'Orders could not be loaded.'}<button onClick={() => window.location.reload()} className="ml-2 font-semibold underline">Retry</button></div>;
+    if (isClientResourcePending(clientDataLoadState.orders)) return <div role="status" className="card mx-auto my-12 max-w-lg p-12 text-center text-sm text-text-secondary">Loading order…</div>;
+    if (clientDataLoadState.orders === 'error') return <div role="alert" className="card mx-auto my-12 max-w-lg p-8 text-center text-sm text-red-800">{clientDataLoadErrors.orders || 'Orders could not be loaded.'}<button onClick={() => void retryClientResource('orders')} className="ml-2 font-semibold underline">Retry orders</button></div>;
     return (
       <div className="card p-12 text-center max-w-lg mx-auto my-12">
         <AlertCircle size={36} className="text-danger mx-auto mb-3" />
@@ -86,14 +95,20 @@ export const ClientOrderDetail: React.FC = () => {
     if (!messageInput.trim() || !conversation) return;
     try {
       const saved = await clientApiRoutes.sendMessage(conversation.id, messageInput.trim());
-      addMessage(conversation.id, { id: saved.id, contextType: 'order', contextId: order.id, contextLabel: `Order #${order.id}`, senderId: currentClient.id, senderName: currentClient.name, senderRole: 'client', senderAvatar: '', content: saved.body, timestamp: saved.createdAt, isRead: true });
+      const session = useStore.getState();
+      if (session.currentClient.id !== currentClient.id || session.clientSessionGeneration !== clientSessionGeneration) return;
+      const sentMessage = { id: saved.id, contextType: 'order' as const, contextId: order.id, contextLabel: `Order #${order.id}`, senderId: currentClient.id, senderName: currentClient.name, senderRole: 'client' as const, senderAvatar: '', content: saved.body, timestamp: saved.createdAt, isRead: true };
+      useStore.setState((state) => state.currentClient.id === currentClient.id && state.clientSessionGeneration === clientSessionGeneration ? ({ conversations: state.conversations.map((item) => item.id === conversation.id ? (() => { const merged = mergeMessages(item.messages, [sentMessage]); return { ...item, messages: merged, lastMessage: merged.at(-1)?.content ?? '', lastMessageTime: merged.at(-1)?.timestamp ?? item.lastMessageTime }; })() : item) }) : {});
+      markClientResourceChanged('conversations');
       setMessageInput(''); addToast('success', 'Message sent to seller.');
     }
     catch (e) { addToast('error', e instanceof Error ? e.message : 'Message could not be sent.'); }
   };
 
   const handleCancelOrder = async () => {
-    try { const updated = await clientApiRoutes.cancelOrder(order.id); updateOrder(order.id, { status: String(updated.status).toLowerCase() as any, updatedAt: updated.updatedAt }); updateRequestStatus(order.requestId, String(updated.requestStatus).toLowerCase() as any); addToast('success', 'Order cancelled. The related request is closed.'); }
+    const sessionId = currentClient.id;
+    const sessionGeneration = clientSessionGeneration;
+    try { const updated = await clientApiRoutes.cancelOrder(order.id); const session = useStore.getState(); if (session.currentClient.id !== sessionId || session.clientSessionGeneration !== sessionGeneration) return; updateOrder(order.id, { status: String(updated.status).toLowerCase() as any, updatedAt: updated.updatedAt }); updateRequestStatus(order.requestId, String(updated.requestStatus).toLowerCase() as any); markClientResourceChanged('orders'); markClientResourceChanged('requests'); invalidateClientResource('offers'); addToast('success', 'Order cancelled. The related request is closed.'); }
     catch (e) { addToast('error', e instanceof Error ? e.message : 'Order could not be cancelled.'); }
   };
 

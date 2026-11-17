@@ -2,6 +2,9 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useStore } from '../../store/useStore';
 import { clientApiRoutes } from '../../api/client';
+import { clientNotificationDestination } from '../../utils/notificationDestination';
+import { isClientResourcePending } from '../../utils/clientDataLoading';
+import { retryClientResource } from '../../utils/clientDataRuntime';
 import { formatTimeAgo } from '../../utils/helpers';
 import {
   Bell, Check, CheckCheck, Tag, Package,
@@ -58,7 +61,7 @@ export const ClientNotifications: React.FC = () => {
 
       {/* Notifications List */}
       <div className="card overflow-hidden">
-        {clientDataLoadState.notifications === 'loading' ? <div className="card py-16 text-center text-sm text-text-secondary">Loading notifications…</div> : clientDataLoadState.notifications === 'error' ? <div role="alert" className="card border border-red-200 bg-red-50 p-8 text-center text-sm text-red-800">{clientDataLoadErrors.notifications || 'Notifications could not be loaded.'} <button onClick={() => window.location.reload()} className="ml-2 underline font-semibold">Retry</button></div> : clientNotifications.length === 0 ? (
+        {isClientResourcePending(clientDataLoadState.notifications) ? <div role="status" className="card py-16 text-center text-sm text-text-secondary">Loading notifications…</div> : clientDataLoadState.notifications === 'error' ? <div role="alert" className="card border border-red-200 bg-red-50 p-8 text-center text-sm text-red-800">{clientDataLoadErrors.notifications || 'Notifications could not be loaded.'} <button onClick={() => void retryClientResource('notifications')} className="ml-2 underline font-semibold">Retry notifications</button></div> : clientNotifications.length === 0 ? (
           <div className="py-16 text-center">
             <Bell size={36} className="text-slate-300 mx-auto mb-2" />
             <h3 className="text-sm font-bold text-navy-900">All caught up!</h3>
@@ -98,7 +101,8 @@ export const ClientNotifications: React.FC = () => {
                     <button
                       onClick={() => {
                         void handleMarkRead(n.id);
-                        navigate(n.link!);
+                        const destination = clientNotificationDestination(n.link);
+                        if (destination) navigate(destination);
                       }}
                       className="px-3 py-1.5 rounded-lg border border-border text-xs font-semibold text-accent hover:bg-accent-light transition-colors flex items-center gap-1"
                     >

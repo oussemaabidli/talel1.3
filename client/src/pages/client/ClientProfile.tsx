@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useStore } from '../../store/useStore';
 import { clientApiRoutes } from '../../api/client';
+import { createMutationGate } from '../../utils/mutationGate';
+import { getClientSessionSnapshot, isClientSessionCurrent } from '../../utils/clientDataRuntime';
 import { Avatar, Modal } from '../../components/ui';
 import { vehicleBrands, vehicleModels } from '../../data/mockData';
 import type { Vehicle } from '../../types';
@@ -11,6 +13,13 @@ import {
 
 export const ClientProfile: React.FC = () => {
   const { currentClient, updateClient, addToast } = useStore();
+  const mutationGate = useRef(createMutationGate()).current;
+  const [isSaving, setIsSaving] = useState(false);
+
+  const runProfileMutation = async (operation: () => Promise<void>) => {
+    const ran = await mutationGate.run(async () => { setIsSaving(true); try { await operation(); } finally { setIsSaving(false); } });
+    if (!ran) addToast('info', 'A profile or vehicle save is already in progress. Please try again when it finishes.');
+  };
 
   const [name, setName] = useState(currentClient.name);
   const [email] = useState(currentClient.email);
@@ -29,8 +38,11 @@ export const ClientProfile: React.FC = () => {
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    try { const saved = await clientApiRoutes.profile({ name, phone, city, address, vehicles: currentClient.savedVehicles }); updateClient({ name: saved.name, phone: saved.phone ?? '', city: saved.city ?? '', address: saved.address ?? '' }); addToast('success', 'Profile updated successfully'); }
-    catch (e) { addToast('error', e instanceof Error ? e.message : 'Profile could not be saved.'); }
+    const session = getClientSessionSnapshot();
+    await runProfileMutation(async () => {
+      try { const saved = await clientApiRoutes.profile({ name, phone, city, address, vehicles: currentClient.savedVehicles }); if (!isClientSessionCurrent(session)) return; updateClient({ name: saved.name, phone: saved.phone ?? '', city: saved.city ?? '', address: saved.address ?? '' }); addToast('success', 'Profile updated successfully'); }
+      catch (e) { addToast('error', e instanceof Error ? e.message : 'Profile could not be saved.'); }
+    });
   };
 
   const handleAddVehicle = async () => {
@@ -43,17 +55,20 @@ export const ClientProfile: React.FC = () => {
     };
 
     const savedVehicles = [...currentClient.savedVehicles, newVehicle];
-    try { const saved = await clientApiRoutes.profile({ name: currentClient.name, phone: currentClient.phone, city: currentClient.city, address: currentClient.address, vehicles: savedVehicles }); updateClient({ savedVehicles: saved.vehicles }); }
-    catch (e) { addToast('error', e instanceof Error ? e.message : 'Vehicle could not be saved.'); return; }
-
-    setIsAddVehicleOpen(false);
-    addToast('success', `${newBrand} ${newModel} added to your garage`);
+    const session = getClientSessionSnapshot();
+    await runProfileMutation(async () => {
+      try { const saved = await clientApiRoutes.profile({ name: currentClient.name, phone: currentClient.phone, city: currentClient.city, address: currentClient.address, vehicles: savedVehicles }); if (!isClientSessionCurrent(session)) return; updateClient({ savedVehicles: saved.vehicles }); setIsAddVehicleOpen(false); addToast('success', `${newBrand} ${newModel} added to your garage`); }
+      catch (e) { addToast('error', e instanceof Error ? e.message : 'Vehicle could not be saved.'); }
+    });
   };
 
   const handleDeleteVehicle = async (vehicleId: string) => {
     const savedVehicles = currentClient.savedVehicles.filter(v => v.id !== vehicleId);
-    try { const saved = await clientApiRoutes.profile({ name: currentClient.name, phone: currentClient.phone, city: currentClient.city, address: currentClient.address, vehicles: savedVehicles }); updateClient({ savedVehicles: saved.vehicles }); addToast('info', 'Vehicle removed from garage'); }
-    catch (e) { addToast('error', e instanceof Error ? e.message : 'Vehicle could not be removed.'); }
+    const session = getClientSessionSnapshot();
+    await runProfileMutation(async () => {
+      try { const saved = await clientApiRoutes.profile({ name: currentClient.name, phone: currentClient.phone, city: currentClient.city, address: currentClient.address, vehicles: savedVehicles }); if (!isClientSessionCurrent(session)) return; updateClient({ savedVehicles: saved.vehicles }); addToast('info', 'Vehicle removed from garage'); }
+      catch (e) { addToast('error', e instanceof Error ? e.message : 'Vehicle could not be removed.'); }
+    });
   };
 
   return (
@@ -143,7 +158,7 @@ export const ClientProfile: React.FC = () => {
         </div>
 
         <div className="flex justify-end pt-3 border-t border-border">
-          <button type="submit" className="btn-primary flex items-center gap-2">
+          <button type="submit" disabled={isSaving} className="btn-primary flex items-center gap-2">
             <Save size={16} /> Save Changes
           </button>
         </div>
@@ -163,6 +178,7 @@ export const ClientProfile: React.FC = () => {
           <button
             type="button"
             onClick={() => setIsAddVehicleOpen(true)}
+            disabled={isSaving}
             className="btn-accent text-xs py-2 px-3 flex items-center gap-1.5"
           >
             <Plus size={15} /> Add Vehicle
@@ -188,6 +204,7 @@ export const ClientProfile: React.FC = () => {
               <button
                 type="button"
                 onClick={() => handleDeleteVehicle(v.id)}
+                disabled={isSaving}
                 className="p-1 text-text-tertiary hover:text-danger rounded-lg transition-colors"
                 title="Remove vehicle"
               >
@@ -269,6 +286,7 @@ export const ClientProfile: React.FC = () => {
             <button
               type="button"
               onClick={handleAddVehicle}
+              disabled={isSaving}
               className="btn-primary text-xs flex items-center gap-1.5"
             >
               <Plus size={15} /> Add to Garage

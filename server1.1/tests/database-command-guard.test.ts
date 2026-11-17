@@ -4,9 +4,18 @@ import { describe, expect, it } from 'vitest';
 
 const projectRoot = resolve(process.cwd());
 const commandScript = resolve(projectRoot, 'scripts/database-command.mjs');
+const DEV_FALLBACK_FIXTURE = 'postgresql://talel_dev_app:fixture@192.0.2.1:5432/talel_server_1_1_dev';
+const TEST_MIGRATOR_FIXTURE = 'postgresql://talel_test_migrator:fixture@127.0.0.1:1/talel_server_1_1_test';
 
-function runGuardedCommand(mode: 'deploy-test' | 'test', testDatabaseUrl: string | undefined) {
-  const env = { ...process.env, DATABASE_URL: '', TEST_DATABASE_URL: testDatabaseUrl ?? '' };
+function runGuardedCommand(mode: 'deploy-test' | 'test', candidateUrl: string | undefined) {
+  // Defined empty values prevent dotenv from reloading real DB URLs from .env.
+  const env = {
+    ...process.env,
+    DATABASE_URL: DEV_FALLBACK_FIXTURE,
+    MIGRATOR_DATABASE_URL: '',
+    TEST_DATABASE_URL: mode === 'test' ? candidateUrl ?? '' : '',
+    TEST_MIGRATOR_DATABASE_URL: mode === 'deploy-test' ? candidateUrl ?? '' : TEST_MIGRATOR_FIXTURE,
+  };
   return spawnSync(process.execPath, [commandScript, mode], {
     cwd: projectRoot,
     encoding: 'utf8',
@@ -39,4 +48,24 @@ describe.each([
     expect(output).not.toContain('secret');
     expect(output).not.toContain('Prisma schema loaded');
   });
+});
+
+it('rejects a missing TEST_DATABASE_URL before launching Prisma migrations', () => {
+  const result = runGuardedCommand('test', undefined);
+  const output = `${result.stdout ?? ''}${result.stderr ?? ''}`;
+  expect(result.status).toBe(2);
+  expect(output).toContain('TEST_DATABASE_URL is required. No database was contacted.');
+  expect(output).not.toContain('Prisma schema loaded');
+});
+
+it('rejects invalid test credentials instead of falling back to a development URL', () => {
+  const invalidTestCredential = 'postgresql://talel_dev_app:fixture@192.0.2.1:5432/talel_server_1_1_dev';
+  const result = runGuardedCommand('test', invalidTestCredential);
+  const output = `${result.stdout ?? ''}${result.stderr ?? ''}`;
+  expect(result.status).toBe(2);
+  expect(output).toContain('TEST_DATABASE_URL must use PostgreSQL account talel_test_agent');
+  expect(output).toContain('No database was contacted.');
+  expect(output).not.toContain('Prisma schema loaded');
+  expect(output).not.toContain('fixture');
+  expect(output).not.toContain('192.0.2.1');
 });

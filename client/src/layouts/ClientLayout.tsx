@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useStore } from '../store/useStore';
-import { clientAuth } from '../api/client';
+import { clientAuth, clearClientApiGetCache } from '../api/client';
+import { finishClientLogout } from '../utils/sessionLogout';
 import { Avatar } from '../components/ui';
 import {
   LayoutDashboard, FileText, Tag, Package, MessageSquare,
@@ -29,8 +30,12 @@ export const ClientLayout: React.FC = () => {
   ).length;
 
   const handleLogout = async () => {
-    try { await clientAuth.logout(); logout(); navigate('/'); }
-    catch (error) { addToast('error', error instanceof Error ? `Could not end your server session: ${error.message}` : 'Could not end your server session. Please try again.'); }
+    await finishClientLogout(
+      clientAuth.logout,
+      () => { clearClientApiGetCache(); logout(); },
+      () => navigate('/'),
+      (message) => addToast('error', message),
+    );
   };
 
   return (

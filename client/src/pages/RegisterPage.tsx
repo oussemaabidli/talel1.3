@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Check, Store } from 'lucide-react';
-import { ApiError, clientAuth } from '../api/client';
+import { ApiError, clientAuth, clearClientApiGetCache } from '../api/client';
 import { useStore } from '../store/useStore';
 
 const steps = ['Vos informations', 'Compte'];
@@ -16,6 +16,7 @@ const RegisterPage: React.FC = () => {
   const [values, setValues] = useState({ name: '', phone: '', email: '', password: '', confirmPassword: '' });
   const formRef = useRef<HTMLFormElement>(null);
   const login = useStore((state) => state.login);
+  const beginClientDataLoad = useStore((state) => state.beginClientDataLoad);
   const updateClient = useStore((state) => state.updateClient);
 
   const continueStep = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -37,6 +38,8 @@ const RegisterPage: React.FC = () => {
     try {
       const result = await clientAuth.register({ name: next.name, email: next.email, password: next.password, phone: next.phone || undefined });
       const user = result.user;
+      clearClientApiGetCache();
+      beginClientDataLoad();
       updateClient({ id: user.id, name: next.name, email: user.email, phone: next.phone });
       login('client');
       setSubmitted(true);

@@ -2,9 +2,13 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useStore } from '../../store/useStore';
 import { clientApiRoutes } from '../../api/client';
+import { getClientSessionSnapshot, invalidateClientResource, isClientSessionCurrent, markClientResourceChanged } from '../../utils/clientDataRuntime';
 import { StatusBadge, SearchInput, Tabs, Modal } from '../../components/ui';
 import { formatDate } from '../../utils/helpers';
 import type { RequestStatus } from '../../types';
+import { isClientResourcePending } from '../../utils/clientDataLoading';
+import { retryClientResource } from '../../utils/clientDataRuntime';
+import { compareTndAmountsDescending, formatTndBudgetRange } from '../../../../shared/money.ts';
 import {
   PlusCircle, Filter, ArrowUpDown, ChevronRight,
   Eye, XCircle, FileEdit, AlertTriangle
@@ -56,7 +60,7 @@ export const ClientRequests: React.FC = () => {
     .sort((a, b) => {
       if (sortBy === 'newest') return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
       if (sortBy === 'offers') return b.offersCount - a.offersCount;
-      if (sortBy === 'budget') return b.maxBudget - a.maxBudget;
+      if (sortBy === 'budget') return compareTndAmountsDescending(a.maxBudget, b.maxBudget);
       return 0;
     });
 
@@ -67,7 +71,8 @@ export const ClientRequests: React.FC = () => {
     const reason = cancelReason === 'Other' ? `Other: ${cancelReasonDetails.trim()}` : cancelReason;
     if (needsCancelReason && (!cancelReason || (cancelReason === 'Other' && !cancelReasonDetails.trim()))) return;
     setCancelling(true);
-    try { const updated = await clientApiRoutes.cancelRequest(cancelModalId, reason || undefined); updateRequest(updated.id, { status: String(updated.status).toLowerCase() as any, cancellationReason: updated.cancellationReason ?? reason }); addToast('info', `Request #${cancelModalId} has been cancelled`); setCancelModalId(null); }
+    const session = getClientSessionSnapshot();
+    try { const updated = await clientApiRoutes.cancelRequest(cancelModalId, reason || undefined); if (!isClientSessionCurrent(session)) return; updateRequest(updated.id, { status: String(updated.status).toLowerCase() as any, cancellationReason: updated.cancellationReason ?? reason }); markClientResourceChanged('requests'); invalidateClientResource('offers'); addToast('info', `Request #${cancelModalId} has been cancelled`); setCancelModalId(null); }
     catch (e) { addToast('error', e instanceof Error ? e.message : 'Request could not be cancelled.'); }
     finally { setCancelling(false); }
   };
@@ -123,7 +128,7 @@ export const ClientRequests: React.FC = () => {
 
       {/* Requests Table / Cards */}
       <div className="card overflow-hidden">
-        {clientDataLoadState.requests === 'loading' ? <div className="py-16 text-center text-sm text-text-secondary">Loading requests…</div> : clientDataLoadState.requests === 'error' ? <div role="alert" className="py-16 text-center text-sm text-red-700">{clientDataLoadErrors.requests || 'Requests could not be loaded.'} <button onClick={() => window.location.reload()} className="ml-2 underline font-semibold">Retry</button></div> : filteredRequests.length === 0 ? (
+        {isClientResourcePending(clientDataLoadState.requests) ? <div className="py-16 text-center text-sm text-text-secondary">Loading requests…</div> : clientDataLoadState.requests === 'error' ? <div role="alert" className="py-16 text-center text-sm text-red-700">{clientDataLoadErrors.requests || 'Requests could not be loaded.'} <button onClick={() => void retryClientResource('requests')} className="ml-2 underline font-semibold">Retry requests</button></div> : filteredRequests.length === 0 ? (
           <div className="py-16 text-center">
             <div className="w-14 h-14 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-3 text-slate-400">
               <AlertTriangle size={24} />
@@ -171,7 +176,7 @@ export const ClientRequests: React.FC = () => {
                       </p>
                     </td>
                     <td className="py-3.5 px-4 text-xs font-semibold text-text-primary">
-                      {req.minBudget} - {req.maxBudget} TND
+                      {formatTndBudgetRange(req.minBudget, req.maxBudget)}
                     </td>
                     <td className="py-3.5 px-4 text-center">
                       <button
