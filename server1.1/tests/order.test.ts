@@ -27,7 +27,7 @@ function testApp(role: 'CLIENT' | 'SELLER', id: string, prisma: object) {
   const app = express();
   app.use(express.json());
   app.use('/api/v1', createRequireTrustedOrigin(config.allowedOrigins), createOrderRouter(config, { authStore, prisma: prisma as PrismaClient }));
-  return { app, cookie: `talel_session=${token}` };
+  return { app, cookie: `talel_${role.toLowerCase()}_session=${token}` };
 }
 
 const baseOrder = { id: 'order_1', clientId: 'client_1', sellerId: 'seller_1', requestId: 'request_1', status: 'OFFER_ACCEPTED', request: { id: 'request_1', status: 'OFFER_ACCEPTED' } };

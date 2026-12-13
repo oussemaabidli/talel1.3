@@ -100,7 +100,7 @@ export const SellerOffers: React.FC = () => {
         <div>
           <h1 className="text-2xl font-extrabold text-navy-900">My Sent Offers</h1>
           <p className="text-sm text-text-secondary">
-            Track quotation statuses and conversion rates across active client requests.
+            Track quotes submitted to buyers and their acceptance status.
           </p>
         </div>
         <button
@@ -117,7 +117,9 @@ export const SellerOffers: React.FC = () => {
       </div>
 
       {/* Search & Sort */}
-      <div className="flex flex-col sm:flex-row items-center gap-3 justify-between">
+      <div className="card flex flex-col gap-3 p-4">
+        <h2 className="text-sm font-bold text-navy-900">Filter &amp; Search</h2>
+        <div className="flex flex-col sm:flex-row items-center gap-3 justify-between">
         <div className="w-full sm:w-80">
           <SearchInput
             value={search}
@@ -139,12 +141,14 @@ export const SellerOffers: React.FC = () => {
             <option value="price">Highest Price</option>
           </select>
         </div>
+        </div>
       </div>
 
       {/* Offers Table */}
       {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}<button className="ml-3 font-semibold underline" onClick={() => void loadOffers()}>Retry</button></div>}
       {actionError && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{actionError}<button className="ml-3 font-semibold underline" onClick={() => setActionError('')}>Dismiss</button></div>}
-      <div className="card overflow-hidden">
+      <section className="card overflow-hidden" aria-labelledby="seller-offers-records">
+        <header className="flex items-end justify-between gap-4 border-b border-border p-5"><div><h2 id="seller-offers-records" className="text-base font-bold text-navy-900">Records &amp; Activity</h2><p className="mt-1 text-xs text-text-secondary">Quotes submitted to buyers and their acceptance status.</p></div><span className="font-mono text-xs text-text-secondary">{filteredOffers.length} OFFERS</span></header>
         {loading ? <div className="p-12 text-center text-sm text-text-secondary">Loading offers…</div> : filteredOffers.length === 0 ? (
           <div className="py-16 text-center">
             <Tag size={36} className="text-slate-300 mx-auto mb-2" />
@@ -156,14 +160,11 @@ export const SellerOffers: React.FC = () => {
             <table className="w-full text-left">
               <thead>
                 <tr className="border-b border-border text-[11px] font-semibold text-text-secondary uppercase bg-surface-secondary/50">
-                  <th className="py-3 px-4">Offer ID</th>
-                  <th className="py-3 px-4">Part Quoted</th>
-                  <th className="py-3 px-4">Brand / Condition</th>
-                  <th className="py-3 px-4">Price Quote</th>
-                  <th className="py-3 px-4">Warranty</th>
+                  <th className="py-3 px-4">Request &amp; Part</th>
+                  <th className="py-3 px-4">Condition</th>
+                  <th className="py-3 px-4">Quoted Price</th>
                   <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4">Date Sent</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
+                  <th className="py-3 px-4">Sent</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border text-sm">
@@ -172,20 +173,13 @@ export const SellerOffers: React.FC = () => {
 
                   return (
                     <tr key={o.id} className="hover:bg-surface-secondary/40 transition-colors">
-                      <td className="py-3.5 px-4 font-bold text-xs text-navy-900">
-                        #{o.id}
-                      </td>
                       <td className="py-3.5 px-4">
                         <span className="font-semibold text-navy-900 text-xs">{o.partName}</span>
                         {req && (
-                          <p className="text-[11px] text-text-secondary">
-                            For {req.vehicle.brand} {req.vehicle.model}
-                          </p>
+                          <p className="font-mono text-[10px] text-text-secondary">REQ-{o.requestId} · OFR-{o.id} · {req.vehicle.brand} {req.vehicle.model}</p>
                         )}
                       </td>
-                      <td className="py-3.5 px-4 text-xs">
-                        <span className="font-medium text-navy-900">{o.partBrand}</span>
-                        <span className="text-text-secondary capitalize"> • {o.condition}</span>
+                      <td className="py-3.5 px-4 text-xs"><span className="block font-medium text-navy-900">{o.condition}</span><span className="text-[10px] text-text-secondary">{o.partBrand}</span>
                       </td>
                       <td className="py-3.5 px-4 font-bold text-xs text-navy-900">
                         {formatCurrency(o.price)}
@@ -195,33 +189,28 @@ export const SellerOffers: React.FC = () => {
                           </span>
                         )}
                       </td>
-                      <td className="py-3.5 px-4 text-xs text-green-700 font-semibold">
-                        {o.warranty}
-                      </td>
                       <td className="py-3.5 px-4">
                         <StatusBadge status={o.status} />
                       </td>
                       <td className="py-3.5 px-4 text-xs text-text-secondary">
-                        {formatDate(o.createdAt)}
-                      </td>
-                      <td className="py-3.5 px-4 text-right">
-                        <div className="flex justify-end gap-2">
+                        <time>{formatDate(o.createdAt)}</time>
+                        <div className="mt-1 flex flex-wrap justify-end gap-1.5">
                           <button
                             onClick={() => navigate(`/seller/requests/${o.requestId}`)}
-                            className="px-3 py-1 border border-border text-xs font-semibold rounded-lg text-accent hover:bg-accent-light transition-colors"
+                            className="font-mono text-[9px] uppercase text-accent hover:underline"
                           >
-                            View Request
+                            Inspect
                           </button>
                           {o.status === 'pending' && (editingOfferId === o.id ? (
                             <span className="inline-flex items-center gap-1">
-                              <input aria-label="Updated offer price" type="number" min="0.01" step="0.01" value={editPrice} onChange={(event) => setEditPrice(event.target.value)} className="w-24 rounded-lg border border-border px-2 py-1 text-xs" />
-                              <button onClick={() => void savePrice(o.id)} className="px-2 py-1 rounded-lg bg-accent text-xs font-semibold text-white">Save</button>
-                              <button onClick={() => setEditingOfferId(null)} className="px-2 py-1 rounded-lg border border-border text-xs">Cancel</button>
+                              <input aria-label="Updated offer price" type="number" min="0.01" step="0.01" value={editPrice} onChange={(event) => setEditPrice(event.target.value)} className="w-24 border border-border px-2 py-1 text-xs" />
+                              <button onClick={() => void savePrice(o.id)} className="bg-accent px-2 py-1 text-xs font-semibold text-white">Save</button>
+                              <button onClick={() => setEditingOfferId(null)} className="border border-border px-2 py-1 text-xs">Cancel</button>
                             </span>
                           ) : (
                             <>
-                              <button onClick={() => { setEditingOfferId(o.id); setEditPrice(String(o.price)); setActionError(''); }} className="px-3 py-1 border border-border text-xs font-semibold rounded-lg text-navy-800 hover:bg-surface-secondary">Edit price</button>
-                              <button onClick={() => void withdrawOffer(o.id)} className="px-3 py-1 border border-red-200 text-xs font-semibold rounded-lg text-red-700 hover:bg-red-50">Withdraw</button>
+                              <button onClick={() => { setEditingOfferId(o.id); setEditPrice(String(o.price)); setActionError(''); }} className="border border-border px-2 py-1 text-[9px] font-semibold text-navy-800 hover:bg-surface-secondary">Edit</button>
+                              <button onClick={() => void withdrawOffer(o.id)} className="border border-red-200 px-2 py-1 text-[9px] font-semibold text-red-700 hover:bg-red-50">Withdraw</button>
                             </>
                           ))}
                         </div>
@@ -233,7 +222,7 @@ export const SellerOffers: React.FC = () => {
             </table>
           </div>
         )}
-      </div>
+      </section>
     </div>
   );
 };

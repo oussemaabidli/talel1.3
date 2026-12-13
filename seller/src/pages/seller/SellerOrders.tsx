@@ -87,7 +87,9 @@ export const SellerOrders: React.FC = () => {
       </div>
 
       {/* Search & Sort */}
-      <div className="flex flex-col sm:flex-row items-center gap-3 justify-between">
+      <div className="card flex flex-col gap-3 p-4">
+        <h2 className="text-sm font-bold text-navy-900">Filter &amp; Search</h2>
+        <div className="flex flex-col sm:flex-row items-center gap-3 justify-between">
         <div className="w-full sm:w-80">
           <SearchInput
             value={search}
@@ -108,6 +110,7 @@ export const SellerOrders: React.FC = () => {
             <option value="newest">Most Recent</option>
             <option value="amount">Highest Value</option>
           </select>
+        </div>
         </div>
       </div>
 

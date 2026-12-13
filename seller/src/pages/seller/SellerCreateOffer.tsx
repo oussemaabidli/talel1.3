@@ -85,7 +85,7 @@ export const SellerCreateOffer: React.FC = () => {
           <ChevronLeft size={16} /> Back to Request #{request.id}
         </button>
         <h1 className="text-2xl font-extrabold text-navy-900">
-          Submit Quote for {request.partName}
+          {request.partName} · {request.vehicle.brand} {request.vehicle.model}
         </h1>
         <p className="text-sm text-text-secondary">
           For {request.vehicle.brand} {request.vehicle.model} {request.vehicle.year ? `(${request.vehicle.year})` : ''} • Buyer Budget: {formatTndBudgetRange(request.minBudget, request.maxBudget)}

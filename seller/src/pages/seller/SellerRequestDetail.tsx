@@ -59,7 +59,7 @@ export const SellerRequestDetail: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <h1 className="text-2xl font-extrabold text-navy-900">
-              Request #{request.id}
+              {request.partName}
             </h1>
             <StatusBadge status={request.status} />
           </div>
@@ -78,6 +78,7 @@ export const SellerRequestDetail: React.FC = () => {
 
       {/* Details Card */}
       <div className="card p-6 sm:p-8 space-y-6">
+        <div><p className="tds-eyebrow">Marketplace request</p><h2 className="mt-1 text-xl font-bold text-navy-900">Key Metrics</h2></div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pb-6 border-b border-border">
           {/* Vehicle */}
           <div className="flex items-start gap-3">

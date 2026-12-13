@@ -72,7 +72,7 @@ export const ClientOffers: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold text-navy-900">Received Offers</h1>
+          <h1 className="text-2xl font-extrabold text-navy-900">Received Supplier Offers</h1>
           <p className="text-sm text-text-secondary">
             Review quotes submitted by verified spare-part sellers. Compare pricing, warranties, and delivery options.
           </p>

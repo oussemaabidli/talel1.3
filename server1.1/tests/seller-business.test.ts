@@ -19,7 +19,7 @@ function setup(prisma: object, roles: Array<'CLIENT' | 'SELLER' | 'HOST'> = ['SE
   const authStore: AuthStore = { findByEmail: async () => null, createAccount: async () => user, createSession: async () => undefined, findSession: async (hash) => hash === tokenHash ? user : null, revokeSession: async () => undefined };
   const app = express(); app.use(express.json());
   app.use('/api/v1', createRequireTrustedOrigin(config.allowedOrigins), createSellerBusinessRouter(config, { authStore, prisma: prisma as PrismaClient }));
-  return { app, cookie: `talel_session=${token}` };
+  return { app, cookie: `talel_${roles.includes('HOST') ? 'admin' : roles[0]?.toLowerCase() ?? 'seller'}_session=${token}` };
 }
 
 describe('seller inventory and reporting routes', () => {

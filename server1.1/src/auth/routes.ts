@@ -7,8 +7,9 @@ import { getPrismaClient } from '../db/prisma.js';
 import { normalizeEmailAddress } from '../domain/email.js';
 import { hashPassword, verifyPassword } from './password.js';
 import { createRateLimiter } from './rate-limit.js';
-import { clearSessionCookie, hashSessionToken, newSessionToken, readSessionToken, setSessionCookie } from './session.js';
+import { applicationCookieName, clearSessionCookie, hashSessionToken, newSessionToken, readApplicationSessionToken, readSessionToken, setSessionCookie } from './session.js';
 import { PrismaAuthStore, type AuthStore, type PublicUserRecord } from './store.js';
+import { canonicalSellerVerificationState } from '../domain/seller-verification.js';
 
 const email = z.string().trim().email().max(254);
 const password = z.string().min(12).max(128);
@@ -40,7 +41,7 @@ function safeUser(user: PublicUserRecord, primaryRole: 'CLIENT' | 'SELLER' | 'HO
   } : undefined;
   const sellerProfile = user.sellerProfile ? {
     ...user.sellerProfile,
-    verificationStatus: user.sellerProfile.verificationStatus.toLowerCase(),
+    verificationStatus: canonicalSellerVerificationState(user.sellerProfile.verificationStatus).toLowerCase(),
   } : undefined;
   return {
     id: user.id,
@@ -86,8 +87,8 @@ export function createAuthRouter(config: AppConfig, suppliedStore?: AuthStore) {
       const passwordHash = await hashPassword(parsed.data.password);
       const { password: _password, ...accountInput } = parsed.data;
       const user = await store.createAccount(role, accountInput, passwordHash);
-      const token = await issueSession(store, user.id, config.SESSION_TTL_HOURS);
-      setSessionCookie(response, token, config.NODE_ENV === 'production', config.SESSION_TTL_HOURS * 60 * 60 * 1000);
+      const token = await issueSession(store, user.id, config.SESSION_INACTIVITY_DAYS * 24);
+      setSessionCookie(response, token, config.NODE_ENV === 'production', config.SESSION_INACTIVITY_DAYS * 86_400_000);
       response.status(201).json({ data: safeUser(user, role) });
     } catch (error) {
       if (isUniqueConstraint(error)) {
@@ -120,22 +121,25 @@ export function createAuthRouter(config: AppConfig, suppliedStore?: AuthStore) {
         failure(response, 403, 'ROLE_REQUIRED', 'This account cannot use this sign-in route.');
         return;
       }
-      const token = await issueSession(store, user.id, config.SESSION_TTL_HOURS);
-      setSessionCookie(response, token, config.NODE_ENV === 'production', config.SESSION_TTL_HOURS * 60 * 60 * 1000);
+      const token = await issueSession(store, user.id, config.SESSION_INACTIVITY_DAYS * 24);
+      setSessionCookie(response, token, config.NODE_ENV === 'production', config.SESSION_INACTIVITY_DAYS * 86_400_000);
       response.status(200).json({ data: safeUser(user, requiredRole) });
     } catch {
       failure(response, 503, 'AUTH_UNAVAILABLE', 'Login is temporarily unavailable.');
     }
   };
 
-  router.post('/client/auth/register', limiter, register('CLIENT', clientRegister));
-  router.post('/client/auth/login', limiter, login('CLIENT'));
-  router.post('/auth/register', limiter, register('SELLER', sellerRegister));
-  router.post('/auth/login', limiter, login('SELLER'));
-  router.post('/host/auth/login', limiter, login('HOST'));
+  const legacyAuthDisabled: RequestHandler = (_request, response) => {
+    failure(response, 410, 'CENTRAL_AUTH_REQUIRED', 'Use the central authentication application to register or sign in.');
+  };
+  router.post('/client/auth/register', limiter, legacyAuthDisabled);
+  router.post('/client/auth/login', limiter, legacyAuthDisabled);
+  router.post('/auth/register', limiter, legacyAuthDisabled);
+  router.post('/auth/login', limiter, legacyAuthDisabled);
+  router.post('/host/auth/login', limiter, legacyAuthDisabled);
 
-  const logout: RequestHandler = async (request, response) => {
-    const token = readSessionToken(request);
+  const logout = (application?: 'CLIENT' | 'SELLER' | 'ADMIN'): RequestHandler => async (request, response) => {
+    const token = application ? readApplicationSessionToken(request, application) : readSessionToken(request);
     const store = getStore();
     if (token && store) {
       try { await store.revokeSession(hashSessionToken(token), new Date()); } catch {
@@ -143,14 +147,17 @@ export function createAuthRouter(config: AppConfig, suppliedStore?: AuthStore) {
         return;
       }
     }
-    clearSessionCookie(response, config.NODE_ENV === 'production');
+    if (application) response.clearCookie(applicationCookieName(application), { httpOnly: true, secure: config.NODE_ENV === 'production', sameSite: 'lax', path: '/api/v1' });
+    else clearSessionCookie(response, config.NODE_ENV === 'production');
     response.status(204).end();
   };
-  router.post('/auth/logout', logout);
-  router.post('/client/auth/logout', logout);
+  router.post('/auth/logout', logout('SELLER'));
+  router.post('/client/auth/logout', logout('CLIENT'));
+  router.post('/host/auth/logout', logout('ADMIN'));
 
   const me = (requiredRole: 'CLIENT' | 'SELLER' | 'HOST'): RequestHandler => async (request, response) => {
-    const token = readSessionToken(request);
+    const application = requiredRole === 'HOST' ? 'ADMIN' : requiredRole;
+    const token = readApplicationSessionToken(request, application);
     const store = getStore();
     if (!token) {
       failure(response, 401, 'AUTHENTICATION_REQUIRED', 'Sign in to continue.');
@@ -161,7 +168,7 @@ export function createAuthRouter(config: AppConfig, suppliedStore?: AuthStore) {
       return;
     }
     try {
-      const user = await store.findSession(hashSessionToken(token), new Date());
+      const user = await store.findSession(hashSessionToken(token), new Date(), application);
       if (!user) {
         clearSessionCookie(response, config.NODE_ENV === 'production');
         failure(response, 401, 'INVALID_SESSION', 'Your session is no longer valid.');

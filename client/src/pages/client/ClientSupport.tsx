@@ -56,12 +56,12 @@ export const ClientSupport: React.FC = () => {
     finally { setSending(false); }
   };
 
-  return <main className="mx-auto max-w-3xl space-y-5 pb-16">
+  return <main className="tds-support-page mx-auto max-w-3xl space-y-5 pb-16">
     <Link to="/client/dashboard" className="inline-flex items-center gap-1 text-xs font-semibold text-text-secondary hover:text-navy-900"><ArrowLeft size={15} /> Back to dashboard</Link>
-    <section className="card overflow-hidden">
+    <section className="tds-support-card card overflow-hidden">
       <header className="flex items-center gap-3 border-b border-border p-5 sm:p-6">
         <div className="grid h-11 w-11 place-items-center rounded-xl bg-blue-50 text-accent"><LifeBuoy size={21} /></div>
-        <div><h1 className="text-xl font-extrabold text-navy-900">Talel Support</h1><p className="mt-1 text-sm text-text-secondary">Send a message here and our Admin team will reply in this conversation.</p></div>
+        <div><h1 className="text-xl font-extrabold text-navy-900">Talel Operations Support</h1><p className="mt-1 text-sm text-text-secondary">Private conversation with the Talel Admin team.</p></div>
       </header>
       <div aria-live="polite" className="max-h-[55vh] min-h-64 space-y-4 overflow-y-auto bg-slate-50/70 p-4 sm:p-6">
         {loading ? <p role="status" className="flex items-center justify-center gap-2 py-12 text-sm text-text-secondary"><Loader2 size={16} className="animate-spin" /> Opening your conversation…</p> : messages.length === 0 ? <div className="grid min-h-52 place-items-center text-center"><div><LifeBuoy className="mx-auto mb-3 text-accent" /><p className="font-semibold text-navy-900">How can we help?</p><p className="mt-1 text-sm text-text-secondary">Write your first message to start a private conversation with Talel Support.</p></div></div> : messages.map((item) => {

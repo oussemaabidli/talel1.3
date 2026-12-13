@@ -45,20 +45,20 @@ export const HostOverview: React.FC = () => {
   const popularPartsData = (dashboard?.categories ?? []).map((item) => ({ name: item.name, value: item.value }));
   const recentOrders = (dashboard?.recentOrders ?? []).slice(0, 5).map((order) => ({
     id: order.id,
-    partName: order.offer.partName,
-    clientName: order.request.client?.clientProfile?.name ?? order.request.client?.email ?? 'Unknown buyer',
+    partName: order.partName,
+    clientName: order.clientName,
     sellerShop: order.sellerName,
     totalAmount: Number(order.totalAmount),
     status: order.status === 'DISPATCHED' ? 'delivery' : String(order.status).toLowerCase(),
     createdAt: order.createdAt,
   }));
   const recentLogs = (dashboard?.recentActivity ?? []).map((log) => ({
-    id: log.id, userName: log.actor.email, userRole: 'host',
+    id: log.id, userName: log.actor, userRole: 'host',
     details: `${log.entityType} ${log.entityId}`, timestamp: log.createdAt,
   }));
 
   return (
-    <div className="space-y-6 max-w-[1600px] mx-auto pb-16">
+    <div className="tds-dashboard space-y-8 max-w-[1600px] mx-auto pb-16">
       {/* Header Banner */}
       <div className="bg-gradient-to-r from-navy-900 via-navy-800 to-navy-900 rounded-2xl p-6 sm:p-8 text-white flex flex-col md:flex-row md:items-center justify-between gap-6 shadow-md">
         <div>
@@ -69,7 +69,7 @@ export const HostOverview: React.FC = () => {
             </span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-            AutoParts Pro Platform Overview
+            Platform Operations Overview
           </h1>
           <p className="text-slate-300 text-sm mt-1 max-w-xl">
             Real-time overview of marketplace activity, seller verification, and platform operations.
@@ -92,7 +92,9 @@ export const HostOverview: React.FC = () => {
         </div>
       </div>
 
-      {/* 8 Primary KPI Cards Grid */}
+      {/* Key Metrics */}
+      <section aria-labelledby="admin-dashboard-metrics">
+      <h2 id="admin-dashboard-metrics" className="mb-3 text-xl font-bold text-navy-900">Key Metrics</h2>
       <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-3">
         <div className="stat-card !p-4">
           <span className="text-[10px] font-bold text-text-secondary uppercase">Total Users</span>
@@ -144,6 +146,7 @@ export const HostOverview: React.FC = () => {
           <span className="text-[10px] text-primary font-bold">Payment ledger not connected</span>
         </div>
       </div>
+      </section>
 
       {/* Main Charts Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -165,20 +168,14 @@ export const HostOverview: React.FC = () => {
           <div className="h-72 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={revenueChartData}>
-                <defs>
-                  <linearGradient id="hostRevenueGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#3B82F6" stopOpacity={0.4}/>
-                    <stop offset="95%" stopColor="#3B82F6" stopOpacity={0}/>
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
-                <XAxis dataKey="name" stroke="#94A3B8" fontSize={11} />
-                <YAxis stroke="#94A3B8" fontSize={11} tickFormatter={(v) => `${v / 1000}k`} />
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#D4D4D4" />
+                <XAxis dataKey="name" stroke="#737373" fontSize={11} />
+                <YAxis stroke="#737373" fontSize={11} tickFormatter={(v) => `${v / 1000}k`} />
                 <Tooltip
                   formatter={(val: any) => [`${val.toLocaleString()} TND`, 'Order value']}
-                  contentStyle={{ borderRadius: '8px', border: '1px solid #E2E8F0', fontSize: '12px' }}
+                  contentStyle={{ borderRadius: 0, border: '1px solid #D4D4D4', fontSize: '12px' }}
                 />
-                <Area type="monotone" dataKey="value" stroke="#3B82F6" strokeWidth={3} fill="url(#hostRevenueGrad)" />
+                <Area type="monotone" dataKey="value" stroke="#DC2626" strokeWidth={3} fill="#FEE2E2" />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -192,14 +189,14 @@ export const HostOverview: React.FC = () => {
           <div className="h-72 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={popularPartsData.slice(0, 5)} layout="vertical">
-                <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#E2E8F0" />
-                <XAxis type="number" stroke="#94A3B8" fontSize={11} />
-                <YAxis dataKey="name" type="category" stroke="#64748B" fontSize={11} width={90} />
+                <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#D4D4D4" />
+                <XAxis type="number" stroke="#737373" fontSize={11} />
+                <YAxis dataKey="name" type="category" stroke="#525252" fontSize={11} width={90} />
                 <Tooltip
                   formatter={(val: any) => [`${val} requests`, 'Volume']}
-                  contentStyle={{ borderRadius: '8px', border: '1px solid #E2E8F0', fontSize: '12px' }}
+                  contentStyle={{ borderRadius: 0, border: '1px solid #D4D4D4', fontSize: '12px' }}
                 />
-                <Bar dataKey="value" fill="#22C55E" radius={[0, 4, 4, 0]} />
+                <Bar dataKey="value" fill="#DC2626" radius={[0, 0, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -272,7 +269,7 @@ export const HostOverview: React.FC = () => {
           <div>
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-base font-bold text-navy-900 flex items-center gap-2">
-                <Activity size={18} className="text-accent" /> Live Activity Feed
+                <Activity size={18} className="text-accent" /> Recent Platform Events
               </h2>
               <button
                 onClick={() => navigate('/admin/activity')}

@@ -8,6 +8,9 @@ import { createLogger } from './observability/logger.js';
 import { disconnectDatabase } from './db/prisma.js';
 import { getPrismaClient } from './db/prisma.js';
 import { startOfferExpirationWorker } from './marketplace/offer-expiration-worker.js';
+import { startNotificationOutboxWorker } from './notifications/outbox-worker.js';
+import { createNotificationChannels, ResendProviderError } from './notifications/provider.js';
+import { startPendingRegistrationExpiryWorker } from './auth/pending-registration-worker.js';
 
 export async function start() {
   loadDotEnv({ path: resolve(process.cwd(), '.env') });
@@ -24,6 +27,24 @@ export async function start() {
   const stopOfferExpirationWorker = config.DATABASE_URL
     ? startOfferExpirationWorker(getPrismaClient(config.DATABASE_URL), (error) => logger.error('Offer expiration worker failed', { errorName: error instanceof Error ? error.name : 'UnknownError' }))
     : () => undefined;
+  const stopNotificationOutboxWorker = config.DATABASE_URL && config.NOTIFICATION_ENCRYPTION_KEY
+    ? startNotificationOutboxWorker(
+      getPrismaClient(config.DATABASE_URL),
+      createNotificationChannels(config),
+      config.NOTIFICATION_ENCRYPTION_KEY,
+      (error) => {
+        const resendError = error instanceof ResendProviderError ? error : undefined;
+        logger.error('Notification outbox delivery failed', {
+          errorName: error instanceof Error ? error.name : 'UnknownError',
+          httpStatus: resendError?.httpStatus ?? 'UNKNOWN',
+          providerErrorCode: resendError?.providerErrorCode ?? 'UNKNOWN',
+        });
+      },
+    )
+    : () => undefined;
+  const stopPendingRegistrationExpiryWorker = config.DATABASE_URL
+    ? startPendingRegistrationExpiryWorker(getPrismaClient(config.DATABASE_URL), (error) => logger.error('Pending registration expiry failed', { errorName: error instanceof Error ? error.name : 'UnknownError' }))
+    : () => undefined;
   const server = createServer(createApp(config));
   const graceMs = 10_000;
   let shuttingDown: Promise<void> | undefined;
@@ -32,6 +53,8 @@ export async function start() {
     if (shuttingDown) return shuttingDown;
     shuttingDown = new Promise((resolve) => {
       stopOfferExpirationWorker();
+      stopNotificationOutboxWorker();
+      stopPendingRegistrationExpiryWorker();
       logger.info('Shutdown started', { signal });
       const timeout = setTimeout(() => {
         logger.warn('Graceful shutdown deadline reached');
@@ -63,7 +86,7 @@ export async function start() {
 
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
-    server.listen(config.PORT, () => {
+    server.listen(config.PORT, config.API_BIND_HOST, () => {
       server.off('error', reject);
       logger.info('HTTP listener started', { port: config.PORT, environment: config.NODE_ENV });
       resolve();

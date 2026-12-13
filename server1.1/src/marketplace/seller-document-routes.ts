@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { PrismaClient, SellerDocumentKind } from '@prisma/client';
+import { Prisma, PrismaClient, SellerDocumentKind } from '@prisma/client';
 import { Router, raw } from 'express';
 import { z } from 'zod';
 import type { AppConfig } from '../config/env.js';
@@ -7,9 +7,10 @@ import { requireRole } from '../auth/authorize.js';
 import type { AuthStore } from '../auth/store.js';
 import { getPrismaClient } from '../db/prisma.js';
 import { createLocalPrivateDocumentStorage, DOCUMENT_MAX_BYTES, DOCUMENT_MIME_TYPES, type PrivateDocumentStorage, sniffDocumentMime } from '../storage/private-document-storage.js';
+import { canonicalSellerVerificationState } from '../domain/seller-verification.js';
 
 const kinds = Object.values(SellerDocumentKind);
-const safeDocumentSelect = { id: true, kind: true, originalName: true, mimeType: true, sizeBytes: true, status: true, rejectionReason: true, submittedAt: true, reviewedAt: true } as const;
+const safeDocumentSelect = { id: true, kind: true, version: true, originalName: true, mimeType: true, sizeBytes: true, status: true, rejectionReason: true, submittedAt: true, reviewedAt: true } as const;
 function fail(response: import('express').Response, status: number, code: string, message: string) { response.status(status).json({ error: { code, message } }); }
 function param(request: import('express').Request, key: string) { const value = request.params[key]; return Array.isArray(value) ? value[0] ?? '' : value ?? ''; }
 function cleanName(name: string) { return name.normalize('NFKC').split(/[\\/]/).at(-1)!.replace(/[\x00-\x1f\x7f"\\]/g, '_').trim().slice(0, 200) || 'document'; }
@@ -59,22 +60,22 @@ export function createSellerDocumentRouter(config: AppConfig, dependencies: { au
       const saved = await prisma.$transaction(async (tx) => {
         const profile = await tx.sellerProfile.findUnique({ where: { userId: sellerId }, select: { verificationStatus: true } });
         if (!profile) return null;
-        const old = await tx.sellerDocument.findUnique({ where: { sellerId_kind: { sellerId, kind: kind.data } }, select: { storageKey: true } });
-        const document = await tx.sellerDocument.upsert({
-          where: { sellerId_kind: { sellerId, kind: kind.data } },
-          create: { sellerId, kind: kind.data, originalName, storageKey: stored!.storageKey, mimeType: actualMime, sizeBytes: request.body.length, sha256: stored!.sha256 },
-          update: { originalName, storageKey: stored!.storageKey, mimeType: actualMime, sizeBytes: request.body.length, sha256: stored!.sha256, status: 'PENDING', rejectionReason: null, reviewedAt: null, reviewerId: null, submittedAt: new Date() },
+        const previous = await tx.sellerDocument.findFirst({ where: { sellerId, kind: kind.data }, orderBy: { version: 'desc' }, select: { version: true } });
+        const document = await tx.sellerDocument.create({
+          data: { sellerId, kind: kind.data, version: (previous?.version ?? 0) + 1, originalName, storageKey: stored!.storageKey, mimeType: actualMime, sizeBytes: request.body.length, sha256: stored!.sha256 },
           select: safeDocumentSelect,
         });
-        if (profile.verificationStatus !== 'PENDING_VERIFICATION') {
-          await tx.sellerProfile.update({ where: { userId: sellerId }, data: { verificationStatus: 'PENDING_VERIFICATION', verificationRejectionReason: null } });
-          await tx.sellerVerificationEvent.create({ data: { sellerId, fromState: profile.verificationStatus, toState: 'PENDING_VERIFICATION', reason: 'Verification document resubmitted.' } });
+        const currentState = canonicalSellerVerificationState(profile.verificationStatus);
+        const shouldQueue = ['NOT_SUBMITTED', 'ADDITIONAL_INFORMATION_REQUIRED', 'REJECTED', 'APPROVED', 'REVOKED'].includes(currentState);
+        if (shouldQueue) {
+          const reason = currentState === 'NOT_SUBMITTED' ? 'Initial verification documents submitted.' : 'A corrected or updated verification document was submitted.';
+          await tx.sellerProfile.update({ where: { userId: sellerId }, data: { verificationStatus: 'PENDING_REVIEW', verificationRejectionReason: null } });
+          await tx.sellerVerificationEvent.create({ data: { sellerId, fromState: profile.verificationStatus, toState: 'PENDING_REVIEW', reason } });
         }
-        await tx.auditEvent.create({ data: { actorId: sellerId, action: 'SELLER_DOCUMENT_SUBMITTED', entityType: 'SellerDocument', entityId: document.id, details: { kind: kind.data } } });
-        return { document, oldStorageKey: old?.storageKey };
-      });
+        await tx.auditEvent.create({ data: { actorId: sellerId, action: 'SELLER_DOCUMENT_SUBMITTED', entityType: 'SellerDocument', entityId: document.id, details: { kind: kind.data }, ipAddress: request.ip, userAgent: request.get('User-Agent'), correlationId: request.get('X-Correlation-Id') } });
+        return { document };
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
       if (!saved) { await privateStorage.remove(stored.storageKey); fail(response, 404, 'SELLER_PROFILE_NOT_FOUND', 'Seller profile was not found.'); return; }
-      if (saved.oldStorageKey && saved.oldStorageKey !== stored.storageKey) { try { await privateStorage.remove(saved.oldStorageKey); } catch { /* stale private object is inaccessible and may be cleaned up by a storage maintenance job. */ } }
       response.status(201).json({ data: saved.document });
     } catch (caught) {
       if (stored) { try { await storage().remove(stored.storageKey); } catch { /* preserve the original failure; storage cleanup can be retried operationally. */ } }
@@ -91,26 +92,8 @@ export function createSellerDocumentRouter(config: AppConfig, dependencies: { au
     } catch (caught) { next(caught); }
   });
 
-  router.delete('/seller/documents/:kind', sellerOnly, async (request, response, next) => {
-    const kind = z.nativeEnum(SellerDocumentKind).safeParse(param(request, 'kind'));
-    if (!kind.success) { fail(response, 400, 'INVALID_DOCUMENT', 'Provide a supported document kind.'); return; }
-    const prisma = db();
-    if (!prisma) { fail(response, 503, 'DATABASE_NOT_CONFIGURED', 'Documents are temporarily unavailable.'); return; }
-    const sellerId = request.auth!.userId;
-    try {
-      const document = await prisma.sellerDocument.findUnique({ where: { sellerId_kind: { sellerId, kind: kind.data } }, select: { id: true, status: true, storageKey: true } });
-      if (!document) { fail(response, 404, 'DOCUMENT_NOT_FOUND', 'Document was not found.'); return; }
-      if (document.status === 'APPROVED') { fail(response, 409, 'DOCUMENT_ALREADY_APPROVED', 'An approved verification document cannot be removed.'); return; }
-      const removed = await prisma.$transaction(async (tx) => {
-        const changed = await tx.sellerDocument.deleteMany({ where: { id: document.id, sellerId, status: { in: ['PENDING', 'REJECTED'] } } });
-        if (!changed.count) return false;
-        await tx.auditEvent.create({ data: { actorId: sellerId, action: 'SELLER_DOCUMENT_REMOVED', entityType: 'SellerDocument', entityId: document.id, details: { kind: kind.data } } });
-        return true;
-      });
-      if (!removed) { fail(response, 409, 'DOCUMENT_CHANGED', 'The document changed; reload and retry.'); return; }
-      try { await storage().remove(document.storageKey); } catch { /* An inaccessible orphan can be removed by storage maintenance. */ }
-      response.status(204).end();
-    } catch (caught) { next(caught); }
+  router.delete('/seller/documents/:kind', sellerOnly, async (_request, response) => {
+    fail(response, 410, 'DOCUMENT_HISTORY_PRESERVED', 'Submitted verification documents are retained in the review history. Submit a corrected version instead.');
   });
 
   router.get('/seller/documents/:documentId/content', sellerOnly, async (request, response, next) => {

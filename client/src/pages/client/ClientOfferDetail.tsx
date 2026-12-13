@@ -81,7 +81,7 @@ export const ClientOfferDetail: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <h1 className="text-2xl font-extrabold text-navy-900">
-              Offer #{offer.id}
+              {offer.partName}
             </h1>
             <StatusBadge status={offer.status} />
           </div>

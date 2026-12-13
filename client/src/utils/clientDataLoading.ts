@@ -4,10 +4,12 @@ export type ClientResourceStatus = 'idle' | 'loading' | 'ready' | 'error';
 export const isClientResourcePending = (status: ClientResourceStatus) => status === 'idle' || status === 'loading';
 
 export function clientResourcesForPath(pathname: string): ClientResource[] {
+  if (pathname === '/client/search' || pathname === '/client/search/') return ['requests', 'offers', 'orders', 'notifications', 'conversations'];
   if (pathname === '/client/dashboard') return ['requests', 'offers', 'orders', 'notifications'];
-  if (pathname === '/client/requests/new') return [];
+  if (pathname === '/client/requests/new') return ['requests'];
   if (/^\/client\/requests\/[^/]+\/?$/.test(pathname)) return ['requests', 'offers'];
   if (pathname === '/client/requests' || pathname === '/client/requests/') return ['requests'];
+  if (pathname === '/client/profile' || pathname === '/client/profile/') return ['requests', 'orders'];
   if (/^\/client\/offers\/[^/]+\/?$/.test(pathname)) return ['requests', 'offers'];
   if (pathname === '/client/offers' || pathname === '/client/offers/') return ['requests', 'offers'];
   if (/^\/client\/orders\/[^/]+\/?$/.test(pathname)) return ['orders', 'conversations'];

@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 
 export const ClientProfile: React.FC = () => {
-  const { currentClient, updateClient, addToast } = useStore();
+  const { currentClient, requests, orders, updateClient, addToast } = useStore();
   const mutationGate = useRef(createMutationGate()).current;
   const [isSaving, setIsSaving] = useState(false);
 
@@ -22,25 +22,26 @@ export const ClientProfile: React.FC = () => {
   };
 
   const [name, setName] = useState(currentClient.name);
-  const [email] = useState(currentClient.email);
-  const [phone, setPhone] = useState(currentClient.phone);
   const [city, setCity] = useState(currentClient.city);
   const [address, setAddress] = useState(currentClient.address);
 
   // New vehicle modal
   const [isAddVehicleOpen, setIsAddVehicleOpen] = useState(false);
+  const [vehicleToRemove, setVehicleToRemove] = useState<Vehicle | null>(null);
   const [newBrand, setNewBrand] = useState('Toyota');
   const [newModel, setNewModel] = useState('Corolla');
   const [newYear, setNewYear] = useState(2022);
   const [newEngine, setNewEngine] = useState('1.8L Hybrid');
 
   const modelsForBrand = vehicleModels[newBrand] || ['Standard'];
+  const profileCompletion = Math.round(([name.trim(), city.trim(), address.trim(), currentClient.savedVehicles.length > 0].filter(Boolean).length / 4) * 100);
+  const authBase = import.meta.env.VITE_AUTH_BASE_URL || 'http://localhost:3004';
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     const session = getClientSessionSnapshot();
     await runProfileMutation(async () => {
-      try { const saved = await clientApiRoutes.profile({ name, phone, city, address, vehicles: currentClient.savedVehicles }); if (!isClientSessionCurrent(session)) return; updateClient({ name: saved.name, phone: saved.phone ?? '', city: saved.city ?? '', address: saved.address ?? '' }); addToast('success', 'Profile updated successfully'); }
+      try { const saved = await clientApiRoutes.profile({ name, phone: currentClient.phone, city, address, vehicles: currentClient.savedVehicles }); if (!isClientSessionCurrent(session)) return; updateClient({ name: saved.name, city: saved.city ?? '', address: saved.address ?? '' }); addToast('success', 'Profile updated successfully'); }
       catch (e) { addToast('error', e instanceof Error ? e.message : 'Profile could not be saved.'); }
     });
   };
@@ -63,10 +64,25 @@ export const ClientProfile: React.FC = () => {
   };
 
   const handleDeleteVehicle = async (vehicleId: string) => {
+    const vehicle = currentClient.savedVehicles.find((item) => item.id === vehicleId);
+    if (!vehicle) return;
+    const activeStatuses = ['published', 'offers_received', 'offer_accepted', 'in_progress'];
+    const possibleLinks = requests.filter((request) => activeStatuses.includes(request.status)
+      && request.vehicle.brand.toLocaleLowerCase() === vehicle.brand.toLocaleLowerCase()
+      && request.vehicle.model.toLocaleLowerCase() === vehicle.model.toLocaleLowerCase()
+      && request.vehicle.year === vehicle.year);
+    if (possibleLinks.length) {
+      const references = possibleLinks.map((request) => request.id);
+      const linkedOrders = orders.filter((order) => possibleLinks.some((request) => request.id === order.requestId)
+        && !['completed', 'cancelled'].includes(order.status));
+      addToast('error', `Vehicle removal is blocked while active marketplace items may use it. Requests: ${references.join(', ')}${linkedOrders.length ? `; orders: ${linkedOrders.map((order) => order.id).join(', ')}` : ''}.`);
+      setVehicleToRemove(null);
+      return;
+    }
     const savedVehicles = currentClient.savedVehicles.filter(v => v.id !== vehicleId);
     const session = getClientSessionSnapshot();
     await runProfileMutation(async () => {
-      try { const saved = await clientApiRoutes.profile({ name: currentClient.name, phone: currentClient.phone, city: currentClient.city, address: currentClient.address, vehicles: savedVehicles }); if (!isClientSessionCurrent(session)) return; updateClient({ savedVehicles: saved.vehicles }); addToast('info', 'Vehicle removed from garage'); }
+      try { const saved = await clientApiRoutes.profile({ name: currentClient.name, phone: currentClient.phone, city: currentClient.city, address: currentClient.address, vehicles: savedVehicles }); if (!isClientSessionCurrent(session)) return; updateClient({ savedVehicles: saved.vehicles }); setVehicleToRemove(null); addToast('info', 'Vehicle removed from garage'); }
       catch (e) { addToast('error', e instanceof Error ? e.message : 'Vehicle could not be removed.'); }
     });
   };
@@ -74,7 +90,7 @@ export const ClientProfile: React.FC = () => {
   return (
     <div className="max-w-4xl mx-auto space-y-6 pb-16">
       <div>
-        <h1 className="text-2xl font-extrabold text-navy-900">Client Profile</h1>
+        <h1 className="text-2xl font-extrabold text-navy-900">{currentClient.name}</h1>
         <p className="text-sm text-text-secondary">
           Manage your account profile, delivery addresses, and saved garage vehicles.
         </p>
@@ -86,13 +102,18 @@ export const ClientProfile: React.FC = () => {
         <div className="text-center sm:text-left flex-1">
           <h2 className="text-lg font-bold text-navy-900">{currentClient.name}</h2>
           <p className="text-xs text-text-secondary">{currentClient.email}{currentClient.city ? ` • ${currentClient.city}` : ''}</p>
-          <div className="mt-2 flex flex-wrap gap-2 justify-center sm:justify-start">
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-green-50 text-green-700">
-              Client account
+          <div className="mt-3 flex flex-wrap gap-2 justify-center sm:justify-start">
+            <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${currentClient.isVerified ? 'bg-green-50 text-green-800' : 'bg-amber-50 text-amber-900'}`}>
+              {currentClient.isVerified ? 'Account verified' : 'Verification pending'}
             </span>
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 text-accent">
-              {currentClient.savedVehicles.length} Saved Vehicles
+            <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-800">
+              {currentClient.savedVehicles.length} saved {currentClient.savedVehicles.length === 1 ? 'vehicle' : 'vehicles'}
             </span>
+          </div>
+          <div className="mt-4 max-w-sm" aria-label={`Profile completion ${profileCompletion} percent`}>
+            <div className="mb-1.5 flex justify-between text-xs"><span className="font-semibold text-text-secondary">Profile completion</span><span className="font-bold text-text-primary">{profileCompletion}%</span></div>
+            <div className="h-2 overflow-hidden rounded-full bg-slate-200"><div className="h-full rounded-full bg-accent transition-[width]" style={{ width: `${profileCompletion}%` }} /></div>
+            <p className="mt-1 text-[11px] text-text-secondary">Completion is separate from account verification.</p>
           </div>
         </div>
       </div>
@@ -105,8 +126,9 @@ export const ClientProfile: React.FC = () => {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label className="label">Full Name</label>
+            <label className="label" htmlFor="client-profile-name">Full Name</label>
             <input
+              id="client-profile-name"
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -116,29 +138,31 @@ export const ClientProfile: React.FC = () => {
           </div>
 
           <div>
-            <label className="label">Email Address</label>
+            <label className="label" htmlFor="client-profile-email">Email Address</label>
             <input
+              id="client-profile-email"
               type="email"
-              value={email}
+              value={currentClient.email}
               className="input-field"
               readOnly
-              required
             />
           </div>
 
           <div>
-            <label className="label">Phone Number (Private)</label>
+            <label className="label" htmlFor="client-profile-phone">Phone Number</label>
             <input
+              id="client-profile-phone"
               type="text"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
+              value={currentClient.phone}
               className="input-field"
+              readOnly
             />
           </div>
 
           <div>
-            <label className="label">City / Region</label>
+            <label className="label" htmlFor="client-profile-city">City / Region</label>
             <input
+              id="client-profile-city"
               type="text"
               value={city}
               onChange={(e) => setCity(e.target.value)}
@@ -147,8 +171,9 @@ export const ClientProfile: React.FC = () => {
           </div>
 
           <div className="sm:col-span-2">
-            <label className="label">Default Shipping Address</label>
+            <label className="label" htmlFor="client-profile-address">Default Shipping Address</label>
             <input
+              id="client-profile-address"
               type="text"
               value={address}
               onChange={(e) => setAddress(e.target.value)}
@@ -163,6 +188,16 @@ export const ClientProfile: React.FC = () => {
           </button>
         </div>
       </form>
+
+      <section className="card flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:justify-between" aria-labelledby="client-security-heading">
+        <div>
+          <h3 id="client-security-heading" className="text-base font-bold text-navy-900">Security and active sessions</h3>
+          <p className="mt-1 text-sm text-text-secondary">Password changes and session controls are managed by Talel Account Security.</p>
+        </div>
+        <a className="btn-secondary inline-flex items-center justify-center gap-2" href={`${authBase.replace(/\/$/, '')}/`}>
+          <ShieldCheck size={16} /> Open security settings
+        </a>
+      </section>
 
       {/* Saved Vehicles Garage */}
       <div className="card p-6 space-y-4">
@@ -203,10 +238,18 @@ export const ClientProfile: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => handleDeleteVehicle(v.id)}
+                onClick={() => {
+                  const hasPossibleActiveLink = requests.some((request) => ['published', 'offers_received', 'offer_accepted', 'in_progress'].includes(request.status)
+                    && request.vehicle.brand.toLocaleLowerCase() === v.brand.toLocaleLowerCase()
+                    && request.vehicle.model.toLocaleLowerCase() === v.model.toLocaleLowerCase()
+                    && request.vehicle.year === v.year);
+                  if (hasPossibleActiveLink) void handleDeleteVehicle(v.id);
+                  else setVehicleToRemove(v);
+                }}
                 disabled={isSaving}
                 className="p-1 text-text-tertiary hover:text-danger rounded-lg transition-colors"
                 title="Remove vehicle"
+                aria-label={`Remove ${v.brand} ${v.model} from garage`}
               >
                 <Trash2 size={16} />
               </button>
@@ -223,8 +266,9 @@ export const ClientProfile: React.FC = () => {
       >
         <div className="space-y-4">
           <div>
-            <label className="label">Brand</label>
+            <label className="label" htmlFor="garage-brand">Brand</label>
             <select
+              id="garage-brand"
               value={newBrand}
               onChange={(e) => {
                 setNewBrand(e.target.value);
@@ -239,8 +283,9 @@ export const ClientProfile: React.FC = () => {
           </div>
 
           <div>
-            <label className="label">Model</label>
+            <label className="label" htmlFor="garage-model">Model</label>
             <select
+              id="garage-model"
               value={newModel}
               onChange={(e) => setNewModel(e.target.value)}
               className="select-field"
@@ -253,8 +298,9 @@ export const ClientProfile: React.FC = () => {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="label">Year</label>
+              <label className="label" htmlFor="garage-year">Year</label>
               <input
+                id="garage-year"
                 type="number"
                 min="1990"
                 max="2026"
@@ -264,8 +310,9 @@ export const ClientProfile: React.FC = () => {
               />
             </div>
             <div>
-              <label className="label">Engine / Trim</label>
+              <label className="label" htmlFor="garage-engine">Engine / Trim</label>
               <input
+                id="garage-engine"
                 type="text"
                 placeholder="e.g. 1.6L TDI"
                 value={newEngine}
@@ -292,6 +339,14 @@ export const ClientProfile: React.FC = () => {
               <Plus size={15} /> Add to Garage
             </button>
           </div>
+        </div>
+      </Modal>
+
+      <Modal isOpen={vehicleToRemove !== null} onClose={() => setVehicleToRemove(null)} title="Remove vehicle from garage">
+        <p className="text-sm text-text-secondary">Remove {vehicleToRemove?.brand} {vehicleToRemove?.model} from your saved vehicles? Existing requests and orders retain their recorded vehicle details.</p>
+        <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+          <button type="button" className="btn-secondary" disabled={isSaving} onClick={() => setVehicleToRemove(null)}>Keep vehicle</button>
+          <button type="button" className="btn-danger" disabled={isSaving || !vehicleToRemove} onClick={() => { if (vehicleToRemove) void handleDeleteVehicle(vehicleToRemove.id); }}>{isSaving ? 'Removing…' : 'Remove vehicle'}</button>
         </div>
       </Modal>
     </div>

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { AppConfig } from '../config/env.js';
 import { getPrismaClient } from '../db/prisma.js';
 import { requireRole } from '../auth/authorize.js';
+import { canonicalSellerVerificationState } from '../domain/seller-verification.js';
 import type { AuthStore } from '../auth/store.js';
 
 const text = (max: number) => z.string().trim().max(max);
@@ -157,7 +158,7 @@ export function createProfileRouter(config: AppConfig, dependencies: { authStore
         respondError(response, 404, 'PROFILE_NOT_FOUND', 'Profile was not found.');
         return;
       }
-      response.status(200).json({ data: { ...profile, verificationStatus: profile.verificationStatus.toLowerCase() } });
+      response.status(200).json({ data: { ...profile, verificationStatus: canonicalSellerVerificationState(profile.verificationStatus).toLowerCase() } });
     } catch (error) { next(error); }
   });
 
@@ -193,7 +194,7 @@ export function createProfileRouter(config: AppConfig, dependencies: { authStore
         respondError(response, 400, 'INVALID_CATEGORIES', 'One or more selected categories are unavailable.');
         return;
       }
-      response.status(200).json({ data: { ...profile, verificationStatus: profile.verificationStatus.toLowerCase() } });
+      response.status(200).json({ data: { ...profile, verificationStatus: canonicalSellerVerificationState(profile.verificationStatus).toLowerCase() } });
     } catch (error) { next(error); }
   });
 

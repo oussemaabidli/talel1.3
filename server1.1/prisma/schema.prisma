@@ -48,9 +48,16 @@ enum OrderStatus {
 }
 
 enum SellerVerificationStatus {
+  NOT_SUBMITTED
+  PENDING_REVIEW
+  UNDER_REVIEW
+  ADDITIONAL_INFORMATION_REQUIRED
+  APPROVED
+  REJECTED
+  REVOKED
+  // Retained for migration and rollback compatibility; new writes use the states above.
   PENDING_VERIFICATION
   VERIFIED
-  REJECTED
 }
 
 enum SellerDocumentStatus {
@@ -83,11 +90,93 @@ enum InventoryStatus {
   ARCHIVED
 }
 
+enum IdentityStatus {
+  PENDING_VERIFICATION
+  ACTIVE
+  RESTRICTED
+  SUSPENDED
+  CLOSED
+}
+
+enum AuthChallengePurpose {
+  VERIFY_EMAIL
+  VERIFY_PHONE
+  LOGIN_OTP
+  PASSWORD_RESET
+  SENSITIVE_ACTION
+  CONTACT_CHANGE
+}
+
+enum AccountClosureStatus {
+  BLOCKED
+  PENDING_HOST_REVIEW
+  APPROVED
+  REJECTED
+  COMPLETED
+}
+
+enum AccountAppealStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+}
+
+enum IdentifierKind {
+  EMAIL
+  PHONE
+}
+
+enum RecoveryRequestStatus {
+  EMAIL_VERIFICATION_PENDING
+  PENDING_HOST_REVIEW
+  ADDITIONAL_INFORMATION_REQUIRED
+  APPROVED_PHONE_PENDING
+  REJECTED
+  COMPLETED
+}
+
+enum AuthChallengeStatus {
+  CREATED
+  SENT
+  VERIFIED
+  CONSUMED
+  DELIVERY_FAILED
+  EXPIRED
+  LOCKED
+}
+
+enum HostEmergencyChallengeStatus {
+  PENDING
+  CONSUMED
+  LOCKED
+  EXPIRED
+}
+
+enum SessionKind {
+  SSO
+  APPLICATION
+}
+
+enum ApplicationId {
+  CLIENT
+  SELLER
+  ADMIN
+}
+
 model User {
   id             String               @id @default(cuid())
   email          String
   emailNormalized String              @unique
   phone          String?
+  phoneNormalized String?             @unique
+  emailVerifiedAt DateTime?
+  phoneVerifiedAt DateTime?
+  identityStatus IdentityStatus       @default(PENDING_VERIFICATION)
+  pendingExpiresAt DateTime?
+  closedAt       DateTime?
+  emailReservedUntil DateTime?
+  phoneReservedUntil DateTime?
   isActive       Boolean              @default(true)
   lastActiveAt   DateTime?
   createdAt      DateTime             @default(now())
@@ -96,6 +185,10 @@ model User {
   credential     UserCredential?
   identities     AuthIdentity[]
   sessions       Session[]
+  ssoSessions    SsoSession[]
+  authChallenges AuthChallenge[]
+  devices        Device[]
+  passwordHistory PasswordHistory[]
   clientProfile  ClientProfile?
   sellerProfile  SellerProfile?
   clientRequests MarketplaceRequest[] @relation("RequestClient")
@@ -117,12 +210,21 @@ model User {
   offerActions   OfferEvent[]
   orderActions   OrderEvent[]
   inventoryActions InventoryEvent[]
+  closureRequests AccountClosureRequest[] @relation("ClosureOwner")
+  reviewedClosures AccountClosureRequest[] @relation("ClosureReviewer")
+  appeals AccountAppeal[] @relation("AppealOwner")
+  reviewedAppeals AccountAppeal[] @relation("AppealReviewer")
+  reservedIdentifiers ReservedIdentifier[]
+  recoveryRequests RecoveryRequest[] @relation("RecoveryOwner")
+  reviewedRecoveries RecoveryRequest[] @relation("RecoveryReviewer")
+  hostEmergencyChallenges HostEmergencyChallenge[]
 
   @@index([isActive, createdAt])
+  @@index([identityStatus, emailReservedUntil, phoneReservedUntil])
 }
 
 model UserRoleAssignment {
-  userId    String
+  userId    String   @unique
   role      UserRole
   createdAt DateTime @default(now())
   user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
@@ -157,9 +259,208 @@ model Session {
   expiresAt  DateTime
   revokedAt  DateTime?
   createdAt  DateTime @default(now())
+  kind       SessionKind @default(APPLICATION)
+  application ApplicationId?
+  ssoSessionId String?
+  deviceId   String?
+  lastActivityAt DateTime @default(now())
+  absoluteExpiresAt DateTime?
   user       User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  ssoSession SsoSession? @relation(fields: [ssoSessionId], references: [id], onDelete: Restrict)
+  device     Device? @relation(fields: [deviceId], references: [id], onDelete: Restrict)
 
   @@index([userId, expiresAt])
+}
+
+model AuthChallenge {
+  id             String               @id @default(cuid())
+  userId         String?
+  purpose        AuthChallengePurpose
+  status         AuthChallengeStatus  @default(CREATED)
+  identifier     String
+  codeHash       String?
+  tokenHash      String?              @unique
+  attempts       Int                  @default(0)
+  resendCount    Int                  @default(0)
+  resendWindowStartedAt DateTime?
+  actionScope     String?
+  recoveryRequestId String?
+  lastSentAt     DateTime?
+  expiresAt      DateTime
+  verifiedAt     DateTime?
+  consumedAt     DateTime?
+  createdAt      DateTime             @default(now())
+  user           User?                @relation(fields: [userId], references: [id], onDelete: Restrict)
+  recoveryRequest RecoveryRequest?    @relation(fields: [recoveryRequestId], references: [id], onDelete: Restrict)
+  notifications  NotificationOutbox[]
+
+  @@index([userId, purpose, status, createdAt])
+  @@index([identifier, purpose, createdAt])
+  @@index([expiresAt, status])
+}
+
+model SsoSession {
+  id            String   @id @default(cuid())
+  userId        String
+  tokenHash     String   @unique
+  createdAt     DateTime @default(now())
+  lastActivityAt DateTime @default(now())
+  expiresAt     DateTime
+  absoluteExpiresAt DateTime?
+  revokedAt     DateTime?
+  deviceId      String?
+  user          User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  appSessions   Session[]
+  device        Device? @relation(fields: [deviceId], references: [id], onDelete: Restrict)
+  authorizationCodes SsoAuthorizationCode[]
+
+  @@index([userId, revokedAt, expiresAt])
+}
+
+model SsoAuthorizationCode {
+  id                String        @id @default(cuid())
+  codeHash          String        @unique
+  clientId          ApplicationId
+  redirectUri       String
+  codeChallenge     String
+  stateHash         String
+  nonce             String?
+  ssoSessionId      String
+  expiresAt         DateTime
+  consumedAt        DateTime?
+  createdAt         DateTime      @default(now())
+  ssoSession        SsoSession    @relation(fields: [ssoSessionId], references: [id], onDelete: Restrict)
+
+  @@index([expiresAt, consumedAt])
+  @@index([ssoSessionId, createdAt])
+}
+
+model Device {
+  id          String   @id @default(cuid())
+  userId      String
+  fingerprintHash String
+  label       String?
+  createdAt   DateTime @default(now())
+  lastSeenAt  DateTime @default(now())
+  revokedAt   DateTime?
+  user        User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  sessions    Session[]
+  ssoSessions SsoSession[]
+
+  @@unique([userId, fingerprintHash])
+  @@index([userId, revokedAt, lastSeenAt])
+}
+
+model PasswordHistory {
+  id         String   @id @default(cuid())
+  userId     String
+  passwordHash String
+  createdAt  DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, createdAt])
+}
+
+model HostEmergencyChallenge {
+  id         String                       @id
+  userId     String
+  nonceHash  String
+  status     HostEmergencyChallengeStatus @default(PENDING)
+  attempts   Int                          @default(0)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime                     @default(now())
+  ipAddress  String?
+  userAgent  String?
+  user       User                         @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, status, expiresAt])
+  @@index([expiresAt, status])
+}
+
+model AccountClosureRequest {
+  id          String               @id @default(cuid())
+  userId      String
+  status      AccountClosureStatus
+  reason      String?
+  blockers    Json                 @default("[]")
+  requestedAt DateTime             @default(now())
+  reviewedAt  DateTime?
+  completedAt DateTime?
+  reviewerId  String?
+  user        User                 @relation("ClosureOwner", fields: [userId], references: [id], onDelete: Restrict)
+  reviewer    User?                @relation("ClosureReviewer", fields: [reviewerId], references: [id], onDelete: Restrict)
+
+  @@index([userId, requestedAt])
+  @@index([status, requestedAt])
+}
+
+model AccountAppeal {
+  id         String              @id @default(cuid())
+  userId     String
+  reason     String
+  status     AccountAppealStatus @default(SUBMITTED)
+  decision   String?
+  submittedAt DateTime           @default(now())
+  reviewedAt DateTime?
+  reviewerId String?
+  user       User                @relation("AppealOwner", fields: [userId], references: [id], onDelete: Restrict)
+  reviewer   User?               @relation("AppealReviewer", fields: [reviewerId], references: [id], onDelete: Restrict)
+
+  @@index([userId, submittedAt])
+  @@index([status, submittedAt])
+}
+
+model ReservedIdentifier {
+  id         String         @id @default(cuid())
+  kind       IdentifierKind
+  normalized String         @unique
+  ownerId    String?
+  releaseAt  DateTime
+  createdAt  DateTime       @default(now())
+  owner      User?          @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+
+  @@index([releaseAt])
+}
+
+model RecoveryRequest {
+  id                 String                @id @default(cuid())
+  userId             String
+  newPhoneNormalized String
+  evidenceSummary    String
+  status             RecoveryRequestStatus @default(EMAIL_VERIFICATION_PENDING)
+  decision           String?
+  createdAt          DateTime              @default(now())
+  emailVerifiedAt    DateTime?
+  reviewedAt         DateTime?
+  completedAt        DateTime?
+  reviewerId         String?
+  user               User                  @relation("RecoveryOwner", fields: [userId], references: [id], onDelete: Restrict)
+  reviewer           User?                 @relation("RecoveryReviewer", fields: [reviewerId], references: [id], onDelete: Restrict)
+  challenges         AuthChallenge[]
+
+  @@index([status, createdAt])
+  @@index([userId, createdAt])
+}
+
+model NotificationOutbox {
+  id          String   @id @default(cuid())
+  dedupeKey   String   @unique
+  channel     String
+  recipient   String
+  template    String
+  payload     Json
+  challengeId String?
+  status      String   @default("PENDING")
+  attempts    Int      @default(0)
+  processingAt DateTime?
+  availableAt DateTime @default(now())
+  sentAt      DateTime?
+  lastError   String?
+  createdAt   DateTime @default(now())
+  challenge   AuthChallenge? @relation(fields: [challengeId], references: [id], onDelete: Restrict)
+
+  @@index([status, availableAt])
 }
 
 model ClientProfile {
@@ -212,7 +513,7 @@ model SellerProfile {
   specialties                 String[]                @default([])
   paymentTerms                String[]                @default([])
   description                 String                  @default("")
-  verificationStatus          SellerVerificationStatus @default(PENDING_VERIFICATION)
+  verificationStatus          SellerVerificationStatus @default(NOT_SUBMITTED)
   verificationRejectionReason String?
   createdAt                   DateTime                @default(now())
   updatedAt                   DateTime                @updatedAt
@@ -240,6 +541,7 @@ model SellerDocument {
   id              String               @id @default(cuid())
   sellerId        String
   kind            SellerDocumentKind
+  version         Int                  @default(1)
   originalName    String
   storageKey      String               @unique
   mimeType        String
@@ -253,7 +555,7 @@ model SellerDocument {
   seller          SellerProfile        @relation(fields: [sellerId], references: [userId], onDelete: Restrict)
   reviewer        User?                @relation("DocumentReviewer", fields: [reviewerId], references: [id], onDelete: Restrict)
 
-  @@unique([sellerId, kind])
+  @@unique([sellerId, kind, version])
   @@index([status, submittedAt])
 }
 
@@ -590,6 +892,9 @@ model AuditEvent {
   entityId   String
   details    Json     @default("{}")
   createdAt  DateTime @default(now())
+  ipAddress  String?
+  userAgent  String?
+  correlationId String?
   actor      User?    @relation("AuditActor", fields: [actorId], references: [id], onDelete: Restrict)
 
   @@index([createdAt])

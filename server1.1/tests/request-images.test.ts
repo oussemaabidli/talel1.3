@@ -16,7 +16,7 @@ function setup(prisma: object, storage: PrivateDocumentStorage) {
   const user: PublicUserRecord = { id: 'client_1', email: 'client@example.tn', phone: null, isActive: true, roles: [{ role: 'CLIENT' }], clientProfile: { name: 'Client', phone: null, address: null, city: null }, sellerProfile: null };
   const authStore: AuthStore = { findByEmail: async () => null, createAccount: async () => user, createSession: async () => undefined, findSession: async (hash) => hash === tokenHash ? user : null, revokeSession: async () => undefined };
   const app = express(); app.use(express.json()); app.use('/api/v1', createRequireTrustedOrigin(config.allowedOrigins), createRequestImageRouter(config, { authStore, prisma: prisma as PrismaClient, storage }));
-  return { app, cookie: `talel_session=${token}` };
+  return { app, cookie: `talel_client_session=${token}` };
 }
 
 describe('Client request image routes', () => {

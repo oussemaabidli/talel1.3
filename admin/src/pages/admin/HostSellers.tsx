@@ -1,8 +1,6 @@
 import React, { useState } from 'react';
 import { useStore } from '../../store/useStore';
-import { SearchInput, Avatar, Rating, VerifiedBadge, ConfirmModal } from '../../components/ui';
-import { formatCurrency, formatDate } from '../../utils/helpers';
-import { Store, Search, CheckCircle, ShieldCheck } from 'lucide-react';
+import { SearchInput, Avatar, VerifiedBadge, ConfirmModal } from '../../components/ui';
 import { hostApi } from '../../api/host';
 import RegistrationDetailsModal from '../../components/RegistrationDetailsModal';
 
@@ -23,7 +21,7 @@ export const HostSellers: React.FC = () => {
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-16">
       <div>
-        <h1 className="text-2xl font-extrabold text-navy-900">Seller & Supplier Directory</h1>
+        <h1 className="text-2xl font-extrabold text-navy-900">Talel Admin — Seller &amp; Supplier Directory</h1>
         <p className="text-sm text-text-secondary">
           Monitor approved automotive parts vendors, ratings, revenue volume, and verification badges.
         </p>
@@ -31,6 +29,7 @@ export const HostSellers: React.FC = () => {
 
       <div className="card p-4 flex flex-col sm:flex-row items-center gap-3 justify-between">
         <div className="w-full sm:w-80">
+          <h2 className="mb-2 text-sm font-bold text-navy-900">Filter &amp; Search</h2>
           <SearchInput value={search} onChange={setSearch} placeholder="Search shop name, city..." />
         </div>
         <span className="text-xs text-text-secondary font-medium">
@@ -39,17 +38,14 @@ export const HostSellers: React.FC = () => {
       </div>
 
       <div className="card overflow-hidden">
+        <header className="flex items-end justify-between gap-4 border-b border-border p-5"><div><h2 className="text-base font-bold text-navy-900">Records &amp; Activity</h2><p className="mt-1 text-xs text-text-secondary">Supplier registration and verification status.</p></div><span className="font-mono text-xs text-text-secondary">{filteredSellers.length} SUPPLIERS</span></header>
         <div className="overflow-x-auto">
           <table className="w-full text-left">
             <thead>
               <tr className="border-b border-border text-[11px] font-semibold text-text-secondary uppercase bg-surface-secondary/50">
-                <th className="py-3 px-4">Shop & Owner</th>
-                <th className="py-3 px-4">Location</th>
-                <th className="py-3 px-4">Rating</th>
-                <th className="py-3 px-4">Total Sales</th>
-                <th className="py-3 px-4">Gross Revenue</th>
+                <th className="py-3 px-4">Supplier &amp; Registration</th>
+                <th className="py-3 px-4">City</th>
                 <th className="py-3 px-4">Verification</th>
-                <th className="py-3 px-4">Status</th>
                 <th className="py-3 px-4 text-right">Actions</th>
               </tr>
             </thead>
@@ -70,17 +66,10 @@ export const HostSellers: React.FC = () => {
                   </td>
                   <td className="py-3.5 px-4 text-xs font-medium text-navy-900">{seller.city}</td>
                   <td className="py-3.5 px-4 text-xs">
-                    <Rating rating={seller.rating} reviews={seller.totalReviews} size={11} />
-                  </td>
-                  <td className="py-3.5 px-4 text-xs font-bold text-navy-900">{seller.totalSales}</td>
-                  <td className="py-3.5 px-4 text-xs font-bold text-navy-900">{formatCurrency(seller.revenue)}</td>
-                  <td className="py-3.5 px-4 text-xs">
-                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${seller.isVerified ? 'bg-blue-100 text-blue-800' : 'bg-amber-50 text-amber-800'}`}>
-                      {seller.isVerified ? 'Verified' : 'Pending review'}
+                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${seller.isVerified ? 'bg-blue-100 text-blue-800' : ['rejected', 'revoked'].includes(seller.verificationStatus ?? '') ? 'bg-red-50 text-red-800' : 'bg-amber-50 text-amber-800'}`}>
+                      {(seller.verificationStatus ?? (seller.isVerified ? 'approved' : 'not_submitted')).replaceAll('_', ' ')}
                     </span>
-                  </td>
-                  <td className="py-3.5 px-4 text-xs">
-                    <span className={`px-2 py-0.5 rounded-full font-semibold text-[11px] ${
+                    <span className={`ml-2 px-2 py-0.5 rounded-full font-semibold text-[11px] ${
                       seller.isActive ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'
                     }`}>
                       {seller.isActive ? 'Active' : 'Suspended'}
@@ -120,9 +109,9 @@ export const HostSellers: React.FC = () => {
         message="Are you sure you want to alter this vendor's shop access?"
         confirmText="Confirm"
       />
-      {registrationId ? <RegistrationDetailsModal userId={registrationId} role="SELLER" onClose={() => setRegistrationId(null)} onSellerVerified={(userId) => {
-        useStore.setState((state) => ({ sellers: state.sellers.map((seller) => seller.id === userId ? { ...seller, isVerified: true } : seller) }));
-        addToast('success', 'Seller verified');
+      {registrationId ? <RegistrationDetailsModal userId={registrationId} role="SELLER" onClose={() => setRegistrationId(null)} onSellerVerificationChanged={(userId, status) => {
+        useStore.setState((state) => ({ sellers: state.sellers.map((seller) => seller.id === userId ? { ...seller, verificationStatus: status, isVerified: status === 'approved' } : seller) }));
+        addToast('success', `Seller verification moved to ${status.replaceAll('_', ' ')}`);
       }} /> : null}
     </div>
   );

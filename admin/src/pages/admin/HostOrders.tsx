@@ -3,10 +3,7 @@ import { useStore } from '../../store/useStore';
 import { SearchInput, StatusBadge, Modal } from '../../components/ui';
 import { formatCurrency, formatDate } from '../../utils/helpers';
 import type { Order } from '../../types';
-import {
-  Package, Search, Eye, CheckCircle2, Circle, Clock,
-  Truck, ArrowRight, ShieldCheck
-} from 'lucide-react';
+import { CheckCircle2, Circle } from 'lucide-react';
 
 export const HostOrders: React.FC = () => {
   const { orders } = useStore();
@@ -26,7 +23,7 @@ export const HostOrders: React.FC = () => {
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-16">
       <div>
-        <h1 className="text-2xl font-extrabold text-navy-900">Order Lifecycle Control</h1>
+        <h1 className="text-2xl font-extrabold text-navy-900">Talel Admin — Order Lifecycle Control</h1>
         <p className="text-sm text-text-secondary">
           Track end-to-end fulfillment across buyer purchases, carrier deliveries, and completion timestamps.
         </p>
@@ -34,6 +31,7 @@ export const HostOrders: React.FC = () => {
 
       <div className="card p-4 flex flex-col sm:flex-row items-center gap-3 justify-between">
         <div className="w-full sm:w-80">
+          <h2 className="mb-2 text-sm font-bold text-navy-900">Filter &amp; Search</h2>
           <SearchInput value={search} onChange={setSearch} placeholder="Search Order ID, buyer, seller..." />
         </div>
         <select
@@ -52,39 +50,23 @@ export const HostOrders: React.FC = () => {
       </div>
 
       <div className="card overflow-hidden">
+        <header className="flex items-end justify-between gap-4 border-b border-border p-5"><div><h2 className="text-base font-bold text-navy-900">Records &amp; Activity</h2><p className="mt-1 text-xs text-text-secondary">Order status, participants, and lifecycle controls.</p></div><span className="font-mono text-xs text-text-secondary">{filteredOrders.length} ORDERS</span></header>
         <div className="overflow-x-auto">
           <table className="w-full text-left">
             <thead>
               <tr className="border-b border-border text-[11px] font-semibold text-text-secondary uppercase bg-surface-secondary/50">
-                <th className="py-3 px-4">Order ID</th>
-                <th className="py-3 px-4">Part / Spec</th>
-                <th className="py-3 px-4">Buyer</th>
-                <th className="py-3 px-4">Vendor Shop</th>
-                <th className="py-3 px-4">Order Value</th>
-                <th className="py-3 px-4">Fulfillment Status</th>
-                <th className="py-3 px-4">Created Date</th>
-                <th className="py-3 px-4 text-right">Actions</th>
+                <th className="py-3 px-4">Order</th>
+                <th className="py-3 px-4">Buyer / Seller</th>
+                <th className="py-3 px-4">Status</th>
+                <th className="py-3 px-4 text-right">Control</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border text-sm">
               {filteredOrders.map((o) => (
                 <tr key={o.id} className="hover:bg-surface-secondary/40 transition-colors">
-                  <td className="py-3.5 px-4 font-bold text-xs text-navy-900">#{o.id}</td>
-                  <td className="py-3.5 px-4 text-xs">
-                    <span className="font-semibold text-navy-900">{o.partName}</span>
-                    <span className="text-[11px] text-text-secondary block">{o.partBrand} • Qty {o.quantity}</span>
-                  </td>
-                  <td className="py-3.5 px-4 font-semibold text-xs text-navy-900">{o.clientName}</td>
-                  <td className="py-3.5 px-4 font-semibold text-xs text-navy-900">{o.sellerShop}</td>
-                  <td className="py-3.5 px-4 font-bold text-xs text-navy-900">
-                    {formatCurrency(o.totalAmount)}
-                  </td>
-                  <td className="py-3.5 px-4">
-                    <StatusBadge status={o.status} />
-                  </td>
-                  <td className="py-3.5 px-4 text-xs text-text-secondary">
-                    {formatDate(o.createdAt)}
-                  </td>
+                  <td className="py-3.5 px-4 text-xs"><span className="block font-bold text-navy-900">#{o.id} · {o.partName}</span><span className="mt-1 block text-[11px] text-text-secondary">{o.partBrand} · Qty {o.quantity} · {formatCurrency(o.totalAmount)} · {formatDate(o.createdAt)}</span></td>
+                  <td className="py-3.5 px-4 text-xs"><span className="block font-semibold text-navy-900">{o.clientName}</span><span className="mt-1 block text-[11px] text-text-secondary">{o.sellerShop}</span></td>
+                  <td className="py-3.5 px-4"><StatusBadge status={o.status} /></td>
                   <td className="py-3.5 px-4 text-right">
                     <button
                       onClick={() => setInspectingOrder(o)}

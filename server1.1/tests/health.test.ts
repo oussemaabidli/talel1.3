@@ -1,7 +1,10 @@
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
-import { probeDatabase } from '../src/db/prisma.js';
-vi.mock('../src/db/prisma.js', () => ({ probeDatabase: vi.fn() }));
+import { DatabaseSchemaNotReadyError, probeDatabase } from '../src/db/prisma.js';
+vi.mock('../src/db/prisma.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/db/prisma.js')>();
+  return { ...actual, probeDatabase: vi.fn() };
+});
 import { createApp } from '../src/app.js';
 import { parseConfig } from '../src/config/env.js';
 
@@ -63,6 +66,21 @@ describe('health endpoints', () => {
     expect(response.status).toBe(200);
     expect(response.body).toEqual({ status: 'ready', checks: { database: 'ok' } });
     expect(probeDatabase).toHaveBeenCalledOnce();
+  });
+
+  it('reports not-ready when required database migrations are missing', async () => {
+    vi.mocked(probeDatabase).mockRejectedValueOnce(new DatabaseSchemaNotReadyError());
+    const configuredApp = createApp(parseConfig({
+      NODE_ENV: 'test',
+      DATABASE_URL: 'postgresql://safe-user:secret@localhost:5432/talel_server_1_1_test',
+    }));
+    const response = await request(configuredApp).get('/health/ready');
+    expect(response.status).toBe(503);
+    expect(response.body).toEqual({
+      status: 'not_ready',
+      code: 'DATABASE_SCHEMA_NOT_READY',
+      message: 'Required database migrations are not applied.',
+    });
   });
 
   it('reports unavailable without exposing database errors or credentials', async () => {

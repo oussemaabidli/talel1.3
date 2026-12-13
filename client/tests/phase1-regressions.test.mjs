@@ -33,7 +33,7 @@ test('local logout completes and warns when server logout fails', async () => {
   assert.deepEqual(events, [
     'clear',
     'navigate',
-    'You were signed out on this device, but the server could not confirm the session ended.',
+    'You were signed out of this app, but Talel could not confirm your central session ended.',
   ]);
 });
 
@@ -57,14 +57,15 @@ test('Client notification links resolve to registered routes and preserve unrela
 test('route resource selection loads only data used by each screen', () => {
   assert.deepEqual(clientResourcesForPath('/client/dashboard'), ['requests', 'offers', 'orders', 'notifications']);
   assert.deepEqual(clientResourcesForPath('/client/requests'), ['requests']);
-  assert.deepEqual(clientResourcesForPath('/client/requests/new'), []);
+  assert.deepEqual(clientResourcesForPath('/client/requests/new'), ['requests']);
   assert.deepEqual(clientResourcesForPath('/client/requests/request_1'), ['requests', 'offers']);
   assert.deepEqual(clientResourcesForPath('/client/offers'), ['requests', 'offers']);
   assert.deepEqual(clientResourcesForPath('/client/orders'), ['orders']);
   assert.deepEqual(clientResourcesForPath('/client/orders/order_1'), ['orders', 'conversations']);
   assert.deepEqual(clientResourcesForPath('/client/messages'), ['conversations']);
   assert.deepEqual(clientResourcesForPath('/client/notifications'), ['notifications']);
-  assert.deepEqual(clientResourcesForPath('/client/profile'), []);
+  assert.deepEqual(clientResourcesForPath('/client/profile'), ['requests', 'orders']);
+  assert.deepEqual(clientResourcesForPath('/client/search'), ['requests', 'offers', 'orders', 'notifications', 'conversations']);
 });
 
 test('resource loader deduplicates in-flight requests and retains ready data on navigation', async () => {

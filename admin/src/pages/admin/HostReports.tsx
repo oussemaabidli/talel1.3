@@ -136,16 +136,12 @@ export const HostReports: React.FC = () => {
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={revenueChartData}>
                   <defs>
-                    <linearGradient id="g1" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#3B82F6" stopOpacity={0.4}/>
-                      <stop offset="95%" stopColor="#3B82F6" stopOpacity={0}/>
-                    </linearGradient>
                   </defs>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
                   <XAxis dataKey="name" stroke="#94A3B8" />
                   <YAxis stroke="#94A3B8" tickFormatter={(v) => `${v / 1000}k`} />
                   <Tooltip formatter={(val: any) => [`${val.toLocaleString()} TND`, 'Order value']} />
-                  <Area type="monotone" dataKey="value" stroke="#3B82F6" strokeWidth={3} fill="url(#g1)" />
+                  <Area type="monotone" dataKey="value" stroke="#DC2626" strokeWidth={3} fill="#FEE2E2" />
                 </AreaChart>
               </ResponsiveContainer>
             </div>

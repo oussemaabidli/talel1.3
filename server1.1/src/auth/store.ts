@@ -23,7 +23,8 @@ export interface AuthStore {
   findByEmail(email: string): Promise<(PublicUserRecord & { credential: { passwordHash: string } | null }) | null>;
   createAccount(role: 'CLIENT' | 'SELLER', input: Record<string, unknown>, passwordHash: string): Promise<PublicUserRecord>;
   createSession(userId: string, tokenHash: string, expiresAt: Date): Promise<void>;
-  findSession(tokenHash: string, now: Date): Promise<PublicUserRecord | null>;
+  findSession(tokenHash: string, now: Date, application?: 'CLIENT' | 'SELLER' | 'ADMIN'): Promise<PublicUserRecord | null>;
+  touchSession?(tokenHash: string, now: Date, application: 'CLIENT' | 'SELLER' | 'ADMIN'): Promise<boolean>;
   revokeSession(tokenHash: string, now: Date): Promise<void>;
 }
 
@@ -34,7 +35,7 @@ const publicUserInclude = {
 } as const;
 
 export class PrismaAuthStore implements AuthStore {
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(private readonly prisma: PrismaClient, private readonly inactivityDays = 30, private readonly absoluteDays = 90) {}
 
   findByEmail(email: string) {
     return this.prisma.user.findUnique({
@@ -99,12 +100,69 @@ export class PrismaAuthStore implements AuthStore {
     await this.prisma.session.create({ data: { userId, tokenHash, expiresAt } });
   }
 
-  async findSession(tokenHash: string, now: Date) {
+  async findSession(tokenHash: string, now: Date, application?: 'CLIENT' | 'SELLER' | 'ADMIN') {
     const session = await this.prisma.session.findFirst({
-      where: { tokenHash, revokedAt: null, expiresAt: { gt: now }, user: { isActive: true } },
-      include: { user: { include: publicUserInclude } },
+      where: {
+        tokenHash, revokedAt: null, expiresAt: { gt: now }, OR: [{ absoluteExpiresAt: null }, { absoluteExpiresAt: { gt: now } }],
+        ...(application ? { application } : {}),
+        user: { isActive: true, identityStatus: 'ACTIVE' },
+        ...(application ? { ssoSession: { revokedAt: null, expiresAt: { gt: now }, OR: [{ absoluteExpiresAt: null }, { absoluteExpiresAt: { gt: now } }], lastActivityAt: { gt: new Date(now.getTime() - this.inactivityDays * 86_400_000) } } } : {}),
+      },
+      include: { user: { include: publicUserInclude }, ssoSession: { select: { createdAt: true, absoluteExpiresAt: true } } },
     });
     return session?.user ?? null;
+  }
+
+  async touchSession(tokenHash: string, now: Date, application: 'CLIENT' | 'SELLER' | 'ADMIN') {
+    const session = await this.prisma.session.findFirst({
+      where: {
+        tokenHash, application, revokedAt: null, expiresAt: { gt: now },
+        OR: [{ absoluteExpiresAt: null }, { absoluteExpiresAt: { gt: now } }],
+        user: { isActive: true, identityStatus: 'ACTIVE' },
+        ssoSession: {
+          revokedAt: null, expiresAt: { gt: now },
+          OR: [{ absoluteExpiresAt: null }, { absoluteExpiresAt: { gt: now } }],
+          lastActivityAt: { gt: new Date(now.getTime() - this.inactivityDays * 86_400_000) },
+        },
+      },
+      select: {
+        id: true, userId: true, ssoSessionId: true, createdAt: true, absoluteExpiresAt: true,
+        ssoSession: { select: { createdAt: true, absoluteExpiresAt: true } },
+      },
+    });
+    if (!session?.ssoSessionId || !session.ssoSession) return false;
+    const absoluteExpiresAt = session.absoluteExpiresAt ?? new Date(session.createdAt.getTime() + this.absoluteDays * 86_400_000);
+    const ssoAbsoluteExpiresAt = session.ssoSession.absoluteExpiresAt ?? new Date(session.ssoSession.createdAt.getTime() + this.absoluteDays * 86_400_000);
+    const expiresAt = new Date(Math.min(absoluteExpiresAt.getTime(), ssoAbsoluteExpiresAt.getTime(), now.getTime() + this.inactivityDays * 86_400_000));
+    if (expiresAt <= now) return false;
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const touchedSso = await tx.ssoSession.updateMany({
+          where: {
+            id: session.ssoSessionId!, userId: session.userId, revokedAt: null, expiresAt: { gt: now },
+            OR: [{ absoluteExpiresAt: null }, { absoluteExpiresAt: { gt: now } }],
+            lastActivityAt: { gt: new Date(now.getTime() - this.inactivityDays * 86_400_000) },
+            user: { isActive: true, identityStatus: 'ACTIVE' },
+          },
+          data: { lastActivityAt: now, expiresAt },
+        });
+        if (!touchedSso.count) return false;
+        const touchedApp = await tx.session.updateMany({
+          where: {
+            id: session.id, userId: session.userId, ssoSessionId: session.ssoSessionId,
+            tokenHash, application, revokedAt: null, expiresAt: { gt: now },
+            OR: [{ absoluteExpiresAt: null }, { absoluteExpiresAt: { gt: now } }],
+            user: { isActive: true, identityStatus: 'ACTIVE' },
+          },
+          data: { lastActivityAt: now, expiresAt },
+        });
+        if (!touchedApp.count) throw new Error('SESSION_ACTIVITY_REJECTED');
+        return true;
+      });
+    } catch (error) {
+      if (error instanceof Error && error.message === 'SESSION_ACTIVITY_REJECTED') return false;
+      throw error;
+    }
   }
 
   async revokeSession(tokenHash: string, now: Date) {

@@ -27,7 +27,7 @@ function createTestApp(prisma: object) {
   const app = express();
   app.use(express.json());
   app.use('/api/v1', createRequireTrustedOrigin(config.allowedOrigins), createRequestRouter(config, { authStore, prisma: prisma as PrismaClient }));
-  return { app, cookie: `talel_session=${token}` };
+  return { app, cookie: `talel_client_session=${token}` };
 }
 
 const validBody = {

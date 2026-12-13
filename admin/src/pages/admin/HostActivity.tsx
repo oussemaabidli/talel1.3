@@ -29,6 +29,7 @@ export const HostActivity: React.FC = () => {
 
       <div className="card p-4 flex flex-col sm:flex-row items-center gap-3 justify-between">
         <div className="w-full sm:w-80">
+          <h2 className="mb-2 text-sm font-bold text-navy-900">Filter &amp; Search</h2>
           <SearchInput value={search} onChange={setSearch} placeholder="Search user, action, details..." />
         </div>
         <div className="flex items-center gap-2">
@@ -47,6 +48,7 @@ export const HostActivity: React.FC = () => {
       </div>
 
       <div className="card overflow-hidden">
+        <header className="flex items-end justify-between gap-4 border-b border-border p-5"><div><h2 className="text-base font-bold text-navy-900">Records &amp; Activity</h2><p className="mt-1 text-xs text-text-secondary">Moderation and platform events currently available.</p></div><span className="font-mono text-xs text-text-secondary">{filteredLogs.length} EVENTS</span></header>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>

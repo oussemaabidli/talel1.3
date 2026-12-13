@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { resolveClientApiBase } from '../src/api/apiBase.ts';
 
-test('Client defaults to server1.1 on port 4101 for both local host aliases', () => {
-  assert.equal(resolveClientApiBase(undefined, 'localhost'), 'http://localhost:4101/api/v1');
-  assert.equal(resolveClientApiBase(undefined, '127.0.0.1'), 'http://127.0.0.1:4101/api/v1');
+test('Client defaults to its same-origin API proxy for all hostnames', () => {
+  assert.equal(resolveClientApiBase(undefined, 'localhost'), '/api/v1');
+  assert.equal(resolveClientApiBase(undefined, '127.0.0.1'), '/api/v1');
 });
 
 test('Client rejects absolute and protocol-relative API bases on the legacy backend port', () => {
@@ -28,7 +28,7 @@ test('Client preserves valid server1.1 and no-explicit-port API bases', () => {
 
 test('Client preserves ordinary relative configuration and the default API base', () => {
   assert.equal(resolveClientApiBase('/api/v1', 'localhost'), '/api/v1');
-  assert.equal(resolveClientApiBase(undefined, 'localhost'), 'http://localhost:4101/api/v1');
+  assert.equal(resolveClientApiBase(undefined, 'localhost'), '/api/v1');
 });
 
 test('Client rejects malformed and unsupported API base configuration', () => {

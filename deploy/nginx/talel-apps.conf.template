@@ -1,0 +1,86 @@
+upstream talel_server1_1 {
+    server ${SERVER1_1_UPSTREAM};
+    keepalive 32;
+}
+
+server {
+    listen 80;
+    server_name ${AUTH_DOMAIN} ${CLIENT_DOMAIN} ${SELLER_DOMAIN} ${ADMIN_DOMAIN};
+    return 308 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    server_name ${AUTH_DOMAIN};
+    root ${AUTH_ROOT};
+    index index.html;
+    ssl_certificate ${TLS_CERTIFICATE};
+    ssl_certificate_key ${TLS_PRIVATE_KEY};
+
+    location /api/v1/ {
+        proxy_pass http://talel_server1_1;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+    location / { try_files $uri $uri/ /index.html; }
+}
+
+server {
+    listen 443 ssl;
+    server_name ${CLIENT_DOMAIN};
+    root ${CLIENT_ROOT};
+    index index.html;
+    ssl_certificate ${TLS_CERTIFICATE};
+    ssl_certificate_key ${TLS_PRIVATE_KEY};
+
+    location /api/v1/ {
+        proxy_pass http://talel_server1_1;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+    location / { try_files $uri $uri/ /index.html; }
+}
+
+server {
+    listen 443 ssl;
+    server_name ${SELLER_DOMAIN};
+    root ${SELLER_ROOT};
+    index index.html;
+    ssl_certificate ${TLS_CERTIFICATE};
+    ssl_certificate_key ${TLS_PRIVATE_KEY};
+
+    location /api/v1/ {
+        proxy_pass http://talel_server1_1;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+    location / { try_files $uri $uri/ /index.html; }
+}
+
+server {
+    listen 443 ssl;
+    server_name ${ADMIN_DOMAIN};
+    root ${ADMIN_ROOT};
+    index index.html;
+    ssl_certificate ${TLS_CERTIFICATE};
+    ssl_certificate_key ${TLS_PRIVATE_KEY};
+
+    location /api/v1/ {
+        proxy_pass http://talel_server1_1;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+    location / { try_files $uri $uri/ /index.html; }
+}

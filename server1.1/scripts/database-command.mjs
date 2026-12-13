@@ -90,5 +90,28 @@ if (mode === 'dev' || mode === 'migrate-dev') {
   process.exit(run(args, databaseUrl, shadowDatabaseUrl ? { SHADOW_DATABASE_URL: shadowDatabaseUrl } : {}));
 }
 
+if (mode === 'status-dev') {
+  let databaseUrl;
+  try { databaseUrl = resolveDatabaseConnection(databaseOperationsForCommand(mode).migration); }
+  catch (error) { console.error(error instanceof Error ? error.message : 'Database configuration is invalid. No database was contacted.'); process.exit(2); }
+  process.exit(run([resolve(root, 'node_modules/tsx/dist/cli.mjs'), 'scripts/migration-status.mjs'], databaseUrl));
+}
+
+if (mode === 'resolve-dev-rolled-back') {
+  let databaseUrl;
+  try { databaseUrl = resolveDatabaseConnection(databaseOperationsForCommand(mode).migration); }
+  catch (error) { console.error(error instanceof Error ? error.message : 'Database configuration is invalid. No database was contacted.'); process.exit(2); }
+  const failedMigration = '20261123100000_add_seller_verification_states';
+  process.exit(run([cli, 'migrate', 'resolve', '--rolled-back', failedMigration, '--schema', 'prisma/schema.prisma'], databaseUrl));
+}
+
+if (mode === 'resolve-dev-map-rolled-back') {
+  let databaseUrl;
+  try { databaseUrl = resolveDatabaseConnection(databaseOperationsForCommand(mode).migration); }
+  catch (error) { console.error(error instanceof Error ? error.message : 'Database configuration is invalid. No database was contacted.'); process.exit(2); }
+  const failedMigration = '20261123101000_map_seller_verification_states';
+  process.exit(run([cli, 'migrate', 'resolve', '--rolled-back', failedMigration, '--schema', 'prisma/schema.prisma'], databaseUrl));
+}
+
 console.error('Unknown database command. No database was contacted.');
 process.exit(2);

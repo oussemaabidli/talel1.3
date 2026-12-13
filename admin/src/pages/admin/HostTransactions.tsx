@@ -26,7 +26,7 @@ export const HostTransactions: React.FC = () => {
     <div className="space-y-6 max-w-7xl mx-auto pb-16">
       {/* Header */}
       <div>
-        <h1 className="text-2xl font-extrabold text-navy-900">Order Value Summary</h1>
+        <h1 className="text-2xl font-extrabold text-navy-900">Talel Admin — Order Value Summary</h1>
         <p className="text-sm text-text-secondary">
           Order values are shown from marketplace orders. Payment processing, fees, and vendor settlements are not connected yet.
         </p>
@@ -34,6 +34,7 @@ export const HostTransactions: React.FC = () => {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="sm:col-span-3"><h2 className="text-sm font-bold text-navy-900">Key Metrics</h2></div>
         <div className="stat-card">
           <span className="text-xs font-semibold text-text-secondary uppercase">Gross Marketplace Order Value (GMV)</span>
           <p className="text-2xl font-extrabold text-navy-900 mt-2">{formatCurrency(totalGMV)}</p>
@@ -56,6 +57,7 @@ export const HostTransactions: React.FC = () => {
       {/* Search and Filter */}
       <div className="card p-4 flex flex-col sm:flex-row items-center gap-3 justify-between">
         <div className="w-full sm:w-80">
+          <h2 className="mb-2 text-sm font-bold text-navy-900">Filter &amp; Search</h2>
           <SearchInput value={search} onChange={setSearch} placeholder="Search TXN ID, Order ID, buyer..." />
         </div>
         <select
@@ -76,6 +78,7 @@ export const HostTransactions: React.FC = () => {
 
       {/* Ledger Table */}
       <div className="card overflow-hidden">
+        <header className="flex items-end justify-between gap-4 border-b border-border p-5"><div><h2 className="text-base font-bold text-navy-900">Records &amp; Activity</h2><p className="mt-1 text-xs text-text-secondary">Live order values; payment settlement records are unavailable.</p></div><span className="font-mono text-xs text-text-secondary">{transactionPagination.total} ORDERS</span></header>
         <div className="overflow-x-auto">
           <table className="w-full text-left">
             <thead>

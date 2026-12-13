@@ -14,15 +14,12 @@ const trackedInventory: string[] = [];
 let categoryId = '';
 let prisma: PrismaClient;
 
-async function createUser(role: 'CLIENT' | 'SELLER', prefix: string) {
+async function createUser(prefix: string) {
   const emailNormalized = normalizeEmailAddress(`${prefix}-${suffix}@example.test`);
   const user = await prisma.user.create({
-    data: {
-      email: emailNormalized,
-      emailNormalized,
-      roles: { create: [{ role }] },
-      ...(role === 'CLIENT' ? { clientProfile: { create: { name: 'Integration test client' } } } : { sellerProfile: { create: { name: 'Integration test seller', shopName: 'Integration test shop' } } }),
-    },
+    // These tests exercise marketplace foreign keys and uniqueness, not identity authorization.
+    // Role assignments are append-only and require matching profiles, so keep this fixture minimal.
+    data: { email: emailNormalized, emailNormalized },
   });
   trackedUsers.push(user.id);
   return user;
@@ -83,8 +80,8 @@ describe('PostgreSQL integrity (dedicated server1.1 test database only)', () => 
   });
 
   it('prevents two orders from consuming the same accepted offer', async () => {
-    const client = await createUser('CLIENT', 'client');
-    const seller = await createUser('SELLER', 'seller');
+    const client = await createUser('client');
+    const seller = await createUser('seller');
     const marketplaceRequest = await prisma.marketplaceRequest.create({ data: { clientId: client.id, categoryId, partName: 'Test part', status: 'OFFER_ACCEPTED' } });
     trackedRequests.push(marketplaceRequest.id);
     const offer = await prisma.offer.create({ data: { sellerId: seller.id, requestId: marketplaceRequest.id, partName: 'Test part', condition: 'NEW', unitPriceMinor: 1250n, status: 'ACCEPTED', expiresAt: new Date(Date.now() + 60_000) } });
@@ -96,16 +93,16 @@ describe('PostgreSQL integrity (dedicated server1.1 test database only)', () => 
   });
 
   it('rejects negative inventory quantities and monetary amounts at the database', async () => {
-    const seller = await createUser('SELLER', 'inventory-seller');
+    const seller = await createUser('inventory-seller');
     await expect(prisma.inventoryItem.create({ data: { sellerId: seller.id, partName: 'Invalid stock', sku: `NEG-${suffix}`, brand: 'Test', categoryId, unitPriceMinor: 1n, stockQuantity: -1 } })).rejects.toThrow();
-    const client = await createUser('CLIENT', 'money-client');
+    const client = await createUser('money-client');
     const marketplaceRequest = await prisma.marketplaceRequest.create({ data: { clientId: client.id, categoryId, partName: 'Money test' } });
     trackedRequests.push(marketplaceRequest.id);
     await expect(prisma.offer.create({ data: { sellerId: seller.id, requestId: marketplaceRequest.id, partName: 'Money test', condition: 'NEW', unitPriceMinor: -1n, expiresAt: new Date(Date.now() + 60_000) } })).rejects.toThrow();
   });
 
   it('enforces idempotency uniqueness within user and operation scope', async () => {
-    const client = await createUser('CLIENT', 'idem-client');
+    const client = await createUser('idem-client');
     const data = { userId: client.id, scope: 'client.request.create', key: suffix, requestHash: 'test-hash', expiresAt: new Date(Date.now() + 60_000) };
     await prisma.idempotencyRecord.create({ data });
     await expect(prisma.idempotencyRecord.create({ data })).rejects.toMatchObject({ code: 'P2002' });

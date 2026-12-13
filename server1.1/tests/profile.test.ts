@@ -27,7 +27,7 @@ function createTestApp(prisma: object) {
   const app = express();
   app.use(express.json());
   app.use('/api/v1', createRequireTrustedOrigin(config.allowedOrigins), createProfileRouter(config, { authStore: store, prisma: prisma as PrismaClient }));
-  return { app, cookie: `talel_session=${token}` };
+  return { app, cookie: `talel_client_session=${token}` };
 }
 
 const sellerUser: PublicUserRecord = {
@@ -51,7 +51,7 @@ function createSellerTestApp(prisma: object) {
   const app = express();
   app.use(express.json());
   app.use('/api/v1', createRequireTrustedOrigin(config.allowedOrigins), createProfileRouter(config, { authStore: store, prisma: prisma as PrismaClient }));
-  return { app, cookie: `talel_session=${token}` };
+  return { app, cookie: `talel_seller_session=${token}` };
 }
 
 describe('profile and reference-data routes', () => {
@@ -120,7 +120,7 @@ describe('profile and reference-data routes', () => {
     const response = await request(target.app).get('/api/v1/seller/profile').set('Cookie', target.cookie);
     expect(response.status).toBe(200);
     expect(response.body.data).toMatchObject({
-      verificationStatus: 'verified',
+      verificationStatus: 'approved',
       user: { email: 'seller@example.tn', phone: '+21612345678' },
     });
     expect(findUnique).toHaveBeenCalledWith(expect.objectContaining({ include: expect.objectContaining({ user: { select: { email: true, phone: true } } }) }));

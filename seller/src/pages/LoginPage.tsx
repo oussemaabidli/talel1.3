@@ -19,8 +19,8 @@ const LoginPage: React.FC = () => {
     try {
       const result = await api.post<{ data: { verificationStatus: string } }>('/auth/login', { email: values.get('email'), password: values.get('password') });
       const account = await api.get<{ data: { id: string; email: string; profile: { name: string; shopName: string; description: string; address: string | null; city: string | null; specialties: string[]; verificationStatus: string } | null } }>('/auth/me');
-      if (account.data.profile) updateSeller({ id: account.data.id, name: account.data.profile.name, email: account.data.email, shopName: account.data.profile.shopName, shopDescription: account.data.profile.description, address: account.data.profile.address || '', city: account.data.profile.city || '', specialties: account.data.profile.specialties, isVerified: account.data.profile.verificationStatus === 'verified' });
-      const verified = result.data.verificationStatus === 'verified';
+      if (account.data.profile) updateSeller({ id: account.data.id, name: account.data.profile.name, email: account.data.email, shopName: account.data.profile.shopName, shopDescription: account.data.profile.description, address: account.data.profile.address || '', city: account.data.profile.city || '', specialties: account.data.profile.specialties, isVerified: account.data.profile.verificationStatus === 'approved' || account.data.profile.verificationStatus === 'verified' });
+      const verified = result.data.verificationStatus === 'approved' || result.data.verificationStatus === 'verified';
       login('seller', verified);
       navigate(verified ? '/seller/dashboard' : '/seller/status');
     } catch (error) {

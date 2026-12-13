@@ -9,7 +9,10 @@ const TARGETS = {
 const OVERRIDE_PARAMETERS = new Set(['user', 'username', 'password', 'host', 'hostaddr', 'port', 'dbname', 'service', 'servicefile', 'options']);
 const COMMAND_OPERATIONS = {
   dev: { migration: 'devMigration' },
+  'status-dev': { migration: 'devMigration' },
   'migrate-dev': { migration: 'devMigration', shadow: 'devShadow' },
+  'resolve-dev-rolled-back': { migration: 'devMigration' },
+  'resolve-dev-map-rolled-back': { migration: 'devMigration' },
   'deploy-test': { migration: 'testMigration' },
   test: { migration: 'testMigration', runtime: 'testRuntime' },
   'seed-dev': { runtime: 'devRuntime' },

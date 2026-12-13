@@ -4,7 +4,6 @@ import { useStore } from '../../store/useStore';
 import { clientApiRoutes } from '../../api/client';
 import { getClientSessionSnapshot, invalidateClientResource, isClientSessionCurrent, markClientResourceChanged } from '../../utils/clientDataRuntime';
 import { StatusBadge, SearchInput, Tabs, Modal } from '../../components/ui';
-import { formatDate } from '../../utils/helpers';
 import type { RequestStatus } from '../../types';
 import { isClientResourcePending } from '../../utils/clientDataLoading';
 import { retryClientResource } from '../../utils/clientDataRuntime';
@@ -82,7 +81,7 @@ export const ClientRequests: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold text-navy-900">My Requests</h1>
+          <h1 className="text-2xl font-extrabold text-navy-900">My Parts Requests</h1>
           <p className="text-sm text-text-secondary">
             Manage your requested automotive parts, review inbound offers, and track statuses.
           </p>
@@ -101,33 +100,27 @@ export const ClientRequests: React.FC = () => {
       </div>
 
       {/* Search & Sort Controls */}
-      <div className="flex flex-col sm:flex-row items-center gap-3 justify-between">
-        <div className="w-full sm:w-80">
-          <SearchInput
-            value={search}
-            onChange={setSearch}
-            placeholder="Search by part, vehicle, or ID..."
-          />
+      <section aria-labelledby="requests-filter-heading" className="card p-5">
+        <h2 id="requests-filter-heading" className="mb-4 text-base font-bold text-navy-900">Filter &amp; Search</h2>
+        <div className="flex flex-col sm:flex-row items-center gap-3 justify-between">
+          <div className="w-full sm:w-80">
+            <SearchInput value={search} onChange={setSearch} placeholder="Search by part, vehicle, or ID..." />
+          </div>
+          <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+            <span className="text-xs text-text-secondary flex items-center gap-1 font-medium"><ArrowUpDown size={14} /> Sort by:</span>
+            <select value={sortBy} onChange={(e) => setSortBy(e.target.value as any)} className="select-field !py-2 !w-auto text-xs">
+              <option value="newest">Most Recent</option><option value="offers">Most Offers</option><option value="budget">Highest Budget</option>
+            </select>
+          </div>
         </div>
-
-        <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
-          <span className="text-xs text-text-secondary flex items-center gap-1 font-medium">
-            <ArrowUpDown size={14} /> Sort by:
-          </span>
-          <select
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as any)}
-            className="select-field !py-2 !w-auto text-xs"
-          >
-            <option value="newest">Most Recent</option>
-            <option value="offers">Most Offers</option>
-            <option value="budget">Highest Budget</option>
-          </select>
-        </div>
-      </div>
+      </section>
 
       {/* Requests Table / Cards */}
-      <div className="card overflow-hidden">
+      <section aria-labelledby="requests-records-heading" className="card overflow-hidden">
+        <header className="flex items-end justify-between gap-4 border-b border-border p-5">
+          <div><h2 id="requests-records-heading" className="text-base font-bold text-navy-900">Records &amp; Activity</h2><p className="mt-1 text-xs text-text-secondary">Your requests and supplier quote activity.</p></div>
+          <span className="font-mono text-xs text-text-secondary">{filteredRequests.length} RECORDS</span>
+        </header>
         {isClientResourcePending(clientDataLoadState.requests) ? <div className="py-16 text-center text-sm text-text-secondary">Loading requests…</div> : clientDataLoadState.requests === 'error' ? <div role="alert" className="py-16 text-center text-sm text-red-700">{clientDataLoadErrors.requests || 'Requests could not be loaded.'} <button onClick={() => void retryClientResource('requests')} className="ml-2 underline font-semibold">Retry requests</button></div> : filteredRequests.length === 0 ? (
           <div className="py-16 text-center">
             <div className="w-14 h-14 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-3 text-slate-400">
@@ -143,22 +136,18 @@ export const ClientRequests: React.FC = () => {
             <table className="w-full text-left">
               <thead>
                 <tr className="border-b border-border text-[11px] font-semibold text-text-secondary uppercase bg-surface-secondary/50">
-                  <th className="py-3 px-4">Request ID</th>
+                  <th className="py-3 px-4">Request ID &amp; Part</th>
                   <th className="py-3 px-4">Vehicle</th>
-                  <th className="py-3 px-4">Spare Part</th>
-                  <th className="py-3 px-4">Budget Range</th>
-                  <th className="py-3 px-4 text-center">Inbound Offers</th>
+                  <th className="py-3 px-4">Budget</th>
+                  <th className="py-3 px-4 text-center">Offers</th>
                   <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4">Date</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
+                  <th className="py-3 px-4 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border text-sm">
                 {filteredRequests.map((req) => (
                   <tr key={req.id} className="hover:bg-surface-secondary/50 transition-colors">
-                    <td className="py-3.5 px-4 font-bold text-xs text-navy-900">
-                      #{req.id}
-                    </td>
+                    <td className="py-3.5 px-4"><p className="font-semibold text-navy-900 text-xs">{req.partName}</p><p className="mt-1 font-mono text-[10px] text-text-secondary">REQ-{req.id} · {req.referenceNumber || 'NO OEM REF'}</p></td>
                     <td className="py-3.5 px-4">
                       <div>
                         <p className="font-semibold text-navy-900 text-xs">
@@ -168,12 +157,6 @@ export const ClientRequests: React.FC = () => {
                           {req.vehicle.year} • {req.vehicle.engine}
                         </p>
                       </div>
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <span className="font-medium text-navy-900">{req.partName}</span>
-                      <p className="text-[11px] text-text-secondary">
-                        {categoryName(req.category)} • Qty: {req.quantity}
-                      </p>
                     </td>
                     <td className="py-3.5 px-4 text-xs font-semibold text-text-primary">
                       {formatTndBudgetRange(req.minBudget, req.maxBudget)}
@@ -193,17 +176,14 @@ export const ClientRequests: React.FC = () => {
                     <td className="py-3.5 px-4">
                       <StatusBadge status={req.status} />
                     </td>
-                    <td className="py-3.5 px-4 text-xs text-text-secondary">
-                      {formatDate(req.createdAt)}
-                    </td>
                     <td className="py-3.5 px-4 text-right">
                       <div className="flex items-center justify-end gap-1.5">
                         <button
                           onClick={() => navigate(`/client/requests/${req.id}`)}
-                          title="View Details"
-                          className="p-1.5 rounded-lg border border-border hover:bg-accent-light/50 text-accent transition-colors"
+                          title="Inspect request"
+                          className="inline-flex items-center gap-1.5 border border-border px-3 py-1.5 font-mono text-[10px] uppercase text-accent transition-colors hover:border-accent"
                         >
-                          <Eye size={15} />
+                          Inspect <Eye size={13} />
                         </button>
                         {['published', 'offers_received'].includes(req.status) && (
                           <button
@@ -222,7 +202,7 @@ export const ClientRequests: React.FC = () => {
             </table>
           </div>
         )}
-      </div>
+      </section>
 
       {/* Cancel Confirmation Modal */}
       <Modal

@@ -1,35 +1,13 @@
 import React from 'react';
 import { useStore } from '../../store/useStore';
-import { X, CheckCircle, AlertCircle, Info } from 'lucide-react';
+import { Dialog, ToastViewport } from '@talel/design-system';
 
 // ============================================
 // Toast Notifications
 // ============================================
 export const ToastContainer: React.FC = () => {
   const { toasts, removeToast } = useStore();
-
-  return (
-    <div className="fixed top-4 right-4 z-[100] flex flex-col gap-2">
-      {toasts.map((toast) => (
-        <div
-          key={toast.id}
-          className={`toast-enter flex items-center gap-3 px-4 py-3 rounded-lg shadow-lg border min-w-[320px] max-w-[420px] ${
-            toast.type === 'success' ? 'bg-green-50 border-green-200 text-green-800' :
-            toast.type === 'error' ? 'bg-red-50 border-red-200 text-red-800' :
-            'bg-blue-50 border-blue-200 text-blue-800'
-          }`}
-        >
-          {toast.type === 'success' && <CheckCircle size={18} className="text-green-500 shrink-0" />}
-          {toast.type === 'error' && <AlertCircle size={18} className="text-red-500 shrink-0" />}
-          {toast.type === 'info' && <Info size={18} className="text-blue-500 shrink-0" />}
-          <span className="text-sm font-medium flex-1">{toast.message}</span>
-          <button onClick={() => removeToast(toast.id)} className="shrink-0 hover:opacity-70">
-            <X size={16} />
-          </button>
-        </div>
-      ))}
-    </div>
-  );
+  return <ToastViewport items={toasts} onDismiss={removeToast} />;
 };
 
 // ============================================
@@ -45,21 +23,7 @@ interface ModalProps {
 
 export const Modal: React.FC<ModalProps> = ({ isOpen, onClose, title, children, maxWidth = 'max-w-lg' }) => {
   if (!isOpen) return null;
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
-      <div className={`relative bg-white rounded-xl shadow-2xl w-full ${maxWidth} max-h-[90vh] overflow-y-auto`}>
-        <div className="flex items-center justify-between p-5 border-b border-border">
-          <h3 className="text-lg font-bold text-text-primary">{title}</h3>
-          <button onClick={onClose} className="p-1 rounded-lg hover:bg-surface-secondary transition-colors">
-            <X size={20} className="text-text-secondary" />
-          </button>
-        </div>
-        <div className="p-5">{children}</div>
-      </div>
-    </div>
-  );
+  return <Dialog open={isOpen} onClose={onClose} title={title} className={maxWidth}>{children}</Dialog>;
 };
 
 // ============================================

@@ -45,6 +45,7 @@ export interface Client extends User {
 
 export interface Seller extends User {
   role: 'seller';
+  verificationStatus?: string;
   shopName: string;
   shopDescription: string;
   shopLogo: string;

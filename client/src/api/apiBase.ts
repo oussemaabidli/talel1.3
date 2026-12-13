@@ -1,8 +1,7 @@
 const LEGACY_SERVER_PORT = '4000';
 
-function defaultClientApiBase(hostname: string): string {
-  const preferredHost = hostname === '127.0.0.1' ? '127.0.0.1' : 'localhost';
-  return `http://${preferredHost}:4101/api/v1`;
+function defaultClientApiBase(): string {
+  return '/api/v1';
 }
 
 function validateConfiguredApiBase(apiBase: string, hostname: string): void {
@@ -14,7 +13,7 @@ function validateConfiguredApiBase(apiBase: string, hostname: string): void {
     if (hasScheme && !/^https?:\/\//i.test(apiBase)) {
       throw new Error('Ambiguous URL scheme.');
     }
-    parsed = hasScheme ? new URL(apiBase) : new URL(apiBase, defaultClientApiBase(hostname));
+    parsed = hasScheme ? new URL(apiBase) : new URL(apiBase, `http://${hostname}`);
   } catch {
     throw new Error('The configured Client API base URL is invalid.');
   }
@@ -35,5 +34,5 @@ export function resolveClientApiBase(configuredBase: string | undefined, hostnam
     return normalized;
   }
 
-  return defaultClientApiBase(hostname);
+  return defaultClientApiBase();
 }

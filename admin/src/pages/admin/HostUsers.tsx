@@ -1,12 +1,8 @@
 import React, { useState } from 'react';
 import { useStore } from '../../store/useStore';
-import { SearchInput, Avatar, VerifiedBadge, ConfirmModal } from '../../components/ui';
+import { SearchInput, Avatar, ConfirmModal } from '../../components/ui';
 import { formatDate } from '../../utils/helpers';
 import type { UserRole } from '../../types';
-import {
-  Users, UserCheck, Store, Shield, Search,
-  CheckCircle, XCircle, Trash2, ArrowUpDown
-} from 'lucide-react';
 import { hostApi } from '../../api/host';
 
 export const HostUsers: React.FC = () => {
@@ -48,7 +44,7 @@ export const HostUsers: React.FC = () => {
     <div className="space-y-6 max-w-7xl mx-auto pb-16">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold text-navy-900">User Management</h1>
+          <h1 className="text-2xl font-extrabold text-navy-900">Talel Admin — User Management</h1>
           <p className="text-sm text-text-secondary">
             Manage buyer accounts, verified store suppliers, and account statuses across the platform.
           </p>
@@ -57,12 +53,14 @@ export const HostUsers: React.FC = () => {
 
       {/* Filter and Search Bar */}
       <div className="card p-4 flex flex-col sm:flex-row items-center gap-3 justify-between">
+        <div className="w-full sm:max-w-xs"><h2 className="mb-2 text-sm font-bold text-navy-900">Filter &amp; Search</h2>
         <div className="w-full sm:w-80">
           <SearchInput
             value={search}
             onChange={setSearch}
             placeholder="Search user name, email, or ID..."
           />
+        </div>
         </div>
 
         <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
@@ -95,16 +93,14 @@ export const HostUsers: React.FC = () => {
 
       {/* Users Table */}
       <div className="card overflow-hidden">
+        <header className="flex items-end justify-between gap-4 border-b border-border p-5"><div><h2 className="text-base font-bold text-navy-900">Records &amp; Activity</h2><p className="mt-1 text-xs text-text-secondary">Client and supplier account access.</p></div><span className="font-mono text-xs text-text-secondary">{filteredUsers.length} USERS</span></header>
         <div className="overflow-x-auto">
           <table className="w-full text-left">
             <thead>
               <tr className="border-b border-border text-[11px] font-semibold text-text-secondary uppercase bg-surface-secondary/50">
                 <th className="py-3 px-4">User</th>
                 <th className="py-3 px-4">Role</th>
-                <th className="py-3 px-4">Location</th>
-                <th className="py-3 px-4">Verification</th>
                 <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4">Joined Date</th>
                 <th className="py-3 px-4 text-right">Actions</th>
               </tr>
             </thead>
@@ -116,7 +112,7 @@ export const HostUsers: React.FC = () => {
                       <Avatar name={u.displayName} size="sm" />
                       <div>
                         <p className="font-bold text-navy-900 text-xs">{u.displayName}</p>
-                        <p className="text-[11px] text-text-secondary">{u.subtext}</p>
+                        <p className="text-[11px] text-text-secondary">{u.subtext} · Joined {formatDate(u.createdAt)}</p>
                       </div>
                     </div>
                   </td>
@@ -126,18 +122,7 @@ export const HostUsers: React.FC = () => {
                     }`}>
                       {u.role}
                     </span>
-                  </td>
-                  <td className="py-3.5 px-4 text-xs text-text-secondary">
-                    {u.city || 'Location not provided'}, Tunisia
-                  </td>
-                  <td className="py-3.5 px-4 text-xs">
-                    {u.isVerified ? (
-                      <span className="flex items-center gap-1 text-green-700 font-semibold text-xs">
-                        <CheckCircle size={14} /> Verified
-                      </span>
-                    ) : (
-                      <span className="text-text-tertiary text-xs">Pending</span>
-                    )}
+                    <span className="mt-1 block text-[10px] text-text-secondary">{u.isVerified ? 'Verified' : 'Pending verification'} · {u.city || 'Location not provided'}, Tunisia</span>
                   </td>
                   <td className="py-3.5 px-4 text-xs">
                     <span className={`px-2 py-0.5 rounded-full font-semibold text-[11px] ${
@@ -145,9 +130,6 @@ export const HostUsers: React.FC = () => {
                     }`}>
                       {u.isActive ? 'Active' : 'Suspended'}
                     </span>
-                  </td>
-                  <td className="py-3.5 px-4 text-xs text-text-secondary">
-                    {formatDate(u.createdAt)}
                   </td>
                   <td className="py-3.5 px-4 text-right">
                     <button

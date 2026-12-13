@@ -7,6 +7,7 @@ import { notFoundHandler } from './http/middleware/not-found.js';
 import { createLogger } from './observability/logger.js';
 import { createHealthRouter } from './health/routes.js';
 import { createAuthRouter } from './auth/routes.js';
+import { createCentralAuthRouter } from './auth/central-routes.js';
 import { createRequireTrustedOrigin } from './http/middleware/require-origin.js';
 import { createProfileRouter } from './marketplace/profile-routes.js';
 import { createRequestRouter } from './marketplace/request-routes.js';
@@ -22,6 +23,7 @@ import { createHostCompatRouter } from './marketplace/host-compat-routes.js';
 
 export function createApp(config: AppConfig) {
   const app = express();
+  app.set('trust proxy', config.TRUST_PROXY_HOPS);
   const logger = createLogger(config);
   app.disable('x-powered-by');
   app.use(helmet());
@@ -47,7 +49,7 @@ export function createApp(config: AppConfig) {
     next();
   });
   app.use(createHealthRouter(config.DATABASE_URL));
-  app.use('/api/v1', createRequireTrustedOrigin(config.allowedOrigins), createAuthRouter(config), createProfileRouter(config), createRequestRouter(config), createOfferRouter(config), createOrderRouter(config), createCommunicationRouter(config), createSellerDocumentRouter(config), createRequestImageRouter(config), createSellerBusinessRouter(config), createAdminRouter(config), createHostCompatRouter(config));
+  app.use('/api/v1', createRequireTrustedOrigin(config.allowedOrigins), createAuthRouter(config), createCentralAuthRouter(config), createProfileRouter(config), createRequestRouter(config), createOfferRouter(config), createOrderRouter(config), createCommunicationRouter(config), createSellerDocumentRouter(config), createRequestImageRouter(config), createSellerBusinessRouter(config), createAdminRouter(config), createHostCompatRouter(config));
   // The Client and Seller portals use role-prefixed conversation/notification URLs.
   // Keep those contracts while applying an explicit namespace role check.
   app.use('/api/v1/client', requireRole(config, 'CLIENT'), createCommunicationRouter(config));

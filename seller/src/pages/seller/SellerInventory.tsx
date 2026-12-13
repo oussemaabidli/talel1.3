@@ -172,12 +172,14 @@ export const SellerInventory: React.FC = () => {
 
       {/* Filter and Search Bar */}
       <div className="card p-4 flex flex-col sm:flex-row items-center gap-3 justify-between">
+        <div className="w-full sm:max-w-xs"><h2 className="mb-2 text-sm font-bold text-navy-900">Filter &amp; Search</h2>
         <div className="w-full sm:w-80">
           <SearchInput
             value={search}
             onChange={setSearch}
             placeholder="Search part name, brand, reference..."
           />
+        </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto justify-end">
@@ -205,7 +207,8 @@ export const SellerInventory: React.FC = () => {
       </div>
 
       {/* Inventory Table */}
-      <div className="card overflow-hidden">
+      <section className="card overflow-hidden" aria-labelledby="inventory-records-heading">
+        <header className="flex items-end justify-between gap-4 border-b border-border p-5"><div><h2 id="inventory-records-heading" className="text-base font-bold text-navy-900">Records &amp; Activity</h2><p className="mt-1 text-xs text-text-secondary">Live stock, unit pricing, and catalog status.</p></div><span className="font-mono text-xs text-text-secondary">{filteredInventory.length} PARTS</span></header>
         {filteredInventory.length === 0 ? (
               <div className="py-16 text-center">
             {loading ? <p className="text-sm text-text-secondary">Loading inventory…</p> : loadError ? <div><p className="text-sm text-danger">{loadError}</p><button className="btn-secondary mt-3 text-xs" onClick={() => void loadInventory()}>Retry</button></div> : <>
@@ -219,34 +222,19 @@ export const SellerInventory: React.FC = () => {
             <table className="w-full text-left">
               <thead>
                 <tr className="border-b border-border text-[11px] font-semibold text-text-secondary uppercase bg-surface-secondary/50">
-                  <th className="py-3 px-4">Part Name</th>
-                  <th className="py-3 px-4">Category</th>
-                  <th className="py-3 px-4">Brand / Ref</th>
+                  <th className="py-3 px-4">Part &amp; OEM Ref</th>
+                  <th className="py-3 px-4">Condition</th>
+                  <th className="py-3 px-4 text-center">Stock</th>
                   <th className="py-3 px-4">Unit Price</th>
-                  <th className="py-3 px-4 text-center">In Stock</th>
-                  <th className="py-3 px-4">Warranty</th>
+                  <th className="py-3 px-4">Status</th>
                   <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border text-sm">
                 {filteredInventory.map((item) => (
                   <tr key={item.id} className="hover:bg-surface-secondary/40 transition-colors">
-                    <td className="py-3.5 px-4">
-                      <p className="font-bold text-navy-900 text-xs">{item.partName}</p>
-                      <p className="text-[11px] text-text-secondary truncate max-w-xs">
-                        {item.compatibleVehicles.join(', ')}
-                      </p>
-                    </td>
-                    <td className="py-3.5 px-4 text-xs text-text-secondary">
-                      {item.category}
-                    </td>
-                    <td className="py-3.5 px-4 text-xs">
-                      <span className="font-semibold text-navy-900">{item.brand}</span>
-                      <span className="text-text-secondary block font-mono text-[10px]">{item.referenceNumber}</span>
-                    </td>
-                    <td className="py-3.5 px-4 font-bold text-xs text-navy-900">
-                      {formatCurrency(item.price)}
-                    </td>
+                    <td className="py-3.5 px-4"><p className="font-bold text-navy-900 text-xs">{item.partName}</p><p className="font-mono text-[10px] text-text-secondary">OEM {item.referenceNumber} · {item.brand}</p></td>
+                    <td className="py-3.5 px-4 text-xs capitalize text-text-secondary">{item.condition}</td>
                     <td className="py-3.5 px-4 text-center">
                       <div className="inline-flex items-center gap-2">
                         <button
@@ -268,9 +256,8 @@ export const SellerInventory: React.FC = () => {
                         </button>
                       </div>
                     </td>
-                    <td className="py-3.5 px-4 text-xs font-semibold text-green-700">
-                      {item.warranty}
-                    </td>
+                    <td className="py-3.5 px-4 font-mono text-xs font-bold text-navy-900">{formatCurrency(item.price)}</td>
+                    <td className="py-3.5 px-4 text-xs">{item.isActive ? <span className="badge-success">Active</span> : <span className="badge-gray">Paused</span>}<span className="mt-1 block text-[10px] text-text-secondary">{item.warranty}</span></td>
                     <td className="py-3.5 px-4 text-right">
                       <div className="flex items-center justify-end gap-1.5">
                         <button
@@ -295,7 +282,7 @@ export const SellerInventory: React.FC = () => {
             </table>
           </div>
         )}
-      </div>
+      </section>
 
       {/* Add / Edit Part Modal */}
       <Modal

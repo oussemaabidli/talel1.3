@@ -15,7 +15,7 @@ function targetFor(userId: string, prisma: object, role: 'CLIENT' | 'HOST' = 'CL
   const authStore: AuthStore = { findByEmail: async () => null, createAccount: async () => user, createSession: async () => undefined, findSession: async (hash) => hash === tokenHash ? user : null, revokeSession: async () => undefined };
   const app = express(); app.use(express.json());
   app.use('/api/v1', createRequireTrustedOrigin(config.allowedOrigins), createCommunicationRouter(config, { authStore, prisma: prisma as PrismaClient }));
-  return { app, cookie: `talel_session=${token}` };
+  return { app, cookie: `talel_${role === 'HOST' ? 'admin' : 'client'}_session=${token}` };
 }
 
 describe('conversation and notification routes', () => {
@@ -91,7 +91,7 @@ describe('conversation and notification routes', () => {
     const findMany = vi.fn(async () => []);
     const client = targetFor('client_1', { supportCase: { findMany } });
     const forbidden = await request(client.app).get('/api/v1/host/support/conversations').set('Cookie', client.cookie);
-    expect(forbidden.status).toBe(403);
+    expect(forbidden.status).toBe(401);
     expect(findMany).not.toHaveBeenCalled();
     const host = targetFor('host_1', { supportCase: { findMany } }, 'HOST');
     const allowed = await request(host.app).get('/api/v1/host/support/conversations').set('Cookie', host.cookie);

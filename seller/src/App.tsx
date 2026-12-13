@@ -1,13 +1,16 @@
-import React, { Suspense, lazy, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { useStore } from './store/useStore';
 import { ToastContainer } from './components/ui';
 import { SellerLayout } from './layouts/SellerLayout';
-import { api } from './api/client';
+import { api, API_BASE_URL } from './api/client';
+import { beginTalelSso, completeTalelSso, installTalelActivityHeartbeat, talelSsoCallbackPath } from '../../shared/unifiedAuth';
+
+const authBase = import.meta.env.VITE_AUTH_BASE_URL || 'http://localhost:3004';
+const appBasePath = import.meta.env.BASE_URL;
+const ssoCallbackPath = talelSsoCallbackPath(appBasePath);
 
 // Lazy load pages
-const LoginPage = lazy(() => import('./pages/LoginPage'));
-const RegisterPage = lazy(() => import('./pages/RegisterPage'));
 const SellerStatusPage = lazy(() => import('./pages/SellerStatusPage'));
 const SellerDashboard = lazy(() => import('./pages/seller/SellerDashboard'));
 const SellerRequests = lazy(() => import('./pages/seller/SellerRequests'));
@@ -31,16 +34,32 @@ const PageLoader = () => (
   </div>
 );
 
+function CentralAuthRedirect({ mode = 'login' }: { mode?: 'login' | 'register' }) {
+  const started = useRef(false);
+  useEffect(() => { if (started.current) return; started.current = true; void beginTalelSso('SELLER', authBase, { mode, role: 'SELLER' }, appBasePath); }, [mode]);
+  return <PageLoader />;
+}
+
 const AppRoutes: React.FC = () => {
-  const { isAuthenticated, login, logout, updateSeller } = useStore();
+  const { isAuthenticated, isSellerVerified, login, logout, updateSeller } = useStore();
   const [authChecked, setAuthChecked] = useState(false);
+  const [ssoError, setSsoError] = useState('');
+  const callbackStarted = useRef(false);
+  useEffect(() => installTalelActivityHeartbeat(API_BASE_URL, '/sessions/activity'), []);
 
   useEffect(() => {
+    if (window.location.pathname === ssoCallbackPath) {
+      if (callbackStarted.current) return;
+      callbackStarted.current = true;
+      void completeTalelSso('SELLER', API_BASE_URL).then(() => window.location.replace(appBasePath))
+        .catch((error: unknown) => { setSsoError(error instanceof Error ? error.message : 'Sign-in could not be completed.'); setAuthChecked(true); });
+      return;
+    }
     let active = true;
     api.get<{ data: { id: string; email: string; profile?: { name: string; shopName: string; description: string; address: string | null; city: string | null; specialties: string[]; verificationStatus?: string } | null } }>('/auth/me')
       .then(({ data }) => {
         if (active) {
-          login('seller', data.profile?.verificationStatus === 'verified');
+          login('seller', data.profile?.verificationStatus === 'approved' || data.profile?.verificationStatus === 'verified');
           if (data.profile) {
             updateSeller({
               id: data.id,
@@ -51,7 +70,7 @@ const AppRoutes: React.FC = () => {
               address: data.profile.address || '',
               city: data.profile.city || '',
               specialties: data.profile.specialties,
-              isVerified: data.profile.verificationStatus === 'verified'
+              isVerified: data.profile.verificationStatus === 'approved' || data.profile.verificationStatus === 'verified'
             });
           }
         }
@@ -67,17 +86,19 @@ const AppRoutes: React.FC = () => {
     return () => { active = false; };
   }, [login, logout, updateSeller]);
 
+  if (ssoError) return <main className="grid min-h-screen place-items-center p-6"><section role="alert" className="max-w-md rounded-xl border border-border bg-white p-6 text-center shadow-sm"><h1 className="text-lg font-semibold">Sign-in could not be completed</h1><p className="mt-2 text-sm text-slate-600">{ssoError}</p><button className="btn-primary mt-5" onClick={() => window.location.assign('/')}>Try again</button></section></main>;
+
   if (!authChecked) return <PageLoader />;
 
   return (
     <Routes>
       <Route path="/" element={
-        isAuthenticated ? <Navigate to="/seller/dashboard" replace /> : <LoginPage />
+        isAuthenticated ? <Navigate to={isSellerVerified ? '/seller/dashboard' : '/seller/status'} replace /> : <CentralAuthRedirect />
       } />
-      <Route path="/register" element={isAuthenticated ? <Navigate to="/seller/dashboard" replace /> : <RegisterPage />} />
+      <Route path="/register" element={isAuthenticated ? <Navigate to={isSellerVerified ? '/seller/dashboard' : '/seller/status'} replace /> : <CentralAuthRedirect mode="register" />} />
       <Route path="/seller/status" element={<SellerStatusPage />} />
 
-      <Route path="/seller" element={isAuthenticated ? <SellerLayout /> : <Navigate to="/" replace />}>
+      <Route path="/seller" element={isAuthenticated ? isSellerVerified ? <SellerLayout /> : <Navigate to="/seller/status" replace /> : <CentralAuthRedirect />}>
         <Route index element={<Navigate to="dashboard" />} />
         <Route path="dashboard" element={<SellerDashboard />} />
         <Route path="requests" element={<SellerRequests />} />

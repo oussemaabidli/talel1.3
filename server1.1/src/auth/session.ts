@@ -23,11 +23,27 @@ export function sessionCookieOptions(production: boolean, maxAge = SESSION_TTL_M
 }
 
 export function readSessionToken(request: Request): string | undefined {
+  return readNamedToken(request, SESSION_COOKIE);
+}
+
+export function applicationCookieName(application: 'CLIENT' | 'SELLER' | 'ADMIN'): string {
+  return `talel_${application.toLowerCase()}_session`;
+}
+
+export function readApplicationSessionToken(request: Request, application: 'CLIENT' | 'SELLER' | 'ADMIN'): string | undefined {
+  return readNamedToken(request, applicationCookieName(application));
+}
+
+export function readSsoSessionToken(request: Request): string | undefined {
+  return readNamedToken(request, 'talel_sso');
+}
+
+function readNamedToken(request: Request, name: string): string | undefined {
   const cookieHeader = request.headers.cookie;
   if (!cookieHeader) return undefined;
   for (const item of cookieHeader.split(';')) {
     const separator = item.indexOf('=');
-    if (separator < 0 || item.slice(0, separator).trim() !== SESSION_COOKIE) continue;
+    if (separator < 0 || item.slice(0, separator).trim() !== name) continue;
     const raw = item.slice(separator + 1).trim();
     try {
       const value = decodeURIComponent(raw);

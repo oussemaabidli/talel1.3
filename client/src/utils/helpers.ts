@@ -98,7 +98,7 @@ export function getStatusLabel(status: string): string {
     seller_confirmed: 'Seller Confirmed',
     preparing: 'Preparing',
     ready: 'Ready',
-    delivery: 'Shipped',
+    delivery: 'In Transit',
     processing: 'Processing',
     refunded: 'Refunded',
     failed: 'Failed',

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useStore } from '../../store/useStore';
 import { clientApiRoutes } from '../../api/client';
-import { StatusBadge, Avatar } from '../../components/ui';
+import { StatusBadge, Avatar, Modal } from '../../components/ui';
 import { formatCurrency, formatDate, formatDateTime } from '../../utils/helpers';
 import { isClientResourcePending } from '../../utils/clientDataLoading';
 import { getClientResourceRevision, invalidateClientResource, isClientResourceRevisionCurrent, markClientResourceChanged, retryClientResource } from '../../utils/clientDataRuntime';
@@ -19,6 +19,8 @@ export const ClientOrderDetail: React.FC = () => {
   const { orders, conversations, currentClient, clientSessionGeneration, clientDataLoadState, clientDataLoadErrors, updateOrder, updateRequestStatus, addToast } = useStore();
 
   const [messageInput, setMessageInput] = useState('');
+  const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
+  const [cancelPending, setCancelPending] = useState(false);
 
   const order = orders.find((o) => o.id === id);
 
@@ -106,10 +108,25 @@ export const ClientOrderDetail: React.FC = () => {
   };
 
   const handleCancelOrder = async () => {
+    setCancelPending(true);
     const sessionId = currentClient.id;
     const sessionGeneration = clientSessionGeneration;
-    try { const updated = await clientApiRoutes.cancelOrder(order.id); const session = useStore.getState(); if (session.currentClient.id !== sessionId || session.clientSessionGeneration !== sessionGeneration) return; updateOrder(order.id, { status: String(updated.status).toLowerCase() as any, updatedAt: updated.updatedAt }); updateRequestStatus(order.requestId, String(updated.requestStatus).toLowerCase() as any); markClientResourceChanged('orders'); markClientResourceChanged('requests'); invalidateClientResource('offers'); addToast('success', 'Order cancelled. The related request is closed.'); }
-    catch (e) { addToast('error', e instanceof Error ? e.message : 'Order could not be cancelled.'); }
+    try {
+      const updated = await clientApiRoutes.cancelOrder(order.id);
+      const session = useStore.getState();
+      if (session.currentClient.id !== sessionId || session.clientSessionGeneration !== sessionGeneration) return;
+      updateOrder(order.id, { status: String(updated.status).toLowerCase() as any, updatedAt: updated.updatedAt });
+      updateRequestStatus(order.requestId, String(updated.requestStatus).toLowerCase() as any);
+      markClientResourceChanged('orders');
+      markClientResourceChanged('requests');
+      invalidateClientResource('offers');
+      addToast('success', 'Order cancelled. The related request is closed.');
+      setCancelConfirmOpen(false);
+    } catch (e) {
+      addToast('error', e instanceof Error ? e.message : 'Order could not be cancelled.');
+    } finally {
+      setCancelPending(false);
+    }
   };
 
   return (
@@ -125,16 +142,24 @@ export const ClientOrderDetail: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <h1 className="text-2xl font-extrabold text-navy-900">
-              Order #{order.id}
+              {order.partName}
             </h1>
-            <StatusBadge status={order.status} />
+            <StatusBadge status={order.status} label={order.status === 'completed' ? 'Delivered' : undefined} />
           </div>
           <div className="flex gap-2 items-center">
-            {['offer_accepted', 'seller_confirmed'].includes(order.status) && <button onClick={handleCancelOrder} className="btn-secondary text-xs text-danger">Cancel order</button>}
+            {['offer_accepted', 'seller_confirmed'].includes(order.status) && <button type="button" onClick={() => setCancelConfirmOpen(true)} className="btn-secondary text-xs text-danger">Cancel order</button>}
             <span className="text-xs text-text-secondary">Payment and invoices are not enabled.</span>
           </div>
         </div>
       </div>
+
+      <Modal isOpen={cancelConfirmOpen} onClose={() => { if (!cancelPending) setCancelConfirmOpen(false); }} title="Cancel this order?">
+        <p className="text-sm text-text-secondary">Cancelling this order will also close its related request. You can’t undo this action.</p>
+        <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+          <button type="button" className="btn-secondary" disabled={cancelPending} onClick={() => setCancelConfirmOpen(false)}>Keep order</button>
+          <button type="button" className="btn-danger" disabled={cancelPending} onClick={() => void handleCancelOrder()}>{cancelPending ? 'Cancelling…' : 'Confirm cancellation'}</button>
+        </div>
+      </Modal>
 
       {/* Visual Timeline Stepper */}
       <div className="card p-6 sm:p-8">

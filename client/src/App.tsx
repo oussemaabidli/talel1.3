@@ -1,16 +1,25 @@
-import React, { Suspense, lazy, useCallback, useEffect, useState, type ReactNode } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useStore } from './store/useStore';
 import { ToastContainer } from './components/ui';
 import { ClientLayout } from './layouts/ClientLayout';
-import { clientAuth, clearClientApiGetCache } from './api/client';
+import { CLIENT_API_BASE, clientAuth, clearClientApiGetCache } from './api/client';
 import { clientResourcesForPath } from './utils/clientDataLoading';
 import { clientResourceLoader } from './utils/clientDataRuntime';
 import { restoreClientSession } from './utils/sessionRecovery';
+import { beginTalelSso, completeTalelSso, installTalelActivityHeartbeat, talelSsoCallbackPath } from '../../shared/unifiedAuth';
+
+const authBase = import.meta.env.VITE_AUTH_BASE_URL || 'http://localhost:3004';
+const appBasePath = import.meta.env.BASE_URL;
+const ssoCallbackPath = talelSsoCallbackPath(appBasePath);
+
+function CentralAuthRedirect({ mode = 'login' }: { mode?: 'login' | 'register' }) {
+  const started = useRef(false);
+  useEffect(() => { if (started.current) return; started.current = true; void beginTalelSso('CLIENT', authBase, { mode, role: 'CLIENT' }, appBasePath); }, [mode]);
+  return <PageLoader />;
+}
 
 // Lazy load pages
-const LoginPage = lazy(() => import('./pages/LoginPage'));
-const RegisterPage = lazy(() => import('./pages/RegisterPage'));
 const ClientDashboard = lazy(() => import('./pages/client/ClientDashboard'));
 const ClientRequests = lazy(() => import('./pages/client/ClientRequests'));
 const ClientRequestDetail = lazy(() => import('./pages/client/ClientRequestDetail'));
@@ -23,6 +32,7 @@ const ClientMessages = lazy(() => import('./pages/client/ClientMessages'));
 const ClientNotifications = lazy(() => import('./pages/client/ClientNotifications'));
 const ClientProfile = lazy(() => import('./pages/client/ClientProfile'));
 const ClientSupport = lazy(() => import('./pages/client/ClientSupport'));
+const ClientSearchResults = lazy(() => import('./pages/client/ClientSearchResults'));
 
 const PageLoader = () => (
   <div className="flex items-center justify-center h-64">
@@ -50,6 +60,9 @@ const App: React.FC = () => {
   const [sessionChecked, setSessionChecked] = useState(false);
   const [sessionError, setSessionError] = useState('');
   const [checkingSession, setCheckingSession] = useState(false);
+  const callbackStarted = useRef(false);
+  useEffect(() => installTalelActivityHeartbeat(CLIENT_API_BASE, '/sessions/activity'), []);
+
   const restoreSession = useCallback(async () => {
     setCheckingSession(true);
     setSessionError('');
@@ -69,8 +82,17 @@ const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    if (window.location.pathname === ssoCallbackPath) {
+      if (callbackStarted.current) return;
+      callbackStarted.current = true;
+      void completeTalelSso('CLIENT', CLIENT_API_BASE).then(() => window.location.replace(appBasePath)).catch((error: unknown) => {
+        setSessionError(error instanceof Error ? error.message : 'Sign-in could not be completed.');
+        setSessionChecked(true);
+      });
+      return;
+    }
     void restoreSession();
-  }, []);
+  }, [restoreSession]);
 
   if (sessionError) return <main className="min-h-screen grid place-items-center bg-slate-50 p-6"><section className="card max-w-lg p-6 text-center"><h1 className="text-lg font-bold">Unable to verify your session</h1><p role="alert" className="mt-2 text-sm text-text-secondary">{sessionError}</p><button className="btn-primary mt-5" disabled={checkingSession} onClick={() => void restoreSession()}>{checkingSession ? 'Checking…' : 'Retry session check'}</button></section></main>;
 
@@ -79,12 +101,10 @@ const App: React.FC = () => {
       <ToastContainer />
       <Suspense fallback={<PageLoader />}>
         {!sessionChecked ? <PageLoader /> : <Routes>
-          <Route path="/" element={
-            isAuthenticated ? <Navigate to="/client/dashboard" /> : <LoginPage />
-          } />
-          <Route path="/register" element={isAuthenticated ? <Navigate to="/client/dashboard" replace /> : <RegisterPage />} />
+          <Route path="/" element={isAuthenticated ? <Navigate to="/client/dashboard" /> : <CentralAuthRedirect />} />
+          <Route path="/register" element={isAuthenticated ? <Navigate to="/client/dashboard" replace /> : <CentralAuthRedirect mode="register" />} />
 
-          <Route path="/client" element={isAuthenticated ? <ClientDataGate><ClientLayout /></ClientDataGate> : <Navigate to="/" replace />}>
+          <Route path="/client" element={isAuthenticated ? <ClientDataGate><ClientLayout /></ClientDataGate> : <CentralAuthRedirect />}>
             <Route index element={<Navigate to="dashboard" />} />
             <Route path="dashboard" element={<ClientDashboard />} />
             <Route path="requests" element={<ClientRequests />} />
@@ -98,6 +118,7 @@ const App: React.FC = () => {
             <Route path="notifications" element={<ClientNotifications />} />
             <Route path="profile" element={<ClientProfile />} />
             <Route path="support" element={<ClientSupport />} />
+            <Route path="search" element={<ClientSearchResults />} />
           </Route>
 
           <Route path="*" element={<Navigate to="/" />} />

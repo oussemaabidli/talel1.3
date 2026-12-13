@@ -2,7 +2,7 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useStore } from '../../store/useStore';
 import { StatusBadge, Avatar } from '../../components/ui';
-import { formatDate, formatCurrency } from '../../utils/helpers';
+import { formatDate, formatCurrency, formatTimeAgo } from '../../utils/helpers';
 import { isClientResourcePending } from '../../utils/clientDataLoading';
 import { retryClientResource } from '../../utils/clientDataRuntime';
 import {
@@ -19,7 +19,8 @@ export const ClientDashboard: React.FC = () => {
   const myRequests = requests.filter(r => r.clientId === currentClient.id);
   const myOrders = orders.filter(o => o.clientId === currentClient.id);
 
-  const activeRequestsCount = myRequests.filter(r => ['published', 'offers_received', 'offer_accepted', 'in_progress'].includes(r.status)).length;
+  const activeRequests = myRequests.filter(r => ['published', 'offers_received', 'offer_accepted', 'in_progress'].includes(r.status));
+  const activeRequestsCount = activeRequests.length;
   const offersReceivedCount = offers.filter((offer) => offer.status === 'pending').length;
   const unreadNotificationsCount = clientNotifications.filter((notification) => !notification.isRead).length;
   const ordersInProgressCount = myOrders.filter(o => o.status !== 'completed' && o.status !== 'cancelled').length;
@@ -27,7 +28,7 @@ export const ClientDashboard: React.FC = () => {
 
   const requestPriority = (status: string, offersCount: number) =>
     status === 'offers_received' || offersCount > 0 ? 0 : status === 'published' ? 1 : ['offer_accepted', 'in_progress'].includes(status) ? 2 : 3;
-  const recentRequests = [...myRequests]
+  const recentRequests = [...activeRequests]
     .sort((a, b) => requestPriority(a.status, b.offersCount) - requestPriority(b.status, a.offersCount)
       || new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
     .slice(0, 4);
@@ -36,26 +37,29 @@ export const ClientDashboard: React.FC = () => {
     .sort((a, b) => orderPriority(a.status) - orderPriority(b.status)
       || new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
     .slice(0, 4);
+  const recentNotifications = [...clientNotifications]
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    .slice(0, 4);
   const dashboardValue = (resource: 'requests' | 'offers' | 'orders', value: number) => clientDataLoadState[resource] === 'ready' ? value : '—';
 
   return (
-    <div className="space-y-6 max-w-[1600px] mx-auto pb-12">
+    <div className="tds-dashboard space-y-8 max-w-[1600px] mx-auto pb-12">
       {(['requests', 'orders', 'offers', 'notifications'] as const).filter((resource) => clientDataLoadState[resource] === 'error').map((resource) => (
         <div key={resource} role="alert" className="card border border-red-200 bg-red-50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <p className="text-sm text-red-800">{clientDataLoadErrors[resource] || `Your ${resource} could not be loaded.`} Successful dashboard sections remain available.</p>
           <button onClick={() => void retryClientResource(resource)} className="btn-secondary shrink-0 text-xs">Retry {resource}</button>
         </div>
       ))}
-      {/* Top Section: Welcome Banner & Promotional Promo Card */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Welcome Hero Banner (matching image) */}
-        <div className="lg:col-span-8 bg-gradient-to-r from-white via-slate-50 to-blue-50/40 rounded-2xl border border-border p-6 lg:p-8 flex flex-col justify-between relative overflow-hidden shadow-sm">
+      {/* Top Section: Welcome Banner */}
+      <div className="grid grid-cols-1 gap-6">
+        <div className="bg-gradient-to-r from-white via-slate-50 to-blue-50/40 rounded-2xl border border-border p-6 lg:p-8 flex flex-col justify-between relative overflow-hidden shadow-sm">
           <div className="max-w-xl z-10">
+            <p className="tds-eyebrow mb-3">Client account · {currentClient.name}</p>
             <h1 className="text-2xl lg:text-3xl font-extrabold text-navy-900 tracking-tight">
-              Welcome back, {currentClient.name.split(' ')[0]}
+              Precision parts, sourced without friction.
             </h1>
             <p className="text-text-secondary text-sm lg:text-base mt-2 leading-relaxed">
-              Find the right spare parts, get the best offers, and keep your vehicles running smoothly.
+              Manage {dashboardValue('requests', activeRequestsCount)} active parts requests, review {dashboardValue('offers', offersReceivedCount)} open offers, and track your orders in one place.
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
               <button
@@ -65,13 +69,16 @@ export const ClientDashboard: React.FC = () => {
                 <PlusCircle size={18} />
                 Request a Spare Part
               </button>
+              <button onClick={() => navigate('/client/offers')} className="btn-secondary inline-flex items-center gap-2 px-5 py-3 font-semibold">
+                Inspect Offers <ArrowRight size={16} />
+              </button>
             </div>
           </div>
 
           {/* Decorative Car Illustration Container */}
           <div className="hidden md:flex absolute right-4 bottom-2 top-2 w-72 items-center justify-center pointer-events-none opacity-90">
             <div className="relative w-full h-full flex items-center justify-center">
-              <div className="w-56 h-36 bg-gradient-to-tr from-slate-200/80 to-slate-100 rounded-2xl flex flex-col items-center justify-center border border-slate-200/60 shadow-inner p-4 text-center">
+              <div className="w-56 h-36 bg-slate-100 rounded-2xl flex flex-col items-center justify-center border border-slate-200/60 p-4 text-center">
                 <Box size={40} className="text-slate-400 mb-2" />
                 <span className="text-xs font-semibold text-slate-600">Automotive Parts Hub</span>
                 <span className="text-[11px] text-slate-400">Genuine & Aftermarket</span>
@@ -80,43 +87,10 @@ export const ClientDashboard: React.FC = () => {
           </div>
         </div>
 
-        {/* Promo Card: Quality Spare Parts for Every Journey (matching image) */}
-        <div className="lg:col-span-4 bg-navy-900 rounded-2xl p-6 text-white flex flex-col justify-between shadow-md relative overflow-hidden">
-          <div className="z-10">
-            <span className="inline-block px-2.5 py-1 bg-white/10 text-xs font-medium text-blue-200 rounded-full mb-3">
-              Verified Network
-            </span>
-            <h2 className="text-xl font-bold leading-tight">
-              Quality Spare Parts for Every Journey
-            </h2>
-            <ul className="text-xs text-slate-300 mt-3 space-y-1.5">
-              <li className="flex items-center gap-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-primary" />
-                Seller business documents reviewed before marketplace access
-              </li>
-              <li className="flex items-center gap-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-primary" />
-                Competitive direct offers
-              </li>
-              <li className="flex items-center gap-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-primary" />
-                View order status updates in your account
-              </li>
-            </ul>
-          </div>
-          <div className="mt-6 z-10">
-            <button
-              onClick={() => navigate('/client/requests/new')}
-              className="w-full bg-primary hover:bg-primary-hover text-white py-2.5 px-4 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
-            >
-              Browse Parts <ArrowRight size={16} />
-            </button>
-          </div>
-        </div>
       </div>
 
       {/* 4 Metric Stats Cards (matching image layout) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
         {/* Active Requests */}
         <div className="stat-card">
           <div className="flex items-center gap-3">
@@ -185,7 +159,7 @@ export const ClientDashboard: React.FC = () => {
           {/* Recent Requests Section */}
           <div className="card p-5">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-base font-bold text-navy-900">Recent Requests</h2>
+              <h2 className="text-base font-bold text-navy-900">Active Requests</h2>
               <button
                 onClick={() => navigate('/client/requests')}
                 className="text-xs font-semibold text-accent hover:text-accent-hover flex items-center gap-1 transition-colors"
@@ -293,7 +267,7 @@ export const ClientDashboard: React.FC = () => {
                   <div>
                     <div className="flex items-center justify-between gap-1 mb-2">
                       <span className="text-[11px] font-bold text-navy-900">#{order.id}</span>
-                      <StatusBadge status={order.status} className="scale-90 origin-right" />
+                      <StatusBadge status={order.status} label={order.status === 'completed' ? 'Delivered' : undefined} className="scale-90 origin-right" />
                     </div>
                     {['offer_accepted', 'seller_confirmed'].includes(order.status) && <p className="mb-1 text-[10px] font-semibold text-amber-700">Cancellation available</p>}
                     <p className="text-xs text-text-secondary truncate">{order.partName}</p>
@@ -364,7 +338,7 @@ export const ClientDashboard: React.FC = () => {
           </div>
 
           {/* Need Help Support Card */}
-          <div className="card p-5 bg-gradient-to-b from-blue-50/50 to-white">
+          <div className="card p-5">
             <div className="flex items-center gap-3 mb-2">
               <div className="w-8 h-8 rounded-lg bg-blue-100 text-accent flex items-center justify-center">
                 <HelpCircle size={18} />
@@ -383,11 +357,12 @@ export const ClientDashboard: React.FC = () => {
           </div>
 
           {/* Notifications Preview */}
-          <div className="card p-6 flex flex-col items-center justify-center text-center">
-            <div className="w-12 h-12 rounded-xl bg-surface-tertiary flex items-center justify-center text-text-tertiary mb-3">
-              <Box size={24} />
+          <div className="card p-5">
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <h2 className="text-base font-bold text-navy-900">Notifications</h2>
+              <button onClick={() => navigate('/client/notifications')} className="text-xs font-semibold text-accent hover:underline">View All</button>
             </div>
-            {isClientResourcePending(clientDataLoadState.notifications) ? <p role="status" className="text-xs text-text-secondary">Loading notifications…</p> : clientDataLoadState.notifications === 'error' ? <><p role="alert" className="text-xs text-red-700">{clientDataLoadErrors.notifications || 'Notifications could not be loaded.'}</p><button onClick={() => void retryClientResource('notifications')} className="mt-2 text-xs underline">Retry notifications</button></> : unreadNotificationsCount > 0 ? <><p className="text-xs font-bold text-navy-900">You have {unreadNotificationsCount} new alert{unreadNotificationsCount === 1 ? '' : 's'}</p><button onClick={() => navigate('/client/notifications')} className="mt-2 text-xs font-semibold text-accent underline">View notifications</button></> : <><p className="text-xs font-bold text-navy-900">No new alerts</p><p className="text-[11px] text-text-secondary mt-0.5">You’re all caught up with your notifications.</p></>}
+            {isClientResourcePending(clientDataLoadState.notifications) ? <p role="status" className="py-6 text-center text-xs text-text-secondary">Loading notifications…</p> : clientDataLoadState.notifications === 'error' ? <div role="alert" className="py-4 text-xs text-red-700">{clientDataLoadErrors.notifications || 'Notifications could not be loaded.'}<button onClick={() => void retryClientResource('notifications')} className="mt-2 block underline">Retry notifications</button></div> : recentNotifications.length ? <div className="divide-y divide-border">{recentNotifications.map((notification) => <div key={notification.id} className="py-3 first:pt-0 last:pb-0"><div className="flex items-start justify-between gap-3"><p className="text-xs font-bold text-navy-900">{notification.title}</p><time className="shrink-0 text-[10px] text-text-tertiary">{formatTimeAgo(notification.createdAt)}</time></div><p className="mt-1 text-xs leading-relaxed text-text-secondary">{notification.message}</p></div>)}</div> : <div className="py-6 text-center"><p className="text-xs font-bold text-navy-900">No notifications yet</p><p className="mt-1 text-[11px] text-text-secondary">Updates about offers and orders will appear here.</p></div>}
           </div>
         </div>
       </div>

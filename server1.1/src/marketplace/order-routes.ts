@@ -6,6 +6,7 @@ import { requireAnyRole, requireRole } from '../auth/authorize.js';
 import type { AuthStore } from '../auth/store.js';
 import { getPrismaClient } from '../db/prisma.js';
 import { millimesToTnd } from '../domain/money.js';
+import { isSellerCommerciallyApproved } from '../domain/seller-verification.js';
 
 const transitions: Partial<Record<OrderStatus, OrderStatus[]>> = {
   OFFER_ACCEPTED: ['SELLER_CONFIRMED', 'CANCELLED'],
@@ -106,9 +107,9 @@ export function createOrderRouter(config: AppConfig, dependencies: { authStore?:
         const sellerStep = next === 'SELLER_CONFIRMED' || next === 'PREPARING' || next === 'READY' || next === 'DISPATCHED';
         const clientStep = next === 'COMPLETED';
         const cancelStep = next === 'CANCELLED';
-        const permittedRole = sellerStep ? row.sellerId === identity.userId && identity.roles.includes('SELLER') && identity.sellerVerificationStatus === 'VERIFIED'
+        const permittedRole = sellerStep ? row.sellerId === identity.userId && identity.roles.includes('SELLER') && isSellerCommerciallyApproved(identity.sellerVerificationStatus ?? '')
           : clientStep ? row.clientId === identity.userId && identity.roles.includes('CLIENT')
-            : cancelStep && (row.clientId === identity.userId && identity.roles.includes('CLIENT') || row.sellerId === identity.userId && identity.roles.includes('SELLER') && identity.sellerVerificationStatus === 'VERIFIED');
+            : cancelStep && (row.clientId === identity.userId && identity.roles.includes('CLIENT') || row.sellerId === identity.userId && identity.roles.includes('SELLER') && isSellerCommerciallyApproved(identity.sellerVerificationStatus ?? ''));
         if (!permittedRole) return { kind: 'forbidden' as const };
         if (!(transitions[row.status] ?? []).includes(next)) return { kind: 'conflict' as const };
         const changed = await tx.order.updateMany({ where: { id, status: row.status, ...(row.clientId === identity.userId ? { clientId: identity.userId } : { sellerId: identity.userId }) }, data: { status: next, ...(parsed.data.deliveryInfo !== undefined ? { deliveryInfo: parsed.data.deliveryInfo } : {}) } });

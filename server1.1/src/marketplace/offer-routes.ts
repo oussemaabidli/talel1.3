@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import type { AppConfig } from '../config/env.js';
 import { requireRole } from '../auth/authorize.js';
+import { isSellerCommerciallyApproved } from '../domain/seller-verification.js';
 import type { AuthStore } from '../auth/store.js';
 import { getPrismaClient } from '../db/prisma.js';
 import { millimesToTnd, tndToMillimes } from '../domain/money.js';
@@ -140,7 +141,7 @@ export function createOfferRouter(config: AppConfig, dependencies: { authStore?:
     try {
       const offer = await serializable(() => prisma.$transaction(async (tx) => {
         const seller = await tx.sellerProfile.findUnique({ where: { userId: sellerId }, select: { verificationStatus: true } });
-        if (seller?.verificationStatus !== 'VERIFIED') return { kind: 'unverified' as const };
+        if (!seller || !isSellerCommerciallyApproved(seller.verificationStatus)) return { kind: 'unverified' as const };
         const target = await tx.marketplaceRequest.findUnique({ where: { id: input.requestId } });
         if (!target || !['PUBLISHED', 'OFFERS_RECEIVED'].includes(target.status)) return { kind: 'closed' as const };
         if (target.clientId === sellerId) return { kind: 'self' as const };

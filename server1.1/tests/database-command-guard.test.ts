@@ -25,6 +25,57 @@ function runGuardedCommand(mode: 'deploy-test' | 'test', candidateUrl: string | 
   });
 }
 
+function runDevResolutionGuard(candidateUrl: string | undefined) {
+  const env = {
+    ...process.env,
+    DATABASE_URL: DEV_FALLBACK_FIXTURE,
+    MIGRATOR_DATABASE_URL: candidateUrl ?? '',
+    TEST_DATABASE_URL: '',
+    TEST_MIGRATOR_DATABASE_URL: '',
+  };
+  return spawnSync(process.execPath, [commandScript, 'resolve-dev-rolled-back'], {
+    cwd: projectRoot,
+    encoding: 'utf8',
+    env,
+    timeout: 5_000,
+    windowsHide: true,
+  });
+}
+
+function runDevMapResolutionGuard(candidateUrl: string | undefined) {
+  const env = {
+    ...process.env,
+    DATABASE_URL: DEV_FALLBACK_FIXTURE,
+    MIGRATOR_DATABASE_URL: candidateUrl ?? '',
+    TEST_DATABASE_URL: '',
+    TEST_MIGRATOR_DATABASE_URL: '',
+  };
+  return spawnSync(process.execPath, [commandScript, 'resolve-dev-map-rolled-back'], {
+    cwd: projectRoot,
+    encoding: 'utf8',
+    env,
+    timeout: 5_000,
+    windowsHide: true,
+  });
+}
+
+function runDevStatusGuard(candidateUrl: string | undefined) {
+  const env = {
+    ...process.env,
+    DATABASE_URL: DEV_FALLBACK_FIXTURE,
+    MIGRATOR_DATABASE_URL: candidateUrl ?? '',
+    TEST_DATABASE_URL: '',
+    TEST_MIGRATOR_DATABASE_URL: '',
+  };
+  return spawnSync(process.execPath, [commandScript, 'status-dev'], {
+    cwd: projectRoot,
+    encoding: 'utf8',
+    env,
+    timeout: 5_000,
+    windowsHide: true,
+  });
+}
+
 describe.each([
   ['db:deploy:test', 'deploy-test'],
   ['test:integration', 'test'],
@@ -68,4 +119,46 @@ it('rejects invalid test credentials instead of falling back to a development UR
   expect(output).not.toContain('Prisma schema loaded');
   expect(output).not.toContain('fixture');
   expect(output).not.toContain('192.0.2.1');
+});
+
+it.each([
+  ['missing URL', undefined],
+  ['wrong migration role', 'postgresql://talel_dev_app:fixture@127.0.0.1:5432/talel_server_1_1_dev'],
+  ['remote database', 'postgresql://talel_dev_migrator:fixture@db.example.test:5432/talel_server_1_1_dev'],
+  ['unrelated database', 'postgresql://talel_dev_migrator:fixture@127.0.0.1:5432/talel_server_1_1_test'],
+])('refuses dev migration recovery with %s before invoking Prisma', (_caseName, url) => {
+  const result = runDevResolutionGuard(url);
+  const output = `${result.stdout ?? ''}${result.stderr ?? ''}`;
+  expect(result.status).toBe(2);
+  expect(output).toContain('No database was contacted.');
+  expect(output).not.toContain('fixture');
+  expect(output).not.toContain('Prisma schema loaded');
+});
+
+it.each([
+  ['missing URL', undefined],
+  ['wrong migration role', 'postgresql://talel_dev_app:fixture@127.0.0.1:5432/talel_server_1_1_dev'],
+  ['remote database', 'postgresql://talel_dev_migrator:fixture@db.example.test:5432/talel_server_1_1_dev'],
+  ['unrelated database', 'postgresql://talel_dev_migrator:fixture@127.0.0.1:5432/talel_server_1_1_test'],
+])('refuses Seller status-mapping migration recovery with %s before invoking Prisma', (_caseName, url) => {
+  const result = runDevMapResolutionGuard(url);
+  const output = `${result.stdout ?? ''}${result.stderr ?? ''}`;
+  expect(result.status).toBe(2);
+  expect(output).toContain('No database was contacted.');
+  expect(output).not.toContain('fixture');
+  expect(output).not.toContain('Prisma schema loaded');
+});
+
+it.each([
+  ['missing URL', undefined],
+  ['wrong migration role', 'postgresql://talel_dev_app:fixture@127.0.0.1:5432/talel_server_1_1_dev'],
+  ['remote database', 'postgresql://talel_dev_migrator:fixture@db.example.test:5432/talel_server_1_1_dev'],
+  ['unrelated database', 'postgresql://talel_dev_migrator:fixture@127.0.0.1:5432/talel_server_1_1_test'],
+])('refuses dev migration status with %s before invoking Prisma', (_caseName, url) => {
+  const result = runDevStatusGuard(url);
+  const output = `${result.stdout ?? ''}${result.stderr ?? ''}`;
+  expect(result.status).toBe(2);
+  expect(output).toContain('No database was contacted.');
+  expect(output).not.toContain('fixture');
+  expect(output).not.toContain('Prisma schema loaded');
 });

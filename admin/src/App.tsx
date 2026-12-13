@@ -1,14 +1,21 @@
-import React, { Suspense, lazy, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { useStore } from './store/useStore';
 import { ToastContainer } from './components/ui';
+import HostStepUpPrompt from './components/HostStepUpPrompt';
 import { AdminLayout } from './layouts/AdminLayout';
 import { HostApiError, hostApi, hydrateHostStore } from './api/host';
+import { API_BASE } from './api/host';
+import { beginTalelSso, completeTalelSso, installTalelActivityHeartbeat, talelSsoCallbackPath } from '../../shared/unifiedAuth';
+
+const authBase = import.meta.env.VITE_AUTH_BASE_URL || 'http://localhost:3004';
+const appBasePath = import.meta.env.BASE_URL;
+const ssoCallbackPath = talelSsoCallbackPath(appBasePath);
 
 // Lazy load pages
-const LoginPage = lazy(() => import('./pages/LoginPage'));
 const HostOverview = lazy(() => import('./pages/admin/HostOverview'));
 const HostUsers = lazy(() => import('./pages/admin/HostUsers'));
+const HostAccountReviews = lazy(() => import('./pages/admin/HostAccountReviews'));
 const HostClients = lazy(() => import('./pages/admin/HostClients'));
 const HostSellers = lazy(() => import('./pages/admin/HostSellers'));
 const HostRequests = lazy(() => import('./pages/admin/HostRequests'));
@@ -30,12 +37,29 @@ const PageLoader = () => (
   </div>
 );
 
+function CentralAuthRedirect() {
+  const started = useRef(false);
+  useEffect(() => { if (started.current) return; started.current = true; void beginTalelSso('ADMIN', authBase, {}, appBasePath); }, []);
+  return <PageLoader />;
+}
+
 const App: React.FC = () => {
   const { isAuthenticated } = useStore();
   const [authReady, setAuthReady] = useState(false);
   const [sessionError, setSessionError] = useState('');
   const [sessionCheckAttempt, setSessionCheckAttempt] = useState(0);
+  const [ssoError, setSsoError] = useState('');
+  const callbackStarted = useRef(false);
+  useEffect(() => installTalelActivityHeartbeat(API_BASE, '/sessions/activity'), []);
+
   useEffect(() => {
+    if (window.location.pathname === ssoCallbackPath) {
+      if (callbackStarted.current) return;
+      callbackStarted.current = true;
+      void completeTalelSso('ADMIN', API_BASE).then(() => window.location.replace(appBasePath))
+        .catch((error: unknown) => { setSsoError(error instanceof Error ? error.message : 'Sign-in could not be completed.'); setAuthReady(true); });
+      return;
+    }
     let mounted = true;
     hostApi('/host/auth/me').then(async () => {
       await hydrateHostStore();
@@ -52,9 +76,12 @@ const App: React.FC = () => {
     return () => { mounted = false; };
   }, [sessionCheckAttempt]);
 
+  if (ssoError) return <main className="grid min-h-screen place-items-center p-6"><section role="alert" className="max-w-md rounded-xl border border-border bg-white p-6 text-center shadow-sm"><h1 className="text-lg font-semibold">Host sign-in could not be completed</h1><p className="mt-2 text-sm text-slate-600">{ssoError}</p><button className="btn-primary mt-5" onClick={() => window.location.assign('/')}>Try again</button></section></main>;
+
   return (
     <BrowserRouter>
       <ToastContainer />
+      <HostStepUpPrompt />
       <Suspense fallback={<PageLoader />}>
         {!authReady ? <PageLoader /> : null}
         {authReady && sessionError ? (
@@ -78,13 +105,14 @@ const App: React.FC = () => {
         ) : null}
         {authReady && !sessionError && <Routes>
           <Route path="/" element={
-            isAuthenticated ? <Navigate to="/admin/overview" /> : <LoginPage />
+            isAuthenticated ? <Navigate to="/admin/overview" /> : <CentralAuthRedirect />
           } />
 
-          <Route path="/admin" element={isAuthenticated ? <AdminLayout /> : <Navigate to="/" replace />}>
+          <Route path="/admin" element={isAuthenticated ? <AdminLayout /> : <CentralAuthRedirect />}>
             <Route index element={<Navigate to="overview" />} />
             <Route path="overview" element={<HostOverview />} />
             <Route path="users" element={<HostUsers />} />
+            <Route path="account-reviews" element={<HostAccountReviews />} />
             <Route path="clients" element={<HostClients />} />
             <Route path="sellers" element={<HostSellers />} />
             <Route path="requests" element={<HostRequests />} />

@@ -8,7 +8,7 @@ type Props = {
   userId: string;
   role: 'CLIENT' | 'SELLER';
   onClose: () => void;
-  onSellerVerified: (userId: string) => void;
+  onSellerVerificationChanged: (userId: string, status: string) => void;
 };
 
 const fieldValue = (value: unknown) => {
@@ -29,13 +29,14 @@ const documentLabel: Record<string, string> = {
   rneDoc: 'RNE extract', taxDoc: 'Tax identification document', addressDoc: 'Professional address proof', authorizationDoc: 'Representation authorization',
 };
 
-export const RegistrationDetailsModal: React.FC<Props> = ({ userId, role, onClose, onSellerVerified }) => {
+export const RegistrationDetailsModal: React.FC<Props> = ({ userId, role, onClose, onSellerVerificationChanged }) => {
   const [registration, setRegistration] = useState<HostRegistration | null>(null);
   const [documents, setDocuments] = useState<HostSellerDocument[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [rejectionReasons, setRejectionReasons] = useState<Record<string, string>>({});
+  const [verificationReason, setVerificationReason] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -77,14 +78,24 @@ export const RegistrationDetailsModal: React.FC<Props> = ({ userId, role, onClos
 
   const profile = registration?.profile;
   const client = registration?.clientProfile;
-  const canVerifySeller = !!profile && documents.length > 0 && documents.every((document) => document.status === 'approved') && documents.some((document) => document.kind === 'addressDoc' && document.status === 'approved');
+  const requiredKinds = ['rneDoc', 'taxDoc', 'addressDoc', 'authorizationDoc'];
+  const latestDocuments = new Map<string, HostSellerDocument>();
+  for (const document of documents) {
+    const current = latestDocuments.get(document.kind);
+    if (!current || new Date(document.submittedAt).getTime() > new Date(current.submittedAt).getTime()) latestDocuments.set(document.kind, document);
+  }
+  const hasRequiredDocuments = requiredKinds.every((kind) => latestDocuments.has(kind));
+  const canApproveSeller = hasRequiredDocuments && requiredKinds.every((kind) => latestDocuments.get(kind)?.status === 'approved');
 
-  const verifySeller = async () => {
+  const updateVerification = async (status: 'under_review' | 'approved' | 'rejected' | 'additional_information_required' | 'revoked') => {
+    const reason = verificationReason.trim();
+    if (['rejected', 'additional_information_required', 'revoked'].includes(status) && !reason) { setError('Enter a reason before recording this decision.'); return; }
     setBusyId('verification'); setError('');
     try {
-      await hostApi(`/host/sellers/${encodeURIComponent(userId)}/verification`, { method: 'PATCH', body: JSON.stringify({ status: 'verified' }) });
-      setRegistration((current) => current?.profile ? { ...current, profile: { ...current.profile, verificationStatus: 'verified', verificationRejectionReason: null } } : current);
-      onSellerVerified(userId);
+      const result = await hostApi<{ verificationStatus: string }>(`/host/sellers/${encodeURIComponent(userId)}/verification`, { method: 'PATCH', body: JSON.stringify({ status, ...(reason ? { rejectionReason: reason } : {}) }) });
+      setRegistration((current) => current?.profile ? { ...current, profile: { ...current.profile, verificationStatus: result.verificationStatus, verificationRejectionReason: ['rejected', 'additional_information_required', 'revoked'].includes(status) ? reason : null } } : current);
+      setVerificationReason('');
+      onSellerVerificationChanged(userId, result.verificationStatus);
     } catch (requestError) { setError(requestError instanceof Error ? requestError.message : 'Unable to verify this seller.'); }
     finally { setBusyId(null); }
   };
@@ -162,10 +173,21 @@ export const RegistrationDetailsModal: React.FC<Props> = ({ userId, role, onClos
                     <h4 className="text-sm font-bold text-navy-900">Submitted documents</h4>
                     <p className="mt-1 text-xs text-text-secondary">Open each file and review it before recording a decision.</p>
                   </div>
-                  {profile.verificationStatus === 'verified' ? <span className="inline-flex items-center gap-1 text-sm font-semibold text-green-700"><ShieldCheck size={16} /> Seller verified</span> : canVerifySeller ? (
-                    <button disabled={busyId !== null} onClick={verifySeller} className="btn-primary inline-flex items-center gap-2"><ShieldCheck size={16} /> Verify seller</button>
-                  ) : null}
+                  {profile.verificationStatus === 'pending_review' && hasRequiredDocuments ? <button disabled={busyId !== null} onClick={() => void updateVerification('under_review')} className="btn-primary inline-flex items-center gap-2"><FileText size={16} /> Start review</button> : null}
+                  {profile.verificationStatus === 'under_review' && canApproveSeller ? <button disabled={busyId !== null} onClick={() => void updateVerification('approved')} className="btn-primary inline-flex items-center gap-2"><ShieldCheck size={16} /> Approve Seller</button> : null}
+                  {profile.verificationStatus === 'approved' ? <span className="inline-flex items-center gap-1 text-sm font-semibold text-green-700"><ShieldCheck size={16} /> Commercial access approved</span> : null}
                 </div>
+                {profile.verificationStatus === 'under_review' || profile.verificationStatus === 'approved' ? <div className="mb-4 rounded-lg border border-border p-3">
+                  <label className="block text-xs font-semibold text-text-secondary" htmlFor="verification-decision-reason">Reason for requesting information, rejection or revocation</label>
+                  <textarea id="verification-decision-reason" value={verificationReason} onChange={(event) => setVerificationReason(event.target.value)} maxLength={1000} rows={2} className="input mt-1 w-full" placeholder="Required for a negative decision" />
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {profile.verificationStatus === 'under_review' ? <>
+                      <button type="button" disabled={busyId !== null} onClick={() => void updateVerification('additional_information_required')} className="btn-secondary">Request information</button>
+                      <button type="button" disabled={busyId !== null} onClick={() => void updateVerification('rejected')} className="btn-danger">Reject application</button>
+                    </> : null}
+                    {profile.verificationStatus === 'approved' ? <button type="button" disabled={busyId !== null} onClick={() => void updateVerification('revoked')} className="btn-danger">Revoke approval</button> : null}
+                  </div>
+                </div> : null}
                 {documents.length === 0 ? <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">No documents have been submitted.</p> : (
                   <div className="space-y-3">
                     {documents.map((document) => (
@@ -199,7 +221,8 @@ export const RegistrationDetailsModal: React.FC<Props> = ({ userId, role, onClos
                     ))}
                   </div>
                 )}
-                {documents.length > 0 && !canVerifySeller && profile.verificationStatus !== 'verified' ? <p className="mt-3 text-xs text-text-secondary">Seller verification is enabled after the professional address proof and every submitted document are approved.</p> : null}
+                {profile.verificationStatus === 'pending_review' && !hasRequiredDocuments ? <p className="mt-3 text-xs text-text-secondary">Start review becomes available after all four required document kinds are submitted.</p> : null}
+                {profile.verificationStatus === 'under_review' && !canApproveSeller ? <p className="mt-3 text-xs text-text-secondary">Approval becomes available when the latest version of every required document is approved.</p> : null}
               </section>
             </>
           ) : null}

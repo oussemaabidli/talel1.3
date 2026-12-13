@@ -9,56 +9,103 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16
+        image: postgres:17
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: talel_test
+          POSTGRES_DB: postgres
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U postgres -d talel_test"
+          --health-cmd "pg_isready -U postgres -d postgres"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 12
     env:
       NODE_ENV: test
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/talel_test?schema=public
-      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/talel_test?schema=public
+      DATABASE_URL: postgresql://talel_test_agent:ci_agent@127.0.0.1:5432/talel_server_1_1_test?schema=public
+      TEST_DATABASE_URL: postgresql://talel_test_agent:ci_agent@127.0.0.1:5432/talel_server_1_1_test?schema=public
+      TEST_MIGRATOR_DATABASE_URL: postgresql://talel_test_migrator:ci_migrator@127.0.0.1:5432/talel_server_1_1_test?schema=public
       COOKIE_SECRET: ci-only-cookie-secret-at-least-32-characters-long
-      APP_ORIGINS: http://localhost:3001,http://localhost:3002,http://localhost:3003
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: npm ci
-        working-directory: seller/server
-      - run: npx prisma validate
-        working-directory: seller/server
-      - run: npm run db:deploy
-        working-directory: seller/server
-      - run: npm run test:integration
-        working-directory: seller/server
-      - run: npm test
-        working-directory: seller/server
-      - run: npm run build
-        working-directory: seller/server
-
-  frontends:
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        app: [client, seller, admin]
+      ALLOWED_ORIGINS: http://localhost:3000,http://localhost:3001,http://localhost:3002,http://localhost:3003
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: ${{ matrix.app }}/package-lock.json
+          cache-dependency-path: server1.1/package-lock.json
       - run: npm ci
+        working-directory: server1.1
+      - name: Provision isolated migration and runtime roles
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE talel_test_migrator LOGIN PASSWORD 'ci_migrator';
+          CREATE ROLE talel_test_agent LOGIN PASSWORD 'ci_agent';
+          CREATE DATABASE talel_server_1_1_test OWNER talel_test_migrator;
+          SQL
+          psql -h 127.0.0.1 -U postgres -d talel_server_1_1_test -v ON_ERROR_STOP=1 <<'SQL'
+          GRANT CONNECT ON DATABASE talel_server_1_1_test TO talel_test_agent;
+          GRANT USAGE ON SCHEMA public TO talel_test_agent;
+          ALTER DEFAULT PRIVILEGES FOR ROLE talel_test_migrator IN SCHEMA public
+            GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO talel_test_agent;
+          ALTER DEFAULT PRIVILEGES FOR ROLE talel_test_migrator IN SCHEMA public
+            GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO talel_test_agent;
+          SQL
+      - run: npm run db:validate
+        working-directory: server1.1
+      - run: npm run db:generate
+        working-directory: server1.1
+      - run: npx tsc --noEmit -p tsconfig.json
+        working-directory: server1.1
+      - run: npm test -- --maxWorkers=4
+        working-directory: server1.1
+      - run: npm run test:integration
+        working-directory: server1.1
+      - run: npm run build
+        working-directory: server1.1
+
+  frontends:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [auth, client, seller, admin]
+        include:
+          - app: auth
+            cacheDependencyPath: auth/package-lock.json
+          - app: client
+            cacheDependencyPath: |
+              client/package-lock.json
+              packages/design-system/package-lock.json
+          - app: seller
+            cacheDependencyPath: |
+              seller/package-lock.json
+              packages/design-system/package-lock.json
+          - app: admin
+            cacheDependencyPath: |
+              admin/package-lock.json
+              packages/design-system/package-lock.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ${{ matrix.cacheDependencyPath }}
+      - name: Install shared design system
+        if: matrix.app != 'auth'
+        run: npm ci
+        working-directory: packages/design-system
+      - name: Build shared design system
+        if: matrix.app != 'auth'
+        run: npm run build
+        working-directory: packages/design-system
+      - run: npm ci
+        working-directory: ${{ matrix.app }}
+      - run: npm run test --if-present
         working-directory: ${{ matrix.app }}
       - run: npm run build
         working-directory: ${{ matrix.app }}

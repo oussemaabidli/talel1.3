@@ -79,7 +79,7 @@ export const SellerMessages: React.FC = () => {
   return (
     <div className="max-w-6xl mx-auto space-y-6 pb-16">
       <div>
-        <h1 className="text-2xl font-extrabold text-navy-900">Contextual Customer Messages</h1>
+        <h1 className="text-2xl font-extrabold text-navy-900">Clients</h1>
         <p className="text-sm text-text-secondary">
           Messages attached directly to active orders or quotes. Personal contact exchange is disallowed by platform policy.
         </p>

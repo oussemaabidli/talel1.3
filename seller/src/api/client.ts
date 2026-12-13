@@ -1,12 +1,9 @@
 const resolveApiBaseUrl = () => {
   const configuredBase = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL;
-  if (configuredBase) return configuredBase.replace(/\/$/, '');
-
-  const preferredHost = window.location.hostname === '127.0.0.1' ? '127.0.0.1' : 'localhost';
-  return `http://${preferredHost}:4101/api/v1`;
+  return new URL(configuredBase || '/api/v1', window.location.origin).toString().replace(/\/$/, '');
 };
 
-const API_BASE_URL = resolveApiBaseUrl();
+export const API_BASE_URL = resolveApiBaseUrl();
 
 export class ApiError extends Error {
   status: number;

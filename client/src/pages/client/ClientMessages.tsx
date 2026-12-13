@@ -89,7 +89,7 @@ export const ClientMessages: React.FC = () => {
     <div className="max-w-6xl mx-auto space-y-6 pb-16">
       {/* Header */}
       <div>
-        <h1 className="text-2xl font-extrabold text-navy-900">Contextual Communications</h1>
+        <h1 className="text-2xl font-extrabold text-navy-900">Conversations</h1>
         <p className="text-sm text-text-secondary">
           Messages are saved with their related request or order.
         </p>

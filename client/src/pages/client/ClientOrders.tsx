@@ -12,7 +12,7 @@ import {
 
 export const ClientOrders: React.FC = () => {
   const navigate = useNavigate();
-  const { currentClient, orders, clientDataLoadState, clientDataLoadErrors } = useStore();
+  const { currentClient, orders, offers, clientDataLoadState, clientDataLoadErrors } = useStore();
 
   const [search, setSearch] = useState('');
   const [activeTab, setActiveTab] = useState('all');
@@ -21,7 +21,7 @@ export const ClientOrders: React.FC = () => {
   const myOrders = orders.filter(o => o.clientId === currentClient.id);
 
   const tabs = [
-    { id: 'all', label: 'All Orders', count: myOrders.length },
+    { id: 'all', label: 'All', count: myOrders.length },
     {
       id: 'active',
       label: 'Active',
@@ -29,8 +29,8 @@ export const ClientOrders: React.FC = () => {
     },
     { id: 'preparing', label: 'Preparing', count: myOrders.filter(o => o.status === 'preparing').length },
     { id: 'ready', label: 'Ready', count: myOrders.filter(o => o.status === 'ready').length },
-    { id: 'delivery', label: 'In Delivery', count: myOrders.filter(o => o.status === 'delivery').length },
-    { id: 'completed', label: 'Completed', count: myOrders.filter(o => o.status === 'completed').length },
+    { id: 'delivery', label: 'In Transit', count: myOrders.filter(o => o.status === 'delivery').length },
+    { id: 'completed', label: 'Delivered', count: myOrders.filter(o => o.status === 'completed').length },
     { id: 'cancelled', label: 'Cancelled', count: myOrders.filter(o => o.status === 'cancelled').length },
   ];
 
@@ -58,9 +58,9 @@ export const ClientOrders: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold text-navy-900">Orders</h1>
+          <h1 className="text-2xl font-extrabold text-navy-900">My Orders</h1>
           <p className="text-sm text-text-secondary">
-            Monitor real-time fulfillment, delivery timelines, and order-specific supplier messages.
+            Track active deliveries, courier status, and completed spare-parts purchases.
           </p>
         </div>
       </div>
@@ -71,7 +71,9 @@ export const ClientOrders: React.FC = () => {
       </div>
 
       {/* Filter and Search */}
-      <div className="flex flex-col sm:flex-row items-center gap-3 justify-between">
+      <div className="card flex flex-col gap-3 p-4">
+        <h2 className="text-sm font-bold text-navy-900">Filter &amp; Search</h2>
+        <div className="flex flex-col sm:flex-row items-center gap-3 justify-between">
         <div className="w-full sm:w-80">
           <SearchInput
             value={search}
@@ -93,6 +95,7 @@ export const ClientOrders: React.FC = () => {
             <option value="amount">Highest Amount</option>
           </select>
         </div>
+        </div>
       </div>
 
       {/* Orders List / Cards */}
@@ -107,50 +110,27 @@ export const ClientOrders: React.FC = () => {
           </p>
         </div>
       ) : (
-        <div className="space-y-3">
-          {filteredOrders.map((order) => (
-            <div
-              key={order.id}
-              onClick={() => navigate(`/client/orders/${order.id}`)}
-              className="card p-5 hover:shadow-md transition-all cursor-pointer border-slate-200 hover:border-accent/40 group flex flex-col md:flex-row md:items-center justify-between gap-4"
-            >
-              <div className="flex items-start sm:items-center gap-4">
-                <div className="w-12 h-12 rounded-xl bg-surface-tertiary flex items-center justify-center text-navy-900 shrink-0 font-bold text-lg">
-                  📦
-                </div>
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-sm font-extrabold text-navy-900">#{order.id}</span>
-                    <StatusBadge status={order.status} />
-                    <span className="text-xs text-text-tertiary">• {formatDate(order.createdAt)}</span>
-                  </div>
-
-                  <p className="text-sm font-bold text-navy-900 mt-1">
-                    {order.partName} <span className="text-xs font-normal text-text-secondary">({order.partBrand})</span>
-                  </p>
-
-                  <p className="text-xs text-text-secondary mt-0.5">
-                    Sold by: <span className="font-semibold text-navy-900">{order.sellerShop}</span> • Qty: {order.quantity} • Ref: {order.referenceNumber || 'N/A'}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between md:justify-end gap-6 pt-3 md:pt-0 border-t md:border-t-0 border-border">
-                <div className="text-left md:text-right">
-                  <p className="text-[11px] text-text-tertiary uppercase font-semibold">Total Price</p>
-                  <p className="text-base font-extrabold text-navy-900">
-                    {formatCurrency(order.totalAmount)}
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2 text-accent text-xs font-bold group-hover:translate-x-1 transition-transform">
-                  <span>Track Order</span>
-                  <ArrowRight size={16} />
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
+        <section aria-labelledby="orders-records-heading" className="card overflow-hidden">
+          <header className="flex items-end justify-between gap-4 border-b border-border p-5">
+            <div><h2 id="orders-records-heading" className="text-base font-bold text-navy-900">Records &amp; Activity</h2><p className="mt-1 text-xs text-text-secondary">Delivery progress and completed purchases.</p></div>
+            <span className="font-mono text-xs text-text-secondary">{filteredOrders.length} ORDERS</span>
+          </header>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[720px] text-left">
+              <thead><tr className="text-[11px] uppercase"><th className="px-4 py-3">Order &amp; Part</th><th className="px-4 py-3">Supplier</th><th className="px-4 py-3">Delivery ETA</th><th className="px-4 py-3">Status</th><th className="px-4 py-3 text-right">Total</th></tr></thead>
+              <tbody>{filteredOrders.map((order) => {
+                const offer = offers.find((item) => item.id === order.offerId);
+                return <tr key={order.id} className="hover:bg-surface-secondary">
+                  <td className="px-4 py-4"><button onClick={() => navigate(`/client/orders/${order.id}`)} className="text-left"><span className="block text-xs font-semibold text-navy-900">{order.partName}</span><span className="mt-1 block font-mono text-[10px] text-text-secondary">#{order.id} · {order.sellerShop}</span></button></td>
+                  <td className="px-4 py-4 text-xs text-text-secondary">{order.sellerShop}</td>
+                  <td className="px-4 py-4 text-xs text-text-secondary">{offer?.deliveryTime || 'See order tracking'}<span className="mt-1 block text-[10px]">Placed {formatDate(order.createdAt)}</span></td>
+                  <td className="px-4 py-4"><StatusBadge status={order.status} label={order.status === 'completed' ? 'Delivered' : undefined} /></td>
+                  <td className="px-4 py-4 text-right font-mono text-sm font-bold text-navy-900">{formatCurrency(order.totalAmount)}<button onClick={() => navigate(`/client/orders/${order.id}`)} className="ml-3 inline-flex items-center gap-1 text-[10px] font-semibold text-accent">Track <ArrowRight size={12} /></button></td>
+                </tr>;
+              })}</tbody>
+            </table>
+          </div>
+        </section>
       )}
     </div>
   );

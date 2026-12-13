@@ -20,7 +20,7 @@ function appAs(role: 'CLIENT' | 'SELLER', userId: string, prisma: object, now?: 
   const app = express();
   app.use(express.json());
   app.use('/api/v1', createRequireTrustedOrigin(config.allowedOrigins), createOfferRouter(config, { authStore, prisma: prisma as PrismaClient, ...(now ? { now } : {}) }));
-  return { app, cookie: `talel_session=${token}` };
+  return { app, cookie: `talel_${role.toLowerCase()}_session=${token}` };
 }
 
 describe('offer acceptance concurrency guard', () => {

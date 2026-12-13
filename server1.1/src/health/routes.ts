@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { probeDatabase } from '../db/prisma.js';
+import { DatabaseSchemaNotReadyError, probeDatabase } from '../db/prisma.js';
 
 export function createHealthRouter(databaseUrl?: string) {
   const router = Router();
@@ -16,7 +16,11 @@ export function createHealthRouter(databaseUrl?: string) {
     try {
       await probeDatabase(databaseUrl);
       response.status(200).json({ status: 'ready', checks: { database: 'ok' } });
-    } catch {
+    } catch (error) {
+      if (error instanceof DatabaseSchemaNotReadyError) {
+        response.status(503).json({ status: 'not_ready', code: 'DATABASE_SCHEMA_NOT_READY', message: 'Required database migrations are not applied.' });
+        return;
+      }
       response.status(503).json({ status: 'not_ready', code: 'DATABASE_UNAVAILABLE', message: 'The required database is unavailable.' });
     }
   });

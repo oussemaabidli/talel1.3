@@ -3,12 +3,12 @@ import type { RequestHandler } from 'express';
 type Bucket = { count: number; resetAt: number };
 
 /** Process-local abuse guard. Multi-instance deployments should put this limit at a shared gateway. */
-export function createRateLimiter(limit: number, windowMs: number): RequestHandler {
+export function createRateLimiter(limit: number, windowMs: number, keyForRequest?: (request: Parameters<RequestHandler>[0]) => string): RequestHandler {
   const buckets = new Map<string, Bucket>();
   let operations = 0;
   return (request, response, next) => {
     const now = Date.now();
-    const key = request.ip ?? request.socket.remoteAddress ?? 'unknown';
+    const key = keyForRequest?.(request) ?? request.ip ?? request.socket.remoteAddress ?? 'unknown';
     let bucket = buckets.get(key);
     if (!bucket || bucket.resetAt <= now) {
       bucket = { count: 0, resetAt: now + windowMs };

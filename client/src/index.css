@@ -8,9 +8,9 @@
   }
 
   body {
-    font-family: 'Inter', system-ui, -apple-system, sans-serif;
-    background-color: #F8FAFC;
-    color: #1E293B;
+    font-family: 'Radio Canada Big', 'Inter', system-ui, -apple-system, sans-serif;
+    background-color: #080808;
+    color: #F4F4F4;
     margin: 0;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -25,11 +25,11 @@
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background: #CBD5E1;
+    background: #3D3D3D;
     border-radius: 3px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: #94A3B8;
+    background: #737373;
   }
 }
 
@@ -45,7 +45,7 @@
   }
 
   .stat-card {
-    @apply bg-white rounded-xl border border-border p-5 transition-shadow hover:shadow-md;
+    @apply bg-surface rounded-xl border border-border p-5 transition-shadow hover:shadow-md;
   }
 
   .page-title {
@@ -53,7 +53,7 @@
   }
 
   .card {
-    @apply bg-white rounded-xl border border-border;
+    @apply bg-surface rounded-xl border border-border;
   }
 
   .btn-primary {
@@ -61,7 +61,7 @@
   }
 
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 bg-white hover:bg-surface-secondary text-text-primary font-medium py-2.5 px-5 rounded-lg border border-border transition-all duration-200 text-sm;
+    @apply inline-flex items-center justify-center gap-2 bg-surface hover:bg-surface-secondary text-text-primary font-medium py-2.5 px-5 rounded-lg border border-border transition-all duration-200 text-sm;
   }
 
   .btn-danger {
@@ -73,11 +73,11 @@
   }
 
   .input-field {
-    @apply w-full px-4 py-2.5 rounded-lg border border-border bg-white text-text-primary text-sm placeholder:text-text-tertiary focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent transition-all duration-200;
+    @apply w-full px-4 py-2.5 rounded-lg border border-border bg-surface-secondary text-text-primary text-sm placeholder:text-text-tertiary focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent transition-all duration-200;
   }
 
   .select-field {
-    @apply w-full px-4 py-2.5 rounded-lg border border-border bg-white text-text-primary text-sm focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent transition-all duration-200;
+    @apply w-full px-4 py-2.5 rounded-lg border border-border bg-surface-secondary text-text-primary text-sm focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent transition-all duration-200;
   }
 
   .label {
@@ -89,19 +89,19 @@
   }
 
   .badge-success {
-    @apply bg-primary-light text-green-700;
+    @apply bg-green-950 text-green-300;
   }
 
   .badge-warning {
-    @apply bg-warning-light text-amber-700;
+    @apply bg-amber-950 text-amber-300;
   }
 
   .badge-danger {
-    @apply bg-danger-light text-red-700;
+    @apply bg-red-950 text-red-300;
   }
 
   .badge-info {
-    @apply bg-accent-light text-blue-700;
+    @apply bg-sky-950 text-sky-300;
   }
 
   .badge-gray {

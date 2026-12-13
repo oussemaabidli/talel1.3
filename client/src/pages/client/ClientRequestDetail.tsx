@@ -24,6 +24,15 @@ export const ClientRequestDetail: React.FC = () => {
   const request = requests.find((r) => r.id === id);
   const requestOffers = offers.filter((o) => o.requestId === id);
   const canEdit = request?.status === 'published' && request.offersCount === 0;
+  const requestProgress = request ? [
+    { label: 'Request published', date: request.createdAt, detail: 'Your spare-part request entered the marketplace.' },
+    ...(requestOffers.length > 0 ? [{
+      label: `${requestOffers.length} seller ${requestOffers.length === 1 ? 'offer' : 'offers'} received`,
+      date: requestOffers.reduce((latest, offer) => offer.createdAt > latest ? offer.createdAt : latest, requestOffers[0].createdAt),
+      detail: 'Supplier quotes are ready for review.',
+    }] : []),
+    ...(request.updatedAt !== request.createdAt ? [{ label: 'Request last updated', date: request.updatedAt, detail: `Current status: ${request.status.replaceAll('_', ' ')}.` }] : []),
+  ] : [];
   useEffect(() => {
     let cancelled = false;
     let urls: string[] = [];
@@ -76,7 +85,7 @@ export const ClientRequestDetail: React.FC = () => {
   }
 
   return (
-    <div className="max-w-5xl mx-auto space-y-8 pb-16">
+    <div className="tds-request-detail max-w-5xl mx-auto space-y-8 pb-16">
       {/* Header */}
       <div>
         <button
@@ -88,7 +97,7 @@ export const ClientRequestDetail: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <h1 className="text-2xl font-extrabold text-navy-900">
-              Request #{request.id}
+              {request.partName}
             </h1>
             <StatusBadge status={request.status} />
           </div>
@@ -98,8 +107,13 @@ export const ClientRequestDetail: React.FC = () => {
 
       {editing && canEdit && <form onSubmit={handleEdit} className="card p-5 grid grid-cols-1 sm:grid-cols-2 gap-4"><label className="label">Part name<input name="partName" required defaultValue={request.partName} className="input-field mt-1" /></label><label className="label">Category<input name="category" required defaultValue={request.category} className="input-field mt-1" /></label><div><label className="label">OEM / Reference Number<input name="referenceNumber" defaultValue={request.referenceNumber ?? ''} className="input-field mt-1" maxLength={100} required={!referenceUnavailable} disabled={referenceUnavailable} /></label><label className="mt-2 inline-flex items-center gap-2 text-xs text-text-secondary"><input name="referenceUnavailable" type="checkbox" checked={referenceUnavailable} onChange={(event) => setReferenceUnavailable(event.target.checked)} />I don’t have the reference number</label></div><label className="label">Description<textarea name="description" defaultValue={request.description} className="input-field mt-1" /></label><label className="label">Min budget<input name="minBudget" type="text" inputMode="decimal" maxLength={22} defaultValue={request.minBudget ?? ''} className="input-field mt-1" /></label><label className="label">Max budget<input name="maxBudget" type="text" inputMode="decimal" maxLength={22} defaultValue={request.maxBudget ?? ''} className="input-field mt-1" /></label><div className="sm:col-span-2 flex justify-end"><button disabled={saving} className="btn-primary">{saving?'Saving…':'Save changes'}</button></div></form>}
 
-      {/* Main Request Details Card */}
-      <div className="card p-6 sm:p-8 space-y-6">
+      <div className="tds-request-detail__overview grid grid-cols-1 lg:grid-cols-12 gap-6">
+      {/* Part dossier */}
+      <div className="card p-6 sm:p-8 space-y-6 lg:col-span-8">
+        <div>
+          <p className="tds-eyebrow">Request dossier</p>
+          <h2 className="mt-1 text-xl font-bold text-navy-900">Part Dossier &amp; Photographs</h2>
+        </div>
         {/* Top Info Banner */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pb-6 border-b border-border">
           {/* Vehicle info */}
@@ -175,12 +189,30 @@ export const ClientRequestDetail: React.FC = () => {
         </div>
       </div>
 
+      <aside className="tds-request-timeline card p-6 space-y-5 lg:col-span-4" aria-labelledby="request-progress-heading">
+        <div>
+          <p className="tds-eyebrow">Marketplace activity</p>
+          <h2 id="request-progress-heading" className="mt-1 text-xl font-bold text-navy-900">Progress Timeline</h2>
+        </div>
+        <ol className="tds-request-timeline__list">
+          {requestProgress.map((event, index) => <li key={`${event.label}-${event.date}`} className="tds-request-timeline__event">
+            <span className={`tds-request-timeline__marker${index === requestProgress.length - 1 ? ' is-current' : ''}`} aria-hidden="true" />
+            <div>
+              <p className="text-sm font-semibold text-navy-900">{event.label}</p>
+              <time className="tds-request-timeline__date" dateTime={event.date}>{formatDate(event.date)}</time>
+              <p className="mt-1 text-xs leading-relaxed text-text-secondary">{event.detail}</p>
+            </div>
+          </li>)}
+        </ol>
+      </aside>
+      </div>
+
       {/* Received Offers Section */}
       <div className="space-y-4">
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-lg font-bold text-navy-900">
-              Received Inbound Offers ({requestOffers.length})
+              Seller Offers ({requestOffers.length})
             </h2>
             <p className="text-xs text-text-secondary">
               Review offers submitted by verified auto-parts suppliers. Payment protection is not enabled on the platform.

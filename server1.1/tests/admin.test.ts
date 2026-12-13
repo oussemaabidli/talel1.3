@@ -8,13 +8,15 @@ import { parseConfig } from '../src/config/env.js';
 import { createRequireTrustedOrigin } from '../src/http/middleware/require-origin.js';
 import { createAdminRouter } from '../src/marketplace/admin-routes.js';
 
+const testHostStepUp = { ACCOUNT_STATUS: (_request: express.Request, _response: express.Response, next: express.NextFunction) => next(), SELLER_DECISION: (_request: express.Request, _response: express.Response, next: express.NextFunction) => next() };
+
 function hostApp(role: 'HOST' | 'CLIENT', id: string, prisma: object) {
   const config = parseConfig({ NODE_ENV: 'test' }); const token = newSessionToken(); const tokenHash = hashSessionToken(token);
   const user: PublicUserRecord = { id, email: `${id}@example.tn`, phone: null, isActive: true, roles: [{ role }], clientProfile: role === 'CLIENT' ? { name: 'Client', phone: null, address: null, city: null } : null, sellerProfile: null };
   const authStore: AuthStore = { findByEmail: async () => null, createAccount: async () => user, createSession: async () => undefined, findSession: async (hash) => hash === tokenHash ? user : null, revokeSession: async () => undefined };
   const app = express(); app.use(express.json());
-  app.use('/api/v1', createRequireTrustedOrigin(config.allowedOrigins), createAdminRouter(config, { authStore, prisma: prisma as PrismaClient }));
-  return { app, cookie: `talel_session=${token}` };
+  app.use('/api/v1', createRequireTrustedOrigin(config.allowedOrigins), createAdminRouter(config, { authStore, prisma: prisma as PrismaClient, hostStepUp: testHostStepUp }));
+  return { app, cookie: `talel_${role === 'HOST' ? 'admin' : 'client'}_session=${token}` };
 }
 
 describe('Host moderation routes', () => {
@@ -22,7 +24,7 @@ describe('Host moderation routes', () => {
     const findMany = vi.fn();
     const target = hostApp('CLIENT', 'client_1', { offer: { findMany } });
     const response = await request(target.app).get('/api/v1/admin/offers').set('Cookie', target.cookie);
-    expect(response.status).toBe(403);
+    expect(response.status).toBe(401);
     expect(findMany).not.toHaveBeenCalled();
   });
 
@@ -36,31 +38,33 @@ describe('Host moderation routes', () => {
     expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ skip: 0, take: 10 }));
   });
 
-  it('blocks seller verification until all four required documents are approved', async () => {
+  it('does not allow review to start until all four required document kinds are submitted', async () => {
     const update = vi.fn();
-    const tx = { sellerProfile: { findUnique: vi.fn(async () => ({ verificationStatus: 'PENDING_VERIFICATION' })), update }, sellerDocument: { count: vi.fn(async ({ where }: any) => where.status === 'APPROVED' ? 3 : 4) } };
+    const tx = { sellerProfile: { findUnique: vi.fn(async () => ({ verificationStatus: 'PENDING_REVIEW' })), update }, sellerDocument: { findMany: vi.fn(async () => [{ kind: 'RNE_DOC', status: 'PENDING' }, { kind: 'TAX_DOC', status: 'PENDING' }, { kind: 'ADDRESS_DOC', status: 'PENDING' }]) } };
     const target = hostApp('HOST', 'host_1', { $transaction: (callback: (tx: any) => Promise<unknown>) => callback(tx) });
-    const response = await request(target.app).post('/api/v1/admin/sellers/seller_1/verification').set('Origin', 'http://localhost:3001').set('Cookie', target.cookie).send({ status: 'VERIFIED' });
+    const response = await request(target.app).post('/api/v1/admin/sellers/seller_1/verification').set('Origin', 'http://localhost:3001').set('Cookie', target.cookie).send({ status: 'UNDER_REVIEW' });
     expect(response.status, response.text).toBe(409);
-    expect(response.body.error.code).toBe('DOCUMENTS_NOT_APPROVED');
+    expect(response.body.error.code).toBe('DOCUMENTS_NOT_READY');
     expect(update).not.toHaveBeenCalled();
   });
 
-  it('approves a seller only after all four distinct required document kinds are approved', async () => {
+  it('requires the Host review transition and approves only after all latest required documents pass', async () => {
     const tx = {
-      sellerProfile: { findUnique: vi.fn(async () => ({ verificationStatus: 'PENDING_VERIFICATION' })), update: vi.fn(async () => ({})) },
-      sellerDocument: { count: vi.fn(async () => 4) },
-      user: { update: vi.fn(async () => ({})) },
+      sellerProfile: { findUnique: vi.fn().mockResolvedValueOnce({ verificationStatus: 'PENDING_REVIEW' }).mockResolvedValueOnce({ verificationStatus: 'UNDER_REVIEW' }), update: vi.fn(async () => ({})) },
+      sellerDocument: { findMany: vi.fn().mockResolvedValueOnce([{ kind: 'RNE_DOC', status: 'PENDING' }, { kind: 'TAX_DOC', status: 'PENDING' }, { kind: 'ADDRESS_DOC', status: 'PENDING' }, { kind: 'AUTHORIZATION_DOC', status: 'PENDING' }]).mockResolvedValueOnce([{ kind: 'RNE_DOC', status: 'APPROVED' }, { kind: 'TAX_DOC', status: 'APPROVED' }, { kind: 'ADDRESS_DOC', status: 'APPROVED' }, { kind: 'AUTHORIZATION_DOC', status: 'APPROVED' }]) },
       sellerVerificationEvent: { create: vi.fn(async () => ({})) },
       auditEvent: { create: vi.fn(async () => ({})) },
       notification: { create: vi.fn(async () => ({})) },
     };
     const target = hostApp('HOST', 'host_1', { $transaction: (callback: (tx: any) => Promise<unknown>) => callback(tx) });
-    const response = await request(target.app).post('/api/v1/admin/sellers/seller_1/verification').set('Origin', 'http://localhost:3001').set('Cookie', target.cookie).send({ status: 'VERIFIED' });
+    const started = await request(target.app).post('/api/v1/admin/sellers/seller_1/verification').set('Origin', 'http://localhost:3001').set('Cookie', target.cookie).send({ status: 'UNDER_REVIEW' });
+    const response = await request(target.app).post('/api/v1/admin/sellers/seller_1/verification').set('Origin', 'http://localhost:3001').set('Cookie', target.cookie).send({ status: 'APPROVED' });
+    expect(started.status).toBe(200);
+    expect(started.body.data.verificationStatus).toBe('under_review');
     expect(response.status).toBe(200);
-    expect(tx.sellerProfile.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ verificationStatus: 'VERIFIED' }) }));
-    expect(tx.user.update).toHaveBeenCalledWith({ where: { id: 'seller_1' }, data: { isActive: true } });
-    expect(tx.sellerVerificationEvent.create).toHaveBeenCalledOnce();
+    expect(response.body.data.verificationStatus).toBe('approved');
+    expect(tx.sellerProfile.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ verificationStatus: 'APPROVED' }) }));
+    expect(tx.sellerVerificationEvent.create).toHaveBeenCalledTimes(2);
   });
 
   it('requires a reason when rejecting a verification document', async () => {
@@ -78,7 +82,7 @@ describe('Host moderation routes', () => {
         updateMany: vi.fn(async () => ({ count: 1 })),
       },
       auditEvent: { create: vi.fn(async () => ({})) },
-      sellerProfile: { findUnique: vi.fn(async () => ({ verificationStatus: 'VERIFIED' })), update: vi.fn(async () => ({})) },
+      sellerProfile: { findUnique: vi.fn(async () => ({ verificationStatus: 'UNDER_REVIEW' })), update: vi.fn(async () => ({})) },
       sellerVerificationEvent: { create: vi.fn(async () => ({})) },
       notification: { create: vi.fn(async () => ({})) },
     };
@@ -86,7 +90,7 @@ describe('Host moderation routes', () => {
     const response = await request(target.app).patch('/api/v1/admin/seller-documents/doc_1/review').set('Origin', 'http://localhost:3001').set('Cookie', target.cookie).send({ status: 'REJECTED', rejectionReason: 'Unreadable scan' });
     expect(response.status).toBe(200);
     expect(tx.sellerDocument.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'doc_1', status: 'PENDING' }, data: expect.objectContaining({ status: 'REJECTED', reviewerId: 'host_1', rejectionReason: 'Unreadable scan' }) }));
-    expect(tx.sellerProfile.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ verificationStatus: 'REJECTED' }) }));
+    expect(tx.sellerProfile.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ verificationStatus: 'ADDITIONAL_INFORMATION_REQUIRED' }) }));
     expect(tx.notification.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ userId: 'seller_1', type: 'SELLER_DOCUMENT_REJECTED' }) }));
   });
 
