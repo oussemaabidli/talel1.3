@@ -136,8 +136,8 @@ describe('offer acceptance concurrency guard', () => {
       },
       marketplaceRequest: { updateMany: vi.fn(async () => ({ count: 1 })) },
       offerEvent: { create: vi.fn(async () => ({})) }, requestEvent: { create: vi.fn(async () => ({})) },
-      order: { create: vi.fn(async () => ({ id: 'order_1', status: 'OFFER_ACCEPTED', totalMinor: 11500n, offer: { unitPriceMinor: 10500n, deliveryFeeMinor: 1000n } })) },
-      orderEvent: { create: vi.fn(async () => ({})) }, notification: { create: vi.fn(async () => ({})) },
+      order: { create: vi.fn(async () => ({ id: 'order_1', totalMinor: 11500n, offer: { unitPriceMinor: 10500n, deliveryFeeMinor: 1000n } })) },
+      notification: { create: vi.fn(async () => ({})) },
       conversation: { create: vi.fn(async () => ({})) },
     };
     const target = appAs('CLIENT', 'client_1', { $transaction: (callback: (tx: any) => Promise<unknown>) => callback(tx) }, () => new Date('2026-10-25T12:00:00Z'));

@@ -1,4 +1,4 @@
-const SERVER_LOGOUT_WARNING = 'You were signed out of this app, but Talel could not confirm your central session ended.';
+const SERVER_LOGOUT_WARNING = 'Talel could not confirm sign-out. Please retry before switching workspaces.';
 
 export async function finishClientLogout(
   serverLogout: () => Promise<unknown>,
@@ -6,14 +6,12 @@ export async function finishClientLogout(
   redirectAfterLogout: () => void,
   reportServerFailure: (message: string) => void,
 ): Promise<void> {
-  let serverLogoutFailed = false;
   try {
     await serverLogout();
-  } catch {
-    serverLogoutFailed = true;
-  } finally {
-    clearLocalSession();
-    redirectAfterLogout();
+  } catch (error) {
+    reportServerFailure(error instanceof Error ? error.message : SERVER_LOGOUT_WARNING);
+    return;
   }
-  if (serverLogoutFailed) reportServerFailure(SERVER_LOGOUT_WARNING);
+  clearLocalSession();
+  redirectAfterLogout();
 }

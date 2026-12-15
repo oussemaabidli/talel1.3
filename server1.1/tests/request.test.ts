@@ -335,7 +335,7 @@ describe('client spare-part request routes', () => {
 
   it('rejects cancellation after the request has progressed beyond the cancellable states', async () => {
     const updateMany = vi.fn();
-    const tx = { marketplaceRequest: { findFirst: vi.fn(async () => ({ status: 'IN_PROGRESS' })), updateMany } };
+    const tx = { marketplaceRequest: { findFirst: vi.fn(async () => ({ status: 'CANCELLED' })), updateMany } };
     const target = createTestApp({ $transaction: async (callback: (tx: any) => Promise<unknown>) => callback(tx) });
     const response = await request(target.app).post('/api/v1/client/requests/request_1/cancel')
       .set('Origin', 'http://localhost:3001').set('Cookie', target.cookie).send({ reason: 'Changed my mind' });

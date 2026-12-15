@@ -13,11 +13,8 @@ import {
 const COLORS = ['#22C55E', '#3B82F6', '#8B5CF6', '#F59E0B', '#EF4444', '#06B6D4', '#EC4899', '#64748B'];
 
 type HostReport = {
-  orders: {
-    count: number; completedCount: number; cancelledCount: number;
-    nonCancelledOrderValueTnd: string; completedOrderValueTnd: string; cancelledOrderValueTnd: string;
-  };
-  monthlyOrders: Array<{ month: string; orderCount: number; nonCancelledOrderValueTnd: string }>;
+  orders: { count: number; orderValueTnd: string };
+  monthlyOrders: Array<{ month: string; orderCount: number; orderValueTnd: string }>;
   requestsByCategory: Array<{ name: string; count: number }>;
   popularParts: Array<{ name: string; count: number }>;
 };
@@ -40,7 +37,7 @@ export const HostReports: React.FC = () => {
 
   const revenueChartData = (report?.monthlyOrders ?? []).map((row) => ({
     name: new Date(`${row.month}-01T00:00:00Z`).toLocaleString('en', { month: 'short', year: '2-digit', timeZone: 'UTC' }),
-    value: Number(row.nonCancelledOrderValueTnd),
+    value: Number(row.orderValueTnd),
   }));
   const ordersChartData = (report?.monthlyOrders ?? []).map((row) => ({
     name: new Date(`${row.month}-01T00:00:00Z`).toLocaleString('en', { month: 'short', year: '2-digit', timeZone: 'UTC' }),
@@ -115,21 +112,10 @@ export const HostReports: React.FC = () => {
           <div>
             <div className="flex justify-between items-baseline mb-6">
               <div>
-                <h2 className="text-base font-bold text-navy-900">Non-cancelled Order Value (TND)</h2>
-                <p className="text-xs text-text-secondary">Recorded value of marketplace orders, excluding cancelled orders. This is not collected revenue.</p>
+                <h2 className="text-base font-bold text-navy-900">Recorded Order Value (TND)</h2>
+                <p className="text-xs text-text-secondary">Total value recorded for marketplace orders. This is not collected revenue.</p>
               </div>
-              <span className="text-sm font-extrabold text-navy-900">{formatCurrency(Number(report?.orders?.nonCancelledOrderValueTnd ?? 0))}</span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">
-              <div className="rounded-lg bg-surface-secondary p-3">
-                <span className="text-xs font-semibold text-text-secondary">Completed order value</span>
-                <p className="mt-1 font-bold text-navy-900">{formatCurrency(Number(report?.orders?.completedOrderValueTnd ?? 0))}</p>
-              </div>
-              <div className="rounded-lg bg-surface-secondary p-3">
-                <span className="text-xs font-semibold text-text-secondary">Cancelled order value (excluded above)</span>
-                <p className="mt-1 font-bold text-navy-900">{formatCurrency(Number(report?.orders?.cancelledOrderValueTnd ?? 0))}</p>
-              </div>
+              <span className="text-sm font-extrabold text-navy-900">{formatCurrency(Number(report?.orders?.orderValueTnd ?? 0))}</span>
             </div>
 
             <div className="h-80 w-full">
@@ -153,7 +139,7 @@ export const HostReports: React.FC = () => {
             <div className="flex justify-between items-baseline mb-6">
               <div>
                 <h2 className="text-base font-bold text-navy-900">Orders Transacted</h2>
-                <p className="text-xs text-text-secondary">Orders created in the selected date range, including cancelled orders</p>
+                <p className="text-xs text-text-secondary">Orders created in the selected date range</p>
               </div>
               <span className="text-sm font-extrabold text-navy-900">Total: {report?.orders?.count ?? 0} Orders</span>
             </div>

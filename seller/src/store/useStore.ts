@@ -6,7 +6,7 @@ import { persist } from 'zustand/middleware';
 import type {
   UserRole, SparePartRequest, Offer, Order, Transaction,
   Conversation, Message, Notification, InventoryItem, Category,
-  ActivityLog, Client, Seller, RequestStatus, OfferStatus, OrderStatus
+  ActivityLog, Client, Seller, RequestStatus, OfferStatus
 } from '../types';
 import {
   mockRequests, mockOffers, mockOrders, mockTransactions,
@@ -52,7 +52,6 @@ interface AppState {
   orders: Order[];
   addOrder: (order: Order) => void;
   updateOrder: (id: string, updates: Partial<Order>) => void;
-  updateOrderStatus: (id: string, status: OrderStatus) => void;
 
   // Transactions
   transactions: Transaction[];
@@ -226,17 +225,7 @@ export const useStore = create<AppState>()(
           totalAmount: offer.price + offer.deliveryCost,
           deliveryMethod: offer.deliveryMethod,
           location: request.location,
-          status: 'offer_accepted',
-          timeline: [
-            { status: 'offer_accepted', label: 'Offer Accepted', date: now, completed: true },
-            { status: 'seller_confirmed', label: 'Seller Confirmed', date: '', completed: false },
-            { status: 'preparing', label: 'Preparing', date: '', completed: false },
-            { status: 'ready', label: 'Ready', date: '', completed: false },
-            { status: 'delivery', label: 'Delivery', date: '', completed: false },
-            { status: 'completed', label: 'Completed', date: '', completed: false },
-          ],
           createdAt: now,
-          updatedAt: now,
         };
 
         // Create transaction
@@ -250,7 +239,6 @@ export const useStore = create<AppState>()(
           amount: newOrder.totalAmount,
           platformFee: Math.round(newOrder.totalAmount * 0.05),
           sellerAmount: newOrder.totalAmount - Math.round(newOrder.totalAmount * 0.05),
-          status: 'pending',
           createdAt: now,
         };
 
@@ -298,84 +286,6 @@ export const useStore = create<AppState>()(
       updateOrder: (id, updates) => set((state) => ({
         orders: state.orders.map(o => o.id === id ? { ...o, ...updates } : o)
       })),
-      updateOrderStatus: (id, newStatus) => set((state) => {
-        const now = new Date().toISOString();
-        const statusOrder: OrderStatus[] = ['offer_accepted', 'seller_confirmed', 'preparing', 'ready', 'delivery', 'completed'];
-        const statusIndex = statusOrder.indexOf(newStatus);
-
-        const orders = state.orders.map(o => {
-          if (o.id !== id) return o;
-          const timeline = o.timeline.map((t, i) => {
-            if (i <= statusIndex) {
-              return { ...t, completed: true, date: t.date || now };
-            }
-            return t;
-          });
-          return { ...o, status: newStatus, timeline, updatedAt: now };
-        });
-
-        // Update transaction status
-        const transactions = state.transactions.map(t => {
-          if (t.orderId === id) {
-            if (newStatus === 'completed') return { ...t, status: 'completed' as const };
-            if (newStatus !== 'offer_accepted') return { ...t, status: 'processing' as const };
-          }
-          return t;
-        });
-
-        const order = state.orders.find(o => o.id === id);
-        const log: ActivityLog = {
-          id: `log-${Date.now()}`,
-          userId: order?.sellerId || '',
-          userName: order?.sellerName || '',
-          userRole: 'seller',
-          action: newStatus === 'completed' ? 'Completed Order' : `Updated Order to ${newStatus.replace('_', ' ')}`,
-          details: `Order #${id}`,
-          timestamp: now,
-        };
-
-        // Client notification
-        const typeMap: Record<string, Notification['type']> = {
-          'seller_confirmed': 'order_confirmed',
-          'preparing': 'order_preparing',
-          'ready': 'order_ready',
-          'delivery': 'order_shipped',
-          'completed': 'order_completed',
-        };
-        const messageMap: Record<string, string> = {
-          'seller_confirmed': `Your order #${id} has been confirmed by the seller`,
-          'preparing': `Your order #${id} is now being prepared`,
-          'ready': `Your order #${id} is ready for delivery/pickup`,
-          'delivery': `Your order #${id} has been shipped`,
-          'completed': `Order #${id} has been completed. Thank you!`,
-        };
-
-        let clientNotifications = state.clientNotifications;
-        if (typeMap[newStatus] && order) {
-          const notif: Notification = {
-            id: `notif-${Date.now()}`,
-            userId: order.clientId,
-            type: typeMap[newStatus],
-            title: messageMap[newStatus].split(' ').slice(0, 3).join(' '),
-            message: messageMap[newStatus],
-            link: `/client/orders/${id}`,
-            isRead: false,
-            createdAt: now,
-          };
-          clientNotifications = [notif, ...clientNotifications];
-        }
-
-        // If completed, update request status too
-        let requests = state.requests;
-        if (newStatus === 'completed' && order) {
-          requests = requests.map(r =>
-            r.id === order.requestId ? { ...r, status: 'completed' as RequestStatus } : r
-          );
-        }
-
-        return { orders, transactions, activityLogs: [log, ...state.activityLogs], clientNotifications, requests };
-      }),
-
       // ---------- Transactions ----------
       transactions: mockTransactions,
       addTransaction: (transaction) => set((state) => ({

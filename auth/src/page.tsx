@@ -54,7 +54,7 @@ export function AuthPage() {
   const [registerStage, setRegisterStage] = useState<'select-role' | 'form'>(
     initialMode === 'register' && initialHasExplicitRole ? 'form' : 'select-role',
   );
-  const [step, setStep] = useState<'credentials' | 'registered' | 'email-verified' | 'forgot' | 'reset' | 'reset-done' | 'appeal-start' | 'appeal-verify' | 'appeal-done' | 'security' | 'password-stepup' | 'password-confirm' | 'closure-stepup' | 'closure-confirm' | 'contact-stepup' | 'contact-confirm' | 'contact-verify-email' | 'contact-verify-phone' | 'account-phone-verify' | 'recovery-start' | 'recovery-done' | 'recovery-phone'>('credentials');
+  const [step, setStep] = useState<'credentials' | 'registered' | 'email-verified' | 'forgot' | 'reset' | 'reset-done' | 'appeal-start' | 'appeal-verify' | 'appeal-done' | 'recovery-start' | 'recovery-done' | 'recovery-phone'>('credentials');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [challengeId, setChallengeId] = useState('');
@@ -64,10 +64,6 @@ export function AuthPage() {
   const [emailDeliveryAvailable, setEmailDeliveryAvailable] = useState(false);
   const [accountPhoneVerified, setAccountPhoneVerified] = useState(false);
   const [phoneSetupStage, setPhoneSetupStage] = useState(false);
-  const [otpRequired, setOtpRequired] = useState(false);
-  const [securitySessions, setSecuritySessions] = useState<Array<{ id: string; createdAt: string; lastActivityAt: string; current: boolean; revokedAt: string | null; device: { label: string | null } | null; appSessions: Array<{ id: string; application: string | null; lastActivityAt: string; revokedAt: string | null }> }>>([]);
-  const [securityBusy, setSecurityBusy] = useState(false);
-  const [contactTarget, setContactTarget] = useState<{ email?: string; phone?: string }>({});
   const [capabilities, setCapabilities] = useState<AuthCapabilities | null>(null);
   const [capabilityStatus, setCapabilityStatus] = useState<AuthCapabilityStatus>('loading');
   const [loginIdentifier, setLoginIdentifier] = useState(() => readRememberedIdentifier());
@@ -114,18 +110,11 @@ export function AuthPage() {
     if (window.location.pathname !== '/' || emailToken) return;
     void api('/central/session', undefined, 'GET').then((data) => {
       if (!data?.authenticated) return;
-      setAccountPhoneVerified(data.phoneVerified === true);
-      if (continueTo) { window.location.replace(continueTo); return; }
-      setOtpRequired(true); setStep('security'); setMessage('Your central session is active. Manage sessions and sensitive account actions here.');
+      const destination = continueTo || workspaceForRoles(data.roles);
+      if (destination) { window.location.replace(destination); return; }
+      setMessage('This account does not have one recognized workspace role. Contact Talel support.');
     }).catch(() => undefined);
   }, []);
-
-  useEffect(() => {
-    if (step !== 'security') return;
-    let active = true;
-    void api('/sessions', undefined, 'GET').then((data) => { if (active) setSecuritySessions(data); }).catch((error: unknown) => { if (active) setMessage(error instanceof Error ? error.message : 'Sessions could not be loaded.'); });
-    return () => { active = false; };
-  }, [step]);
 
   function openLogin() {
     setStep('credentials');
@@ -255,29 +244,6 @@ export function AuthPage() {
     finally { setBusy(false); }
   }
 
-  async function requestAccountPhoneVerification() {
-    setBusy(true); setMessage('');
-    try {
-      const data = await api('/central/phone-verification/request', {});
-      if (data.verified) { setAccountPhoneVerified(true); setMessage('Your phone is already verified.'); return; }
-      setPhoneChallengeId(String(data.challengeId ?? ''));
-      setOtpResetCounter((count) => count + 1);
-      setStep('account-phone-verify');
-      setMessage('A verification code was requested for your phone.');
-    } catch (error) { setMessage(error instanceof Error ? error.message : 'Phone verification could not be started.'); }
-    finally { setBusy(false); }
-  }
-
-  async function verifyAccountPhone(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setBusy(true); setMessage('');
-    const form = new FormData(event.currentTarget);
-    try {
-      await api('/central/verify-phone', { challengeId: phoneChallengeId, code: form.get('code') });
-      setAccountPhoneVerified(true); setStep('security'); setMessage('Your phone is verified.');
-    } catch (error) { setMessage(error instanceof Error ? error.message : 'Phone verification failed.'); }
-    finally { setBusy(false); }
-  }
-
   async function resendVerification(channel: 'sms' | 'email', challengeOverride?: string) {
     const id = challengeOverride || (channel === 'sms' ? phoneChallengeId : emailChallengeId);
     if (!id) { setMessage('Verification cannot be resent for this request. Return to sign in and try again.'); return; }
@@ -325,59 +291,6 @@ export function AuthPage() {
     finally { setBusy(false); }
   }
 
-  async function refreshSecuritySessions() { setSecurityBusy(true); try { setSecuritySessions(await api('/sessions', undefined, 'GET')); } catch (error) { setMessage(error instanceof Error ? error.message : 'Sessions could not be loaded.'); } finally { setSecurityBusy(false); } }
-  async function revokeSession(id: string) { setSecurityBusy(true); setMessage(''); try { await api(`/sessions/${encodeURIComponent(id)}`, undefined, 'DELETE'); await refreshSecuritySessions(); } catch (error) { setMessage(error instanceof Error ? error.message : 'The session could not be revoked.'); setSecurityBusy(false); } }
-  async function revokeOtherSessions() { setSecurityBusy(true); setMessage(''); try { await api('/sessions/revoke-others'); await refreshSecuritySessions(); } catch (error) { setMessage(error instanceof Error ? error.message : 'Other sessions could not be revoked.'); setSecurityBusy(false); } }
-  async function startStepUp(event: FormEvent<HTMLFormElement>, action: 'PASSWORD_CHANGE' | 'ACCOUNT_CLOSURE', next: 'password-confirm' | 'closure-confirm') {
-    event.preventDefault(); setBusy(true); setMessage(''); const form = new FormData(event.currentTarget); const password = String(form.get('password') ?? '');
-    try { const data = await api('/account/step-up/challenge', { action, password }); setChallengeId(data.challengeId); setOtpResetCounter((count) => count + 1); setMessage('Enter the fresh SMS code to continue.'); setStep(next); }
-    catch (error) { setMessage(error instanceof Error ? error.message : 'Fresh authentication could not be started.'); }
-    finally { setBusy(false); }
-  }
-  async function finishSensitive(event: FormEvent<HTMLFormElement>, kind: 'password' | 'closure') {
-    event.preventDefault(); setBusy(true); setMessage(''); const form = new FormData(event.currentTarget);
-    try {
-      if (kind === 'password') {
-        const data = await api('/account/password/change', { challengeId, code: form.get('code'), currentPassword: form.get('currentPassword'), newPassword: form.get('newPassword') });
-        setMessage(data.message); setStep('credentials'); setMode('login');
-      } else {
-        const data = await api('/account/closure/request', { challengeId, code: form.get('code'), password: form.get('password'), reason: form.get('reason') });
-        setMessage(data.status === 'BLOCKED' ? `Closure blocked: ${JSON.stringify(data.blockers)}` : data.status === 'PENDING_HOST_REVIEW' ? 'Seller closure submitted for Host review.' : 'Account closure completed.');
-        if (data.status === 'COMPLETED') { setStep('credentials'); setMode('login'); }
-        else setStep('security');
-      }
-    } catch (error) { setMessage(error instanceof Error ? error.message : 'The sensitive action could not be completed.'); }
-    finally { setBusy(false); }
-  }
-  async function startContactChange(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setBusy(true); setMessage(''); const form = new FormData(event.currentTarget);
-    const email = String(form.get('email') ?? '').trim(); const phone = String(form.get('phone') ?? '').trim(); const password = String(form.get('password') ?? '');
-    if (Boolean(email) === Boolean(phone)) { setMessage('Enter exactly one new email address or phone number.'); setBusy(false); return; }
-    try { const data = await api('/account/step-up/challenge', { action: 'CONTACT_CHANGE', password }); setChallengeId(data.challengeId); setOtpResetCounter((count) => count + 1); setContactTarget(email ? { email } : { phone }); setStep('contact-confirm'); setMessage('Enter the SMS code sent to your current verified phone.'); }
-    catch (error) { setMessage(error instanceof Error ? error.message : 'Fresh authentication could not be started.'); }
-    finally { setBusy(false); }
-  }
-  async function finishContactChange(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setBusy(true); setMessage(''); const form = new FormData(event.currentTarget);
-    try {
-      const data = await api('/account/contact-change/request', { challengeId, code: form.get('stepUpCode'), password: form.get('password'), ...contactTarget });
-      if (data.channel === 'email') { setChallengeId(data.challengeId); setOtpResetCounter((count) => count + 1); setStep('contact-verify-email'); setMessage('Enter the verification code sent to the new email. The old email remains reserved for 30 days after verification.'); }
-      else { setChallengeId(data.challengeId); setOtpResetCounter((count) => count + 1); setStep('contact-verify-phone'); setMessage('Enter the code sent to the new phone.'); }
-    } catch (error) { setMessage(error instanceof Error ? error.message : 'The contact change could not be requested.'); }
-    finally { setBusy(false); }
-  }
-  async function finishPhoneChange(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setBusy(true); setMessage(''); const form = new FormData(event.currentTarget);
-    try { await api('/central/contact-change/verify-phone', { challengeId, code: form.get('code') }); setStep('security'); setMessage('Phone updated. The old phone remains reserved for 30 days.'); }
-    catch (error) { setMessage(error instanceof Error ? error.message : 'Phone verification failed.'); }
-    finally { setBusy(false); }
-  }
-  async function finishEmailChange(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setBusy(true); setMessage(''); const form = new FormData(event.currentTarget);
-    try { await api('/central/contact-change/verify-email', { challengeId, code: form.get('code') }); setStep('security'); setMessage('Email updated. The old email remains reserved for 30 days.'); }
-    catch (error) { setMessage(error instanceof Error ? error.message : 'Email verification failed.'); }
-    finally { setBusy(false); }
-  }
   async function requestLostPhone(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setMessage(''); const form = new FormData(event.currentTarget);
     try { const data = await api('/central/recovery/lost-phone/request', { email: form.get('email'), password: form.get('password'), newPhone: form.get('newPhone'), evidenceSummary: form.get('evidenceSummary') }); setStep('recovery-done'); setMessage(data.message); }
@@ -390,17 +303,10 @@ export function AuthPage() {
     catch (error) { setMessage(error instanceof Error ? error.message : 'Recovery verification failed.'); }
     finally { setBusy(false); }
   }
-  async function globalLogout() {
-    setBusy(true);
-    try { await api('/sso/logout', {}, 'POST'); setOtpRequired(false); setStep('credentials'); setMode('login'); setMessage('You have signed out of TALEL.'); }
-    catch (error) { setMessage(error instanceof Error ? error.message : 'Sign-out could not be completed.'); }
-    finally { setBusy(false); }
-  }
-
   const noticeText = step === 'credentials' ? (credentialAvailability.message || message) : message;
 
   return (
-    <AuthShell onBrandClick={step !== 'security' ? openLogin : undefined}>
+    <AuthShell onBrandClick={openLogin}>
       {/* SIGN IN (Image 1) */}
       {step === 'credentials' && mode === 'login' && (
         <div className="auth-card-content">
@@ -891,199 +797,6 @@ export function AuthPage() {
               Sign in
             </button>
           )}
-        </>
-      )}
-
-      {/* SECURITY & ACTIVE SESSIONS */}
-      {step === 'security' && (
-        <section className="security-panel">
-          <h2 className="auth-card-title">Account security</h2>
-          <p className="auth-card-subtitle" style={{ marginBottom: 6 }}>
-            Your central SSO session is active. Manage devices, credentials, and recovery options here.
-          </p>
-          <p className="status-banner" role="status">{message || 'Your central SSO session is active.'}</p>
-          <p className="field-hint">
-            Phone status: {accountPhoneVerified ? 'Verified.' : 'Unverified. You can use your account; some sensitive actions still require SMS.'}
-          </p>
-          {!accountPhoneVerified && (
-            <button
-              type="button"
-              className="btn-secondary"
-              disabled={busy || capabilities?.smsConfigured !== true}
-              onClick={() => void requestAccountPhoneVerification()}
-            >
-              {capabilities?.smsConfigured === true ? 'Verify phone' : 'Phone verification is unavailable'}
-            </button>
-          )}
-          <div className="security-actions">
-            <button type="button" disabled={securityBusy} onClick={() => { setStep('password-stepup'); setMessage(''); }}>Change password</button>
-            <button type="button" disabled={securityBusy} onClick={() => { setStep('contact-stepup'); setMessage(''); }}>Change email or phone</button>
-            <button type="button" disabled={securityBusy} onClick={() => { setStep('closure-stepup'); setMessage(''); }}>Request account closure</button>
-            <button type="button" disabled={securityBusy} onClick={() => void revokeOtherSessions()}>Sign out other devices</button>
-          </div>
-
-          <h3 className="security-heading">Active sessions</h3>
-          {securitySessions.length === 0 && <p className="field-hint">No sessions were returned.</p>}
-          {securitySessions.map((session) => (
-            <article className="session-card" key={session.id}>
-              <div>
-                <strong>{session.device?.label || 'Device session'}{session.current ? ' · This session' : ''}</strong>
-                <p>Last active {new Date(session.lastActivityAt).toLocaleString()}</p>
-              </div>
-              {!session.current && !session.revokedAt && (
-                <button type="button" disabled={securityBusy} onClick={() => void revokeSession(session.id)}>Revoke</button>
-              )}
-              {session.appSessions.filter((appSession) => !appSession.revokedAt).map((appSession) => (
-                <div className="session-child" key={appSession.id}>
-                  <span>{appSession.application || 'Application'} workspace · {new Date(appSession.lastActivityAt).toLocaleString()}</span>
-                  <button type="button" disabled={securityBusy} onClick={() => void revokeSession(appSession.id)}>Revoke workspace</button>
-                </div>
-              ))}
-            </article>
-          ))}
-
-          <div className="field-grid-2">
-            <button type="button" className="btn-secondary" disabled={securityBusy} onClick={() => void refreshSecuritySessions()}>Refresh sessions</button>
-            <button type="button" className="btn-secondary" disabled={busy} onClick={() => void globalLogout()}>Sign out everywhere</button>
-          </div>
-          {otpRequired && continueTo && (
-            <button type="button" className="btn-primary" onClick={() => { window.location.assign(continueTo); }}>
-              <span>Continue to workspace</span>
-              <ArrowRightIcon width={16} height={16} aria-hidden="true" />
-            </button>
-          )}
-        </section>
-      )}
-
-      {step === 'account-phone-verify' && (
-        <>
-          <h2 className="auth-card-title">Verify your phone</h2>
-          <p className="auth-card-subtitle">Enter the 6-digit SMS code sent to your account phone.</p>
-          <form className="auth-form" onSubmit={verifyAccountPhone}>
-            <OtpCodeInput name="code" label="6-digit SMS code" resetSignal={otpResetCounter} />
-            {message && <p className="status-banner" role="status">{message}</p>}
-            <button type="submit" className="btn-primary" disabled={busy}>{busy ? 'Verifying…' : 'Verify phone'}</button>
-            <button type="button" className="btn-secondary" disabled={busy} onClick={() => { setStep('security'); setMessage('Phone verification skipped. Your account remains available.'); }}>
-              Skip for now
-            </button>
-          </form>
-        </>
-      )}
-
-      {step === 'password-stepup' && (
-        <>
-          <h2 className="auth-card-title">Change password</h2>
-          <p className="auth-card-subtitle">Enter your current password. A fresh SMS code is also required.</p>
-          <form className="auth-form" onSubmit={(event) => void startStepUp(event, 'PASSWORD_CHANGE', 'password-confirm')}>
-            <PasswordInput label="Current password" name="password" autoComplete="current-password" required />
-            {message && <p className="status-banner" role="status">{message}</p>}
-            <button type="submit" className="btn-primary" disabled={busy}>Send SMS verification</button>
-            <button type="button" className="btn-secondary" onClick={() => setStep('security')}>Cancel</button>
-          </form>
-        </>
-      )}
-
-      {step === 'password-confirm' && (
-        <>
-          <h2 className="auth-card-title">Confirm password change</h2>
-          <p className="auth-card-subtitle">Enter the SMS verification code and your new password.</p>
-          <form className="auth-form" onSubmit={(event) => void finishSensitive(event, 'password')}>
-            <OtpCodeInput name="code" label="SMS code" resetSignal={otpResetCounter} />
-            <PasswordInput label="Current password" name="currentPassword" autoComplete="current-password" required />
-            <PasswordInput label="New password" name="newPassword" minLength={12} maxLength={128} autoComplete="new-password" required />
-            {message && <p className="status-banner" role="status">{message}</p>}
-            <button type="submit" className="btn-primary" disabled={busy}>Change password</button>
-          </form>
-        </>
-      )}
-
-      {step === 'closure-stepup' && (
-        <>
-          <h2 className="auth-card-title">Close account</h2>
-          <p className="auth-card-subtitle">Account closure requires your current password and a fresh SMS code. Client closure checks active orders/support cases; Seller closure requires Host review.</p>
-          <form className="auth-form" onSubmit={(event) => void startStepUp(event, 'ACCOUNT_CLOSURE', 'closure-confirm')}>
-            <PasswordInput label="Current password" name="password" autoComplete="current-password" required />
-            {message && <p className="status-banner" role="status">{message}</p>}
-            <button type="submit" className="btn-primary" disabled={busy}>Continue securely</button>
-            <button type="button" className="btn-secondary" onClick={() => setStep('security')}>Cancel</button>
-          </form>
-        </>
-      )}
-
-      {step === 'closure-confirm' && (
-        <>
-          <h2 className="auth-card-title">Confirm account closure</h2>
-          <p className="auth-card-subtitle">Provide your SMS code and password to submit the closure request.</p>
-          <form className="auth-form" onSubmit={(event) => void finishSensitive(event, 'closure')}>
-            <OtpCodeInput name="code" label="SMS code" resetSignal={otpResetCounter} />
-            <PasswordInput label="Current password" name="password" autoComplete="current-password" required />
-            <div className="field-group">
-              <label htmlFor="closure-reason" className="field-label">Reason (optional)</label>
-              <textarea id="closure-reason" name="reason" maxLength={1000} className="field-textarea" />
-            </div>
-            {message && <p className="status-banner" role="status">{message}</p>}
-            <button type="submit" className="btn-primary" disabled={busy}>Submit closure request</button>
-          </form>
-        </>
-      )}
-
-      {step === 'contact-stepup' && (
-        <>
-          <h2 className="auth-card-title">Change contact details</h2>
-          <p className="auth-card-subtitle">Enter one new contact. A fresh SMS code and your current password are required.</p>
-          <form className="auth-form" onSubmit={startContactChange}>
-            <div className="field-group">
-              <label htmlFor="new-contact-email" className="field-label">New email</label>
-              <input id="new-contact-email" name="email" type="email" autoComplete="email" className="field-input" />
-            </div>
-            <TunisiaPhoneField id="new-contact-phone" name="phone" label="New phone number" placeholder="20 123 456" />
-            <PasswordInput label="Current password" name="password" autoComplete="current-password" required />
-            {message && <p className="status-banner" role="status">{message}</p>}
-            <button type="submit" className="btn-primary" disabled={busy}>Send current-phone verification</button>
-            <button type="button" className="btn-secondary" onClick={() => setStep('security')}>Cancel</button>
-          </form>
-        </>
-      )}
-
-      {step === 'contact-confirm' && (
-        <>
-          <h2 className="auth-card-title">Verify current phone</h2>
-          <p className="auth-card-subtitle">Confirm your current phone and password before verifying the new contact.</p>
-          <form className="auth-form" onSubmit={finishContactChange}>
-            <OtpCodeInput name="stepUpCode" label="SMS code sent to your current phone" resetSignal={otpResetCounter} />
-            <PasswordInput label="Current password" name="password" autoComplete="current-password" required />
-            {message && <p className="status-banner" role="status">{message}</p>}
-            <button type="submit" className="btn-primary" disabled={busy}>Verify and send new-contact code</button>
-          </form>
-        </>
-      )}
-
-      {step === 'contact-verify-email' && (
-        <>
-          <h2 className="auth-card-title">Verify new email</h2>
-          <p className="auth-card-subtitle">Enter the six-digit code sent to your new email. Codes expire after five minutes.</p>
-          <form className="auth-form" onSubmit={finishEmailChange}>
-            <OtpCodeInput name="code" label="Email verification code" resetSignal={otpResetCounter} />
-            {message && <p className="status-banner" role="status">{message}</p>}
-            <button type="submit" className="btn-primary" disabled={busy}>{busy ? 'Verifying…' : 'Verify new email'}</button>
-          </form>
-          <div style={{ marginTop: 14, textAlign: 'center' }}>
-            <button type="button" className="btn-link" disabled={busy} onClick={() => void resendVerification('email', challengeId)}>
-              Resend email code
-            </button>
-          </div>
-        </>
-      )}
-
-      {step === 'contact-verify-phone' && (
-        <>
-          <h2 className="auth-card-title">Verify new phone</h2>
-          <p className="auth-card-subtitle">A confirmation will be sent to your current email after the new phone is verified.</p>
-          <form className="auth-form" onSubmit={finishPhoneChange}>
-            <OtpCodeInput name="code" label="SMS code sent to new phone" resetSignal={otpResetCounter} />
-            {message && <p className="status-banner" role="status">{message}</p>}
-            <button type="submit" className="btn-primary" disabled={busy}>Verify new phone</button>
-          </form>
         </>
       )}
 

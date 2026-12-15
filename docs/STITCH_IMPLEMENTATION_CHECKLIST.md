@@ -36,7 +36,7 @@
 | `/seller/requests/:id` | Seller — Request Details; Seller — Request Details (Mobile) | [ ] | [ ] | [ ] |
 | `/seller/requests/:id/offer` | Seller — Create Offer; Seller — Create Offer (Mobile) | [ ] | [ ] | [ ] |
 | `/seller/offers` | Seller — My Sent Offers; Seller — My Sent Offers (Mobile) | [ ] | [ ] | [ ] |
-| `/seller/orders` | Seller — Orders to Fulfill; Seller — Orders to Fulfill (Mobile) | [ ] | [ ] | [ ] |
+| `/seller/orders` | Seller — Orders; Seller — Orders (Mobile) | [ ] | [ ] | [ ] |
 | `/seller/orders/:id` | Seller — Order Details; Seller — Order Details (Mobile) | [ ] | [ ] | [ ] |
 | `/seller/inventory` | Seller — Inventory Management; Seller — Inventory Management (Mobile) | [ ] | [ ] | [ ] |
 | `/seller/sales` | Seller — Sales & Revenue Reports; Seller — Sales & Revenue Reports (Mobile) | [ ] | [ ] | [ ] |

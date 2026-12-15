@@ -1,8 +1,11 @@
 import React, { useState } from 'react';
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useStore } from '../store/useStore';
+import { API_BASE } from '../api/host';
+import { centralAuthApiBase, centralAuthUrl, signOutEverywhere } from '../../../shared/unifiedAuth';
+
+const authBase = import.meta.env.VITE_AUTH_BASE_URL || 'http://localhost:3004';
 import { Avatar } from '../components/ui';
-import { hostApi } from '../api/host';
 import {
   LayoutDashboard, Users, UserCheck, Store, FileText, Tag, Package,
   CreditCard, BarChart3, Layers, Activity, Settings, MessageSquare,
@@ -28,14 +31,23 @@ const navItems = [
 
 export const AdminLayout: React.FC = () => {
   const { logout, addToast } = useStore();
-  const navigate = useNavigate();
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
 
   const handleLogout = async () => {
-    try { await hostApi('/host/auth/logout', { method: 'POST' }); logout(); navigate('/'); }
-    catch (error) { addToast('error', error instanceof Error ? `Could not end your server session: ${error.message}` : 'Could not end your server session. Please try again.'); }
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await signOutEverywhere(API_BASE, 'ADMIN', centralAuthApiBase(authBase));
+      logout();
+      window.location.replace(centralAuthUrl(authBase));
+    }
+    catch (error) {
+      setSigningOut(false);
+      addToast('error', error instanceof Error ? `Could not end your server session: ${error.message}` : 'Could not end your server session. Please try again.');
+    }
   };
 
   return (
@@ -69,7 +81,7 @@ export const AdminLayout: React.FC = () => {
                 <button type="button" className="fixed inset-0 z-40 cursor-default" aria-label="Close admin menu" onClick={() => setProfileMenuOpen(false)} />
                 <div className="tds-site-popover">
                   <NavLink to="/admin/settings" onClick={() => setProfileMenuOpen(false)}><Settings size={15} /> Platform settings</NavLink>
-                  <button type="button" onClick={handleLogout}><LogOut size={15} /> Sign out</button>
+                  <button type="button" onClick={handleLogout} disabled={signingOut} aria-busy={signingOut}><LogOut size={15} /> {signingOut ? 'Signing out…' : 'Sign out'}</button>
                 </div>
               </>}
             </div>

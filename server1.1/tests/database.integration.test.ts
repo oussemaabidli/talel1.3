@@ -39,7 +39,6 @@ describe('PostgreSQL integrity (dedicated server1.1 test database only)', () => 
   afterAll(async () => {
     if (prisma) {
       await prisma.$transaction(async (tx) => {
-        await tx.orderEvent.deleteMany({ where: { orderId: { in: trackedOrders } } });
         await tx.order.deleteMany({ where: { id: { in: trackedOrders } } });
         await tx.offerEvent.deleteMany({ where: { offerId: { in: trackedOffers } } });
         await tx.offer.deleteMany({ where: { id: { in: trackedOffers } } });

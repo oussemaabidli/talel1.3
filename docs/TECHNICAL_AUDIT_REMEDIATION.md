@@ -1,5 +1,7 @@
 # Talel Technical Audit Remediation
 
+**Current-state update (2026-12-14):** The initial-inspection sections below are a historical baseline. Fulfillment order statuses/events, order cancellation mutations, fulfillment-only request states, and their database queries have since been removed; accepted order records remain.
+
 ## Initial inspection
 
 - Starting branch: `main`; starting commit: `baeadd25e3b2435580a9e28a26b1acfd6a41d464`.

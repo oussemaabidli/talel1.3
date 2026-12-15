@@ -44,7 +44,7 @@ export const ClientOfferDetail: React.FC = () => {
 
   const handleConfirmAccept = async () => {
     const session = getClientSessionSnapshot();
-    try { const createdOrder = await clientApiRoutes.acceptOffer(offer.id); if (!isClientSessionCurrent(session)) return; invalidateClientResource('offers'); invalidateClientResource('orders'); invalidateClientResource('requests'); addToast('success', `Offer accepted. Order ${createdOrder.id} is ready to track.`); window.location.assign('/client/orders'); }
+    try { const createdOrder = await clientApiRoutes.acceptOffer(offer.id); if (!isClientSessionCurrent(session)) return; invalidateClientResource('offers'); invalidateClientResource('orders'); invalidateClientResource('requests'); addToast('success', `Offer accepted. Order ${createdOrder.id} was created.`); window.location.assign('/client/orders'); }
     catch (e) { addToast('error', e instanceof Error ? e.message : 'Could not accept this offer.'); setIsAcceptModalOpen(false); }
   };
 
@@ -90,8 +90,7 @@ export const ClientOfferDetail: React.FC = () => {
           </span>
         </div>
         {offer.expiresAt && <p className="mt-1 text-xs text-text-secondary">{offerExpired ? 'Expired' : 'Valid until'} {formatDate(offer.expiresAt)}</p>}
-        {offer.status === 'accepted' && offer.orderStatus === 'cancelled' && <p className="mt-2 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">The order created from this accepted offer was cancelled. The offer record remains in your history.</p>}
-        {offer.status === 'pending' && requestStatus === 'offer_accepted' && <p className="mt-2 rounded-lg bg-blue-50 p-3 text-xs text-blue-900">Another offer is in discussion. This offer remains available to review and message; it can be selected if the current order is cancelled.</p>}
+        {offer.status === 'pending' && requestStatus === 'offer_accepted' && <p className="mt-2 rounded-lg bg-blue-50 p-3 text-xs text-blue-900">An offer has already been accepted for this request. You can review this offer, but it can’t be selected.</p>}
       </div>
 
       {/* Main Grid: Offer Details & Price Checkout Card */}
@@ -223,7 +222,7 @@ export const ClientOfferDetail: React.FC = () => {
                 >
                   <XCircle size={15} /> Reject Offer
                 </button>}
-                {!requestCanSelectOffer && <p className="rounded-lg bg-blue-50 p-3 text-xs text-blue-900">You can continue reviewing and messaging about this offer. To select it, cancel the current provisional order first.</p>}
+                {!requestCanSelectOffer && <p className="rounded-lg bg-blue-50 p-3 text-xs text-blue-900">An offer has already been accepted for this request, so another offer can’t be selected.</p>}
               </div>
             ) : (
               <div className="p-3 rounded-xl bg-surface-secondary text-center">
@@ -236,7 +235,7 @@ export const ClientOfferDetail: React.FC = () => {
             {/* Protection Notice */}
             <div className="p-3 bg-blue-50/60 rounded-xl border border-blue-100 text-[11px] text-blue-900 flex items-start gap-2">
               <ShieldCheck size={16} className="text-accent shrink-0 mt-0.5" />
-                <span>Order tracking is available here. Payment processing and payment protection are not enabled.</span>
+                <span>Order details are available in My Orders. Payment processing and payment protection are not enabled.</span>
             </div>
           </div>
         </div>
@@ -248,7 +247,7 @@ export const ClientOfferDetail: React.FC = () => {
         onClose={() => setIsAcceptModalOpen(false)}
         onConfirm={handleConfirmAccept}
         title="Confirm Offer Acceptance"
-        message={`Select this offer from ${offer.sellerShop} for ${formatCurrency(totalAmount)} and open a provisional order for seller confirmation? No payment is processed. Other offers stay pending until fulfillment begins.`}
+        message={`Select this offer from ${offer.sellerShop} for ${formatCurrency(totalAmount)} and create an order record? No payment is processed. Other offers on this request will close.`}
         confirmText="Select offer"
         variant="primary"
       />

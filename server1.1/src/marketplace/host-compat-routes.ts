@@ -25,21 +25,21 @@ export function createHostCompatRouter(config: AppConfig, dependencies: { authSt
   router.get('/host/dashboard', hostOnly, async (_request, response, next) => {
     const prisma = database(response); if (!prisma) return;
     try {
-      const [users, clients, sellers, requests, orders, completedOrders, orderTotals, categoryCounts, recentOrders, recentActivity] = await Promise.all([
+      const [users, clients, sellers, requests, orders, orderTotals, categoryCounts, recentOrders, recentActivity] = await Promise.all([
         prisma.user.count(), prisma.user.count({ where: { roles: { some: { role: 'CLIENT' } } } }), prisma.user.count({ where: { roles: { some: { role: 'SELLER' } } } }),
-        prisma.marketplaceRequest.count(), prisma.order.count(), prisma.order.count({ where: { status: 'COMPLETED' } }),
-        prisma.order.aggregate({ where: { status: { not: 'CANCELLED' } }, _sum: { totalMinor: true } }),
+        prisma.marketplaceRequest.count(), prisma.order.count(),
+        prisma.order.aggregate({ _sum: { totalMinor: true } }),
         prisma.category.findMany({ where: { isActive: true }, select: { name: true, _count: { select: { requests: true } } }, orderBy: { name: 'asc' }, take: 10 }),
         prisma.order.findMany({ orderBy: { createdAt: 'desc' }, take: 8, include: { client: { select: { email: true, clientProfile: { select: { name: true } } } }, seller: { select: { email: true, sellerProfile: { select: { shopName: true } } } }, offer: { select: { partName: true } } } }),
         prisma.auditEvent.findMany({ orderBy: { createdAt: 'desc' }, take: 8, include: { actor: { select: { email: true } } } }),
       ]);
-      const monthlyRows = await prisma.$queryRaw<Array<{ month: Date; orderCount: bigint; valueMinor: bigint }>>`SELECT date_trunc('month', "createdAt") AS month, COUNT(*)::bigint AS "orderCount", COALESCE(SUM("totalMinor"), 0)::bigint AS "valueMinor" FROM "Order" WHERE status <> 'CANCELLED' AND "createdAt" >= now() - interval '12 months' GROUP BY 1 ORDER BY 1`;
+      const monthlyRows = await prisma.$queryRaw<Array<{ month: Date; orderCount: bigint; valueMinor: bigint }>>`SELECT date_trunc('month', "createdAt") AS month, COUNT(*)::bigint AS "orderCount", COALESCE(SUM("totalMinor"), 0)::bigint AS "valueMinor" FROM "Order" WHERE "createdAt" >= now() - interval '12 months' GROUP BY 1 ORDER BY 1`;
       response.status(200).json({ data: {
-        users, clients, sellers, requests, orders, completedOrders,
-        nonCancelledOrderValueTnd: millimesToTnd(orderTotals._sum.totalMinor ?? 0n),
-        monthlyOrderValue: monthlyRows.map((row) => ({ month: row.month.toISOString().slice(0, 7), orderCount: Number(row.orderCount), nonCancelledOrderValueTnd: millimesToTnd(row.valueMinor) })),
+        users, clients, sellers, requests, orders,
+        orderValueTnd: millimesToTnd(orderTotals._sum.totalMinor ?? 0n),
+        monthlyOrderValue: monthlyRows.map((row) => ({ month: row.month.toISOString().slice(0, 7), orderCount: Number(row.orderCount), orderValueTnd: millimesToTnd(row.valueMinor) })),
         categories: categoryCounts.map((row) => ({ name: row.name, value: row._count.requests })),
-        recentOrders: recentOrders.map((row) => ({ id: row.id, status: row.status, totalAmount: millimesToTnd(row.totalMinor), createdAt: row.createdAt, clientName: row.client.clientProfile?.name ?? row.client.email, sellerName: row.seller.sellerProfile?.shopName ?? row.seller.email, partName: row.offer.partName })),
+        recentOrders: recentOrders.map((row) => ({ id: row.id, totalAmount: millimesToTnd(row.totalMinor), createdAt: row.createdAt, clientName: row.client.clientProfile?.name ?? row.client.email, sellerName: row.seller.sellerProfile?.shopName ?? row.seller.email, partName: row.offer.partName })),
         recentActivity: recentActivity.map((row) => ({ id: row.id, actor: row.actor?.email ?? 'System', action: row.action, entityType: row.entityType, entityId: row.entityId, createdAt: row.createdAt })),
       } });
     } catch (caught) { next(caught); }
@@ -52,20 +52,18 @@ export function createHostCompatRouter(config: AppConfig, dependencies: { authSt
     if ((from && !Number.isFinite(from.getTime())) || (to && !Number.isFinite(to.getTime())) || (from && to && from > to)) { fail(response, 400, 'VALIDATION_ERROR', 'Report date range is invalid.'); return; }
     const where = from || to ? { createdAt: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } } : {};
     try {
-      const [count, completedCount, cancelledCount, nonCancelled, completed, cancelled, ordersByMonth, categoryRows, popularParts] = await Promise.all([
-        prisma.order.count({ where }), prisma.order.count({ where: { ...where, status: 'COMPLETED' } }), prisma.order.count({ where: { ...where, status: 'CANCELLED' } }),
-        prisma.order.aggregate({ where: { ...where, status: { not: 'CANCELLED' } }, _sum: { totalMinor: true } }),
-        prisma.order.aggregate({ where: { ...where, status: 'COMPLETED' }, _sum: { totalMinor: true } }),
-        prisma.order.aggregate({ where: { ...where, status: 'CANCELLED' }, _sum: { totalMinor: true } }),
-        prisma.$queryRaw<Array<{ month: Date; orderCount: bigint; valueMinor: bigint }>>`SELECT date_trunc('month', "createdAt") AS month, COUNT(*)::bigint AS "orderCount", COALESCE(SUM("totalMinor"), 0)::bigint AS "valueMinor" FROM "Order" WHERE status <> 'CANCELLED' AND (${from ?? null}::timestamptz IS NULL OR "createdAt" >= ${from ?? null}) AND (${to ?? null}::timestamptz IS NULL OR "createdAt" <= ${to ?? null}) GROUP BY 1 ORDER BY 1`,
+      const [count, orderValue, ordersByMonth, categoryRows, popularParts] = await Promise.all([
+        prisma.order.count({ where }),
+        prisma.order.aggregate({ where, _sum: { totalMinor: true } }),
+        prisma.$queryRaw<Array<{ month: Date; orderCount: bigint; valueMinor: bigint }>>`SELECT date_trunc('month', "createdAt") AS month, COUNT(*)::bigint AS "orderCount", COALESCE(SUM("totalMinor"), 0)::bigint AS "valueMinor" FROM "Order" WHERE (${from ?? null}::timestamptz IS NULL OR "createdAt" >= ${from ?? null}) AND (${to ?? null}::timestamptz IS NULL OR "createdAt" <= ${to ?? null}) GROUP BY 1 ORDER BY 1`,
         prisma.marketplaceRequest.groupBy({ by: ['categoryId'], where: from || to ? { createdAt: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } } : {}, _count: { _all: true }, orderBy: { _count: { categoryId: 'desc' } }, take: 10 }),
         prisma.marketplaceRequest.groupBy({ by: ['partName'], where: from || to ? { createdAt: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } } : {}, _count: { _all: true }, orderBy: { _count: { partName: 'desc' } }, take: 10 }),
       ]);
       const categories = await prisma.category.findMany({ where: { id: { in: categoryRows.map((row) => row.categoryId) } }, select: { id: true, name: true } });
       const nameById = new Map(categories.map(({ id: categoryId, name }) => [categoryId, name]));
       response.status(200).json({ data: {
-        orders: { count, completedCount, cancelledCount, nonCancelledOrderValueTnd: millimesToTnd(nonCancelled._sum.totalMinor ?? 0n), completedOrderValueTnd: millimesToTnd(completed._sum.totalMinor ?? 0n), cancelledOrderValueTnd: millimesToTnd(cancelled._sum.totalMinor ?? 0n) },
-        monthlyOrders: ordersByMonth.map((row) => ({ month: row.month.toISOString().slice(0, 7), orderCount: Number(row.orderCount), nonCancelledOrderValueTnd: millimesToTnd(row.valueMinor) })),
+        orders: { count, orderValueTnd: millimesToTnd(orderValue._sum.totalMinor ?? 0n) },
+        monthlyOrders: ordersByMonth.map((row) => ({ month: row.month.toISOString().slice(0, 7), orderCount: Number(row.orderCount), orderValueTnd: millimesToTnd(row.valueMinor) })),
         requestsByCategory: categoryRows.map((row) => ({ name: nameById.get(row.categoryId) ?? 'Unknown category', count: row._count._all })),
         popularParts: popularParts.map((row) => ({ name: row.partName, count: row._count._all })),
       } });
@@ -123,8 +121,8 @@ export function createHostCompatRouter(config: AppConfig, dependencies: { authSt
     try {
       const rows = await prisma.sellerProfile.findMany({ where: { ...(canonicalStatus ? { verificationStatus: canonicalStatus as never } : {}), ...(search ? { OR: [{ name: { contains: search, mode: 'insensitive' } }, { shopName: { contains: search, mode: 'insensitive' } }, { user: { email: { contains: search, mode: 'insensitive' } } }] } : {}) }, orderBy: { createdAt: 'desc' }, take: 100, include: { user: { select: { id: true, email: true, phone: true, isActive: true, createdAt: true, _count: { select: { orders: true } } } }, _count: { select: { documents: true } } } });
       const items = await Promise.all(rows.map(async ({ user, ...profile }) => {
-        const aggregate = await prisma.order.aggregate({ where: { sellerId: user.id, status: 'COMPLETED' }, _sum: { totalMinor: true } });
-        return { ...user, profile: { ...profile, verificationStatus: canonicalSellerVerificationState(profile.verificationStatus).toLowerCase() }, _count: { orders: user._count.orders, documents: profile._count.documents }, completedRevenueTnd: millimesToTnd(aggregate._sum.totalMinor ?? 0n) };
+        const aggregate = await prisma.order.aggregate({ where: { sellerId: user.id }, _sum: { totalMinor: true } });
+        return { ...user, profile: { ...profile, verificationStatus: canonicalSellerVerificationState(profile.verificationStatus).toLowerCase() }, _count: { orders: user._count.orders, documents: profile._count.documents }, orderValueTnd: millimesToTnd(aggregate._sum.totalMinor ?? 0n) };
       }));
       response.status(200).json({ data: items });
     } catch (caught) { next(caught); }
@@ -230,7 +228,7 @@ export function createHostCompatRouter(config: AppConfig, dependencies: { authSt
   router.get('/host/offers', hostOnly, async (_request, response, next) => {
     const prisma = database(response); if (!prisma) return;
     try {
-      const rows = await prisma.offer.findMany({ orderBy: { createdAt: 'desc' }, take: 100, include: { request: { select: { id: true, partName: true, clientId: true } }, seller: { select: { id: true, email: true, sellerProfile: { select: { name: true, shopName: true, verificationStatus: true } } } }, order: { select: { id: true, status: true } } } });
+      const rows = await prisma.offer.findMany({ orderBy: { createdAt: 'desc' }, take: 100, include: { request: { select: { id: true, partName: true, clientId: true } }, seller: { select: { id: true, email: true, sellerProfile: { select: { name: true, shopName: true, verificationStatus: true } } } } } });
       response.status(200).json({ data: rows.map(({ unitPriceMinor, deliveryFeeMinor, ...row }) => ({ ...row, price: millimesToTnd(unitPriceMinor), deliveryFee: millimesToTnd(deliveryFeeMinor) })) });
     } catch (caught) { next(caught); }
   });
@@ -238,7 +236,7 @@ export function createHostCompatRouter(config: AppConfig, dependencies: { authSt
   router.get('/host/orders', hostOnly, async (_request, response, next) => {
     const prisma = database(response); if (!prisma) return;
     try {
-      const rows = await prisma.order.findMany({ orderBy: { createdAt: 'desc' }, take: 100, include: { request: { select: { id: true, partName: true, clientId: true } }, client: { select: { id: true, email: true, clientProfile: { select: { name: true } } } }, seller: { select: { id: true, email: true, sellerProfile: { select: { name: true, shopName: true } } } }, offer: { select: { partName: true, brand: true, referenceNumber: true, condition: true, quantity: true, unitPriceMinor: true, deliveryFeeMinor: true } }, events: { orderBy: { createdAt: 'asc' } } } });
+      const rows = await prisma.order.findMany({ orderBy: { createdAt: 'desc' }, take: 100, include: { request: { select: { id: true, partName: true, clientId: true } }, client: { select: { id: true, email: true, clientProfile: { select: { name: true } } } }, seller: { select: { id: true, email: true, sellerProfile: { select: { name: true, shopName: true } } } }, offer: { select: { partName: true, brand: true, referenceNumber: true, condition: true, quantity: true, unitPriceMinor: true, deliveryFeeMinor: true } } } });
       response.status(200).json({ data: rows.map(({ totalMinor, offer, ...row }) => {
         const { unitPriceMinor, deliveryFeeMinor, ...safeOffer } = offer;
         return {
@@ -252,18 +250,15 @@ export function createHostCompatRouter(config: AppConfig, dependencies: { authSt
 
   router.get('/host/transactions', hostOnly, async (request, response, next) => {
     const prisma = database(response); if (!prisma) return;
-    const parsed = pageSchema.safeParse(request.query); const status = typeof request.query.status === 'string' ? request.query.status.toUpperCase() : '';
-    if (!parsed.success || (status && !['OFFER_ACCEPTED', 'SELLER_CONFIRMED', 'PREPARING', 'READY', 'DISPATCHED', 'COMPLETED', 'CANCELLED'].includes(status))) { fail(response, 400, 'VALIDATION_ERROR', 'Transaction filters are invalid.'); return; }
+    const parsed = pageSchema.safeParse(request.query);
+    if (!parsed.success) { fail(response, 400, 'VALIDATION_ERROR', 'Pagination values are invalid.'); return; }
     try {
-      const where = { ...(status ? { status: status as never } : {}) };
       const [rows, total, totals] = await Promise.all([
-        prisma.order.findMany({ where, orderBy: { createdAt: 'desc' }, skip: (parsed.data.page - 1) * parsed.data.limit, take: parsed.data.limit, include: { client: { select: { email: true, clientProfile: { select: { name: true } } } }, seller: { select: { email: true, sellerProfile: { select: { name: true, shopName: true } } } } } }),
-        prisma.order.count({ where }),
-        prisma.order.groupBy({ by: ['status'], _count: { _all: true }, _sum: { totalMinor: true } }),
+        prisma.order.findMany({ orderBy: { createdAt: 'desc' }, skip: (parsed.data.page - 1) * parsed.data.limit, take: parsed.data.limit, include: { client: { select: { email: true, clientProfile: { select: { name: true } } } }, seller: { select: { email: true, sellerProfile: { select: { name: true, shopName: true } } } } } }),
+        prisma.order.count(),
+        prisma.order.aggregate({ _sum: { totalMinor: true } }),
       ]);
-      const all = totals.filter((row) => row.status !== 'CANCELLED'); const completed = totals.find((row) => row.status === 'COMPLETED');
-      const gross = all.reduce((sum, row) => sum + (row._sum.totalMinor ?? 0n), 0n);
-      response.status(200).json({ data: { items: rows.map((row) => ({ id: row.id, orderId: row.id, clientId: row.clientId, clientName: row.client.clientProfile?.name ?? row.client.email, sellerId: row.sellerId, sellerName: row.seller.sellerProfile?.shopName ?? row.seller.email, amountTnd: millimesToTnd(row.totalMinor), status: row.status, createdAt: row.createdAt })), pagination: { page: parsed.data.page, limit: parsed.data.limit, total, totalPages: Math.ceil(total / parsed.data.limit) }, totals: { orderCount: all.reduce((sum, row) => sum + row._count._all, 0), grossOrderValueTnd: millimesToTnd(gross), completedOrderValueTnd: millimesToTnd(completed?._sum.totalMinor ?? 0n) } } });
+      response.status(200).json({ data: { items: rows.map((row) => ({ id: row.id, orderId: row.id, clientId: row.clientId, clientName: row.client.clientProfile?.name ?? row.client.email, sellerId: row.sellerId, sellerName: row.seller.sellerProfile?.shopName ?? row.seller.email, amountTnd: millimesToTnd(row.totalMinor), createdAt: row.createdAt })), pagination: { page: parsed.data.page, limit: parsed.data.limit, total, totalPages: Math.ceil(total / parsed.data.limit) }, totals: { orderCount: total, grossOrderValueTnd: millimesToTnd(totals._sum.totalMinor ?? 0n) } } });
     } catch (caught) { next(caught); }
   });
 

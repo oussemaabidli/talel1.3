@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useStore } from '../store/useStore';
-import { clientAuth, clearClientApiGetCache } from '../api/client';
+import { CLIENT_API_BASE, clearClientApiGetCache } from '../api/client';
 import { finishClientLogout } from '../utils/sessionLogout';
 import { Avatar } from '../components/ui';
 import { GlobalSearch } from '../components/GlobalSearch';
-import { centralAuthUrl, logoutTalelSessions } from '../../../shared/unifiedAuth';
+import { centralAuthApiBase, centralAuthUrl, signOutEverywhere } from '../../../shared/unifiedAuth';
 import {
   LayoutDashboard, FileText, Tag, Package, MessageSquare,
   Bell, User, Search, ChevronDown, LogOut, Menu, X, LifeBuoy
@@ -27,17 +27,20 @@ export const ClientLayout: React.FC = () => {
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const unreadNotifs = clientNotifications.filter(n => !n.isRead).length;
   const unreadMessages = conversations.filter(c =>
     c.participants.some(p => p.id === currentClient.id) && c.unreadCount > 0
   ).length;
 
   const handleLogout = async () => {
+    if (signingOut) return;
+    setSigningOut(true);
     await finishClientLogout(
-      () => logoutTalelSessions(authBase, clientAuth.logout),
+      () => signOutEverywhere(CLIENT_API_BASE, 'CLIENT', centralAuthApiBase(authBase)),
       () => { clearClientApiGetCache(); logout(); },
-      () => window.location.assign(centralAuthUrl(authBase, { mode: 'register', role: 'CLIENT' })),
-      (message) => addToast('error', message),
+      () => window.location.replace(centralAuthUrl(authBase)),
+      (message) => { setSigningOut(false); addToast('error', message); },
     );
   };
 
@@ -79,7 +82,7 @@ export const ClientLayout: React.FC = () => {
                 <div className="tds-site-popover">
                   <NavLink to="/client/profile" onClick={() => setProfileMenuOpen(false)}><User size={15} /> Profile &amp; garage</NavLink>
                   <NavLink to="/client/support" onClick={() => setProfileMenuOpen(false)}><LifeBuoy size={15} /> Talel support</NavLink>
-                  <button type="button" onClick={handleLogout}><LogOut size={15} /> Sign out</button>
+                  <button type="button" onClick={handleLogout} disabled={signingOut} aria-busy={signingOut}><LogOut size={15} /> {signingOut ? 'Signing out…' : 'Sign out'}</button>
                 </div>
               </>}
             </div>

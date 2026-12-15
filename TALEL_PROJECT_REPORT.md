@@ -4,6 +4,8 @@
 **Scope:** Current workspace architecture, user and marketplace flows, implementation gaps, and recommended next steps.  
 **Review type:** Source/document review plus a local development login and migration smoke test. No provider, staging database, production domain, or CI workflow was exercised.
 
+**Current-state update (2026-12-14):** Order records now preserve accepted offers only. Fulfillment status/timeline tracking and order cancellation routes have been removed from both server implementations and the three portal apps; the accompanying migrations define removal of their stored fields/events when applied.
+
 ## 1. Executive summary
 
 TALEL is a multi-application spare-parts marketplace with four browser applications backed by one intended shared API. The current target backend is `server1.1/`; `server/` is an older backend retained for compatibility and maintenance. PostgreSQL and Prisma are the persistence layer.

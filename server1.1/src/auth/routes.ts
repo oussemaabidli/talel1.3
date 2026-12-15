@@ -7,7 +7,7 @@ import { getPrismaClient } from '../db/prisma.js';
 import { normalizeEmailAddress } from '../domain/email.js';
 import { hashPassword, verifyPassword } from './password.js';
 import { createRateLimiter } from './rate-limit.js';
-import { applicationCookieName, clearSessionCookie, hashSessionToken, newSessionToken, readApplicationSessionToken, readSessionToken, setSessionCookie } from './session.js';
+import { clearAllAuthenticationCookies, clearSessionCookie, hashSessionToken, newSessionToken, readApplicationSessionToken, readSessionToken, readSsoSessionToken, setSessionCookie } from './session.js';
 import { PrismaAuthStore, type AuthStore, type PublicUserRecord } from './store.js';
 import { canonicalSellerVerificationState } from '../domain/seller-verification.js';
 
@@ -138,22 +138,37 @@ export function createAuthRouter(config: AppConfig, suppliedStore?: AuthStore) {
   router.post('/auth/login', limiter, legacyAuthDisabled);
   router.post('/host/auth/login', limiter, legacyAuthDisabled);
 
-  const logout = (application?: 'CLIENT' | 'SELLER' | 'ADMIN'): RequestHandler => async (request, response) => {
-    const token = application ? readApplicationSessionToken(request, application) : readSessionToken(request);
+  const logout: RequestHandler = async (request, response) => {
+    const tokens = [
+      ...(['CLIENT', 'SELLER', 'ADMIN'] as const).map((role) => readApplicationSessionToken(request, role)),
+      readSsoSessionToken(request),
+      readSessionToken(request),
+    ].filter((token): token is string => Boolean(token));
     const store = getStore();
-    if (token && store) {
-      try { await store.revokeSession(hashSessionToken(token), new Date()); } catch {
+    if (tokens.length > 0 && !store) {
+      clearAllAuthenticationCookies(response, config.NODE_ENV === 'production');
+      failure(response, 503, 'AUTH_UNAVAILABLE', 'Sign-out is temporarily unavailable.');
+      return;
+    }
+    if (store) {
+      try {
+        const now = new Date();
+        for (const token of new Set(tokens)) {
+          if (store.revokeAllSessionsForToken) await store.revokeAllSessionsForToken(hashSessionToken(token), now);
+          else await store.revokeSession(hashSessionToken(token), now);
+        }
+      } catch {
+        clearAllAuthenticationCookies(response, config.NODE_ENV === 'production');
         failure(response, 503, 'AUTH_UNAVAILABLE', 'Sign-out is temporarily unavailable.');
         return;
       }
     }
-    if (application) response.clearCookie(applicationCookieName(application), { httpOnly: true, secure: config.NODE_ENV === 'production', sameSite: 'lax', path: '/api/v1' });
-    else clearSessionCookie(response, config.NODE_ENV === 'production');
+    clearAllAuthenticationCookies(response, config.NODE_ENV === 'production');
     response.status(204).end();
   };
-  router.post('/auth/logout', logout('SELLER'));
-  router.post('/client/auth/logout', logout('CLIENT'));
-  router.post('/host/auth/logout', logout('ADMIN'));
+  router.post('/auth/logout', logout);
+  router.post('/client/auth/logout', logout);
+  router.post('/host/auth/logout', logout);
 
   const me = (requiredRole: 'CLIENT' | 'SELLER' | 'HOST'): RequestHandler => async (request, response) => {
     const application = requiredRole === 'HOST' ? 'ADMIN' : requiredRole;

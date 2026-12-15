@@ -44,6 +44,14 @@
   transition: transform 160ms ease;
 }
 
+.tds-workspace--admin .tds-site-nav__group:not([open]) > .tds-site-submenu {
+  display: none;
+}
+
+.tds-workspace--admin .tds-site-nav__group[open] > .tds-site-submenu {
+  display: grid;
+}
+
 .tds-workspace--admin .tds-site-nav__group[open] .tds-site-nav__chevron {
   transform: rotate(180deg);
 }

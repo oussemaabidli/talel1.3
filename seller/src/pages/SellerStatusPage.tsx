@@ -2,8 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Navigate, NavLink } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, Clock3, LogOut, ShieldCheck, Upload } from 'lucide-react';
 import { useStore } from '../store/useStore';
-import { api } from '../api/client';
-import { centralAuthUrl, logoutTalelSessions } from '../../../shared/unifiedAuth';
+import { api, API_BASE_URL } from '../api/client';
+import { centralAuthApiBase, centralAuthUrl, signOutEverywhere } from '../../../shared/unifiedAuth';
 
 const authBase = import.meta.env.VITE_AUTH_BASE_URL || 'http://localhost:3004';
 type SellerDocument = { id: string; kind: string; originalName: string; status: 'PENDING' | 'APPROVED' | 'REJECTED'; rejectionReason: string | null; submittedAt: string };
@@ -19,6 +19,7 @@ const SellerStatusPage: React.FC = () => {
   const [documents, setDocuments] = useState<SellerDocument[]>([]);
   const [verification, setVerification] = useState({ status: 'not_submitted', reason: '' });
   const [busy, setBusy] = useState('');
+  const [signingOut, setSigningOut] = useState(false);
   const [message, setMessage] = useState('');
   async function refreshVerification() {
     const account = await api.get<{ data: { verificationStatus?: string; profile?: { verificationRejectionReason?: string | null } | null } }>('/auth/me');
@@ -49,9 +50,16 @@ const SellerStatusPage: React.FC = () => {
     finally { setBusy(''); }
   }
   async function handleLogout() {
-    await logoutTalelSessions(authBase, () => api.post('/auth/logout')).catch(() => undefined);
-    logout();
-    window.location.assign(centralAuthUrl(authBase, { mode: 'register', role: 'SELLER' }));
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await signOutEverywhere(API_BASE_URL, 'SELLER', centralAuthApiBase(authBase));
+      logout();
+      window.location.replace(centralAuthUrl(authBase));
+    } catch (error) {
+      setSigningOut(false);
+      setMessage(error instanceof Error ? error.message : 'Could not end your Talel session. Please retry before switching workspaces.');
+    }
   }
   const statusLabels: Record<string, string> = { not_submitted: 'Not submitted', pending_review: 'Waiting for Host review', under_review: 'Under review', additional_information_required: 'Additional information required', rejected: 'Application rejected; you may correct and resubmit documents', revoked: 'Commercial approval revoked', approved: 'Approved' };
   return (
@@ -60,7 +68,7 @@ const SellerStatusPage: React.FC = () => {
         <div className="tds-site-header__inner">
           <NavLink to="/seller/status" className="tds-site-brand" aria-label="Talel seller status">TALEL</NavLink>
           <span className="tds-seller-status-context">EDITION TUNIS · SUPPLIER</span>
-          <button type="button" onClick={() => void handleLogout()} className="tds-site-profile"><LogOut size={15} aria-hidden="true" /> Sign out</button>
+          <button type="button" onClick={() => void handleLogout()} disabled={signingOut} aria-busy={signingOut} className="tds-site-profile"><LogOut size={15} aria-hidden="true" /> {signingOut ? 'Signing out…' : 'Sign out'}</button>
         </div>
       </header>
       <main className="tds-workspace__main min-h-[calc(100vh-4rem)]">

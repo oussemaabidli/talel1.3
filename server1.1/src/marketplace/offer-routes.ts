@@ -187,7 +187,7 @@ export function createOfferRouter(config: AppConfig, dependencies: { authStore?:
       const rows = await prisma.offer.findMany({
         where: { sellerId, ...(typeof request.query.requestId === 'string' ? { requestId: request.query.requestId } : {}) },
         orderBy: { createdAt: 'desc' }, take: 100,
-        include: { request: { select: { id: true, partName: true, status: true, clientId: true } }, order: { select: { id: true, status: true } } },
+        include: { request: { select: { id: true, partName: true, status: true, clientId: true } } },
       });
       response.status(200).json({ data: rows.map(offerDto) });
     } catch (caught) { next(caught); }
@@ -269,7 +269,6 @@ export function createOfferRouter(config: AppConfig, dependencies: { authStore?:
         include: {
           seller: { select: { id: true, sellerProfile: { select: { name: true, shopName: true, verificationStatus: true } } } },
           request: { select: { id: true, partName: true, status: true, quantity: true, condition: true } },
-          order: { select: { id: true, status: true } },
         },
       });
       response.status(200).json({ data: rows.map(offerDto) });
@@ -355,7 +354,6 @@ export function createOfferRouter(config: AppConfig, dependencies: { authStore?:
           data: { clientId, sellerId: current.sellerId, requestId: current.requestId, offerId, totalMinor, currency: 'TND' },
           include: { request: { select: { id: true, partName: true } }, offer: true, seller: { select: { id: true, sellerProfile: { select: { name: true, shopName: true } } } } },
         });
-        await tx.orderEvent.create({ data: { orderId: order.id, actorId: clientId, toState: 'OFFER_ACCEPTED' } });
         const competitors = await tx.offer.findMany({ where: { requestId: current.requestId, status: 'PENDING', id: { not: offerId } }, select: { id: true, sellerId: true } });
         for (const competitor of competitors) {
           const closed = await tx.offer.updateMany({ where: { id: competitor.id, status: 'PENDING' }, data: { status: 'REJECTED' } });

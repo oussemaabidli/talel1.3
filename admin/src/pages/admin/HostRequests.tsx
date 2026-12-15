@@ -38,8 +38,6 @@ export const HostRequests: React.FC = () => {
           <option value="published">Published</option>
           <option value="offers_received">Offers Received</option>
           <option value="offer_accepted">Offer Accepted</option>
-          <option value="in_progress">In Progress</option>
-          <option value="completed">Completed</option>
         </select>
         <select
           value={categoryFilter}

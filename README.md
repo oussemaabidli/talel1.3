@@ -68,7 +68,7 @@ Talel is built around a **trust-first, platform-mediated** model:
 | **Anti-disintermediation** | The server enforces contact-sharing restrictions to keep transactions on-platform |
 | **Verified supply** | Sellers must upload 4 legal documents (RNE, tax, address, authorization) and be manually approved by Host before submitting offers |
 | **Transparent negotiation** | All offers are time-boxed (7-day expiry), visible to the client, and atomic on acceptance |
-| **Audit trail** | Every order state transition is logged as an `OrderEvent`; all admin actions logged as `AuditEvent` |
+| **Audit trail** | Administrative actions are logged as `AuditEvent`; accepted offers create order records |
 
 **Planned revenue models** (not yet implemented): seller subscriptions, paid leads, transaction commission.
 
@@ -107,24 +107,12 @@ CLIENT                          PLATFORM                        SELLER
   │── 4. Review offers ────────────────────────────────────────► │
   │── 5. Accept one offer ────────────────────────────────────── │
   │      (atomic: creates Order, closes competing offers)        │
-  │◄── 6. Order created ───────────────────────────────────────► │
-  │                                                               │── 7. SELLER_CONFIRMED
-  │                                                               │── 8. PREPARING
-  │                                                               │── 9. READY
-  │                                                               │── 10. DISPATCHED
-  │── 11. Mark COMPLETED ─────────────────────────────────────── │
+  │◄── 6. Order record created ─────────────────────────────────► │
   │                                                               │
   │◄──────── Messaging available throughout via Conversations ──► │
 ```
 
-**Order State Machine:**
-
-```
-OFFER_ACCEPTED → SELLER_CONFIRMED → PREPARING → READY → DISPATCHED → COMPLETED
-      └─────────────────── CANCELLED (by client or seller, before DISPATCHED) ──┘
-```
-
-Each transition logs an `OrderEvent`, sends a `Notification` to the other party, and syncs the parent `MarketplaceRequest` status.
+The order record preserves the accepted offer, amount, and parties. Talel does not track fulfillment progress or delivery history; Clients and Sellers can continue their conversation in the linked thread.
 
 ---
 
@@ -334,8 +322,8 @@ talel/
 | `/seller/requests/:id` | RequestDetail | ✅ SELLER | Request detail for seller view |
 | `/seller/requests/:id/offer` | CreateOffer | ✅ verifiedSeller | Offer creation form |
 | `/seller/offers` | Offers | ✅ SELLER | Tabs: All / Pending / Accepted / Rejected |
-| `/seller/orders` | Orders | ✅ SELLER | 5-step pipeline with transition modals |
-| `/seller/orders/:id` | OrderDetail | ✅ verifiedSeller | Full order detail + status transitions |
+| `/seller/orders` | Orders | ✅ SELLER | Accepted-offer order records |
+| `/seller/orders/:id` | OrderDetail | ✅ verifiedSeller | Order facts and linked conversation |
 | `/seller/inventory` | Inventory | ✅ SELLER | Parts catalog CRUD + stock adjustment |
 | `/seller/sales` | Sales | ✅ SELLER | Revenue analytics (7d/30d/90d/All) |
 | `/seller/messages` | Messages | ✅ verifiedSeller | Order/request-linked conversation threads |
@@ -506,7 +494,6 @@ erDiagram
     Offer ||--o| Order : "creates order"
     Offer ||--o{ Conversation : "linked to"
 
-    Order ||--o{ OrderEvent : "has events"
     Order ||--o{ Conversation : "has conversations"
 
     Conversation ||--o{ ConversationParticipant : "has participants"
@@ -543,8 +530,7 @@ erDiagram
 | `RequestEvent` | Request audit | `requestId`, `event`, `actorId` |
 | `Offer` | Seller offer | `requestId`, `sellerId`, `unitPriceMillimes`, `currency` (TND only), `quantity`, `condition`, `warrantyMonths`, `expiresAt`, `status` |
 | `OfferEvent` | Offer audit | `offerId`, `event` |
-| `Order` | Accepted trade | `offerId`, `requestId`, `status`, `totalMillimes` |
-| `OrderEvent` | Order state log | `orderId`, `fromStatus`, `toStatus`, `actorId` |
+| `Order` | Accepted offer record | `offerId`, `requestId`, `totalMillimes`, `createdAt` |
 | `InventoryItem` | Seller stock | `sellerId`, `partName`, `sku`, `priceMillimes`, `stockQuantity`, `status` |
 | `InventoryEvent` | Stock audit | `itemId`, `delta`, `reason` |
 | `Conversation` | Message thread | `orderId?`, `offerId?`, `requestId?` |
@@ -564,7 +550,7 @@ erDiagram
 | Budget | `budgetMinMillimes` ≤ `budgetMaxMillimes`, both ≥ 0, max ≤ 1,000,000,000 millimes (1M TND) |
 | Currency | Offer and Order currency column must equal `'TND'` |
 | Pending offers | Partial unique index: max 1 `PENDING` offer per seller per request |
-| Active orders | Partial unique index: max 1 non-cancelled order per request |
+| Accepted offers | Unique offer-to-order relation prevents duplicate order records for one offer |
 
 ### Seed Data
 
@@ -664,11 +650,9 @@ The old password-only registration/login endpoints remain only as disabled compa
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
 | GET | `/client/orders` | CLIENT | Paginated client orders |
-| GET | `/client/orders/:id` | CLIENT | Order detail (request, offer, seller, events, conversations) |
-| GET | `/seller/orders` | verifiedSeller | Paginated seller orders |
-| GET | `/seller/orders/:id` | verifiedSeller | Order detail (request, offer, client, events, conversations) |
-| PATCH | `/orders/:id/status` | CLIENT or SELLER | State machine transitions (see Order State Machine above) |
-| POST | `/seller/orders/:id/events` | verifiedSeller | Log order event with note |
+| GET | `/client/orders/:id` | CLIENT | Order detail (request, offer, seller, conversations) |
+| GET | `/seller/orders` | verifiedSeller | Seller order records |
+| GET | `/seller/orders/:id` | verifiedSeller | Order record detail (request, offer, client, conversations) |
 
 ### Conversations & Messaging
 
@@ -723,8 +707,8 @@ The old password-only registration/login endpoints remain only as disabled compa
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| GET | `/seller/dashboard` | SELLER | KPIs: active requests, pending offers, orders in progress, completed orders, revenue, low stock alerts |
-| GET | `/seller/sales` | SELLER | Date-filtered: completed sales, revenue TND, avg order value, history |
+| GET | `/seller/dashboard` | SELLER | KPIs: active requests, pending offers, order count/value, low stock alerts |
+| GET | `/seller/sales` | SELLER | Date-filtered order count/value, average order value, history |
 
 ### Host / Admin Operations
 

@@ -6,19 +6,15 @@ import type { TndAmount } from '../../../shared/money.ts';
 // ---------- Enums ----------
 export type UserRole = 'client' | 'seller' | 'host';
 
-export type RequestStatus = 'draft' | 'published' | 'offers_received' | 'offer_accepted' | 'in_progress' | 'completed' | 'cancelled';
+export type RequestStatus = 'draft' | 'published' | 'offers_received' | 'offer_accepted' | 'cancelled';
 
 export type OfferStatus = 'pending' | 'accepted' | 'rejected' | 'withdrawn' | 'expired';
-
-export type OrderStatus = 'offer_accepted' | 'seller_confirmed' | 'preparing' | 'ready' | 'delivery' | 'completed' | 'cancelled';
 
 export type PartCondition = 'new' | 'used' | 'either';
 
 export type DeliveryMethod = 'delivery' | 'pickup' | 'both';
 
-export type TransactionStatus = 'pending' | 'processing' | 'completed' | 'refunded' | 'failed';
-
-export type NotificationType = 'offer_received' | 'offer_accepted' | 'offer_rejected' | 'offer_closed' | 'offer_expired' | 'offer_expiring' | 'order_confirmed' | 'order_preparing' | 'order_ready' | 'order_shipped' | 'order_completed' | 'order_cancelled' | 'request_cancelled' | 'request_published' | 'new_request' | 'system';
+export type NotificationType = 'offer_received' | 'offer_accepted' | 'offer_rejected' | 'offer_closed' | 'offer_expired' | 'offer_expiring' | 'request_cancelled' | 'request_published' | 'new_request' | 'system';
 
 // ---------- Core Entities ----------
 export interface User {
@@ -130,16 +126,7 @@ export interface Offer {
   status: OfferStatus;
   createdAt: string;
   expiresAt: string;
-  orderStatus?: string;
   request?: { id: string; partName: string; status?: string; vehicle?: Partial<Vehicle> };
-}
-
-export interface OrderTimelineEvent {
-  status: OrderStatus;
-  label: string;
-  date: string;
-  description?: string;
-  completed: boolean;
 }
 
 export interface Order {
@@ -161,10 +148,7 @@ export interface Order {
   totalAmount: number;
   deliveryMethod: DeliveryMethod;
   location: string;
-  status: OrderStatus;
-  timeline: OrderTimelineEvent[];
   createdAt: string;
-  updatedAt: string;
 }
 
 export interface Transaction {
@@ -177,7 +161,6 @@ export interface Transaction {
   amount: number;
   platformFee: number;
   sellerAmount: number;
-  status: TransactionStatus;
   createdAt: string;
 }
 
@@ -245,42 +228,6 @@ export interface ActivityLog {
   action: string;
   details: string;
   timestamp: string;
-}
-
-// ---------- Dashboard Stats ----------
-export interface ClientStats {
-  activeRequests: number;
-  offersReceived: number;
-  ordersInProgress: number;
-  completedOrders: number;
-  activeRequestsChange: number;
-  offersReceivedChange: number;
-  ordersInProgressChange: number;
-  completedOrdersChange: number;
-}
-
-export interface SellerStats {
-  newRequests: number;
-  activeOffers: number;
-  pendingOrders: number;
-  completedOrders: number;
-  totalSales: number;
-  revenue: number;
-  newRequestsChange: number;
-  activeOffersChange: number;
-  pendingOrdersChange: number;
-  completedOrdersChange: number;
-}
-
-export interface HostStats {
-  totalUsers: number;
-  totalClients: number;
-  totalSellers: number;
-  totalRequests: number;
-  totalOrders: number;
-  completedOrders: number;
-  totalSales: number;
-  platformRevenue: number;
 }
 
 // ---------- Chart Data ----------

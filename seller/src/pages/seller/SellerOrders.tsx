@@ -3,12 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { useStore } from '../../store/useStore';
 import { api, ApiError } from '../../api/client';
 import type { Order } from '../../types';
-import { StatusBadge, SearchInput, Tabs } from '../../components/ui';
+import { SearchInput } from '../../components/ui';
 import { formatCurrency, formatDate } from '../../utils/helpers';
-import {
-  Package, Search, ArrowRight, Clock, CheckCircle2,
-  Truck, ArrowUpDown, AlertCircle
-} from 'lucide-react';
+import { Package, ArrowRight, ArrowUpDown } from 'lucide-react';
 
 export const SellerOrders: React.FC = () => {
   const navigate = useNavigate();
@@ -23,9 +20,7 @@ export const SellerOrders: React.FC = () => {
       const mapped = result.data.items.map((raw) => {
         const offer = raw.offer as Record<string, unknown>;
         const request = raw.request as Record<string, unknown>;
-        const events = (raw.events as Array<Record<string, unknown>>) || [];
-        const status = String(raw.status).toLowerCase();
-        return { id: String(raw.id), requestId: String(raw.requestId), offerId: String(raw.offerId), clientId: '', clientName: 'Marketplace customer', sellerId: '', sellerName: '', sellerShop: '', partName: String(offer.partName), partBrand: String(offer.brand), referenceNumber: String(offer.referenceNumber), condition: String(offer.condition).toLowerCase() as Order['condition'], quantity: Number(offer.quantity), price: Number(offer.price), deliveryCost: Number(offer.deliveryFee), totalAmount: Number(raw.total ?? raw.totalAmount), deliveryMethod: 'unknown' as Order['deliveryMethod'], location: String(request.location || ''), status: (status === 'dispatched' ? 'delivery' : status) as Order['status'], timeline: events.map((event) => { const eventStatus = String(event.status).toLowerCase(); return { status: (eventStatus === 'dispatched' ? 'delivery' : eventStatus) as Order['status'], label: eventStatus.replaceAll('_', ' '), date: String(event.createdAt), description: String(event.note || ''), completed: true }; }), createdAt: String(raw.createdAt), updatedAt: String(raw.updatedAt) };
+        return { id: String(raw.id), requestId: String(raw.requestId), offerId: String(raw.offerId), clientId: '', clientName: 'Marketplace customer', sellerId: '', sellerName: '', sellerShop: '', partName: String(offer.partName), partBrand: String(offer.brand), referenceNumber: String(offer.referenceNumber), condition: String(offer.condition).toLowerCase() as Order['condition'], quantity: Number(offer.quantity), price: Number(offer.price), deliveryCost: Number(offer.deliveryFee), totalAmount: Number(raw.total ?? raw.totalAmount), deliveryMethod: 'unknown' as Order['deliveryMethod'], location: String(request.location || ''), createdAt: String(raw.createdAt) };
       });
       setOrders(mapped); useStore.setState({ orders: mapped }); setError('');
     } catch (cause) { setError(cause instanceof ApiError ? cause.message : 'Unable to load orders.'); }
@@ -34,27 +29,12 @@ export const SellerOrders: React.FC = () => {
   useEffect(() => { void loadOrders(); }, [loadOrders]);
 
   const [search, setSearch] = useState('');
-  const [activeTab, setActiveTab] = useState('all');
   const [sortBy, setSortBy] = useState<'newest' | 'amount'>('newest');
 
   const myOrders = orders;
 
-  const tabs = [
-    { id: 'all', label: 'All Orders', count: myOrders.length },
-    {
-      id: 'active',
-      label: 'Needs Action',
-      count: myOrders.filter(o => ['offer_accepted', 'seller_confirmed', 'preparing', 'ready'].includes(o.status)).length
-    },
-    { id: 'delivery', label: 'Shipped', count: myOrders.filter(o => o.status === 'delivery').length },
-    { id: 'completed', label: 'Completed', count: myOrders.filter(o => o.status === 'completed').length },
-  ];
-
   const filteredOrders = myOrders
     .filter((order) => {
-      if (activeTab === 'active' && !['offer_accepted', 'seller_confirmed', 'preparing', 'ready'].includes(order.status)) return false;
-      if (activeTab !== 'all' && activeTab !== 'active' && order.status !== activeTab) return false;
-
       if (search) {
         const q = search.toLowerCase();
         const matchId = order.id.toLowerCase().includes(q);
@@ -74,16 +54,11 @@ export const SellerOrders: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold text-navy-900">Orders to Fulfill</h1>
+          <h1 className="text-2xl font-extrabold text-navy-900">Orders</h1>
           <p className="text-sm text-text-secondary">
-            Process client orders, update preparation stages, and dispatch parts.
+            Review the orders created from your accepted offers.
           </p>
         </div>
-      </div>
-
-      {/* Tabs */}
-      <div className="card p-2">
-        <Tabs tabs={tabs} activeTab={activeTab} onChange={setActiveTab} />
       </div>
 
       {/* Search & Sort */}
@@ -137,8 +112,7 @@ export const SellerOrders: React.FC = () => {
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-sm font-extrabold text-navy-900">#{order.id}</span>
-                    <StatusBadge status={order.status} />
-                    <span className="text-xs text-text-tertiary">• {formatDate(order.createdAt)}</span>
+                    <span className="text-xs text-text-tertiary">Placed {formatDate(order.createdAt)}</span>
                   </div>
 
                   <p className="text-sm font-bold text-navy-900 mt-1">
@@ -153,14 +127,14 @@ export const SellerOrders: React.FC = () => {
 
               <div className="flex items-center justify-between md:justify-end gap-6 pt-3 md:pt-0 border-t md:border-t-0 border-border">
                 <div className="text-left md:text-right">
-                  <p className="text-[11px] text-text-tertiary uppercase font-semibold">Net Payout</p>
+                  <p className="text-[11px] text-text-tertiary uppercase font-semibold">Order Total</p>
                   <p className="text-base font-extrabold text-navy-900">
                     {formatCurrency(order.totalAmount)}
                   </p>
                 </div>
 
                 <div className="flex items-center gap-1.5 text-accent text-xs font-bold group-hover:translate-x-1 transition-transform">
-                  <span>Manage Fulfillment</span>
+                  <span>View Order Details</span>
                   <ArrowRight size={15} />
                 </div>
               </div>

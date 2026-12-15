@@ -7,7 +7,7 @@ import { z, ZodError } from 'zod';
 import { randomBytes, createHash } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import bcrypt from 'bcryptjs';
-import { Prisma, PartCondition, OfferStatus, OrderStatus, RequestStatus, type InventoryPart } from '@prisma/client';
+import { Prisma, PartCondition, OfferStatus, RequestStatus, type InventoryPart } from '@prisma/client';
 import { prisma } from './db.js';
 import { env, allowedOrigins } from './config/env.js';
 import { requireSeller, requireApprovedSeller } from './middleware/auth.js';
@@ -71,14 +71,14 @@ api.get('/openapi.json', (_req, res) => res.json({
     ['/client/auth/register', ['post']], ['/client/auth/login', ['post']], ['/client/auth/logout', ['post']], ['/client/auth/me', ['get']],
     ['/client/profile', ['patch']], ['/client/categories', ['get']], ['/client/governorates', ['get']], ['/client/requests', ['get', 'post']], ['/client/requests/{requestId}', ['get', 'patch']], ['/client/requests/{requestId}/cancel', ['post']],
     ['/client/offers', ['get']], ['/client/offers/{offerId}/accept', ['post']], ['/client/offers/{offerId}/reject', ['post']], ['/client/offers/{offerId}/conversation', ['post']],
-    ['/client/orders', ['get']], ['/client/orders/{orderId}', ['get']], ['/client/orders/{orderId}/cancel', ['post']], ['/client/conversations', ['get']], ['/client/conversations/{conversationId}/messages', ['get', 'post']],
+    ['/client/orders', ['get']], ['/client/orders/{orderId}', ['get']], ['/client/conversations', ['get']], ['/client/conversations/{conversationId}/messages', ['get', 'post']],
     ['/client/support/conversation', ['get', 'post']], ['/client/support/conversation/messages', ['get', 'post']],
     ['/client/notifications', ['get']], ['/client/notifications/read-all', ['patch']], ['/client/notifications/{notificationId}/read', ['patch']],
     ['/seller/dashboard', ['get']], ['/seller/profile', ['get', 'patch']], ['/seller/inventory', ['get', 'post']],
     ['/seller/inventory/{id}', ['get', 'patch', 'delete']], ['/seller/inventory/{id}/stock', ['post']],
     ['/seller/requests', ['get']], ['/seller/requests/{id}', ['get']], ['/seller/offers', ['get', 'post']],
     ['/seller/offers/{id}', ['get', 'patch']], ['/seller/orders', ['get']], ['/seller/orders/{id}', ['get']],
-    ['/seller/orders/{id}/events', ['post']], ['/seller/sales', ['get']], ['/seller/conversations', ['get']],
+    ['/seller/sales', ['get']], ['/seller/conversations', ['get']],
     ['/seller/conversations/{id}/messages', ['get', 'post']], ['/seller/notifications', ['get']],
     ['/seller/notifications/read-all', ['patch']], ['/seller/notifications/{id}/read', ['patch']],
     ['/host/auth/login', ['post']], ['/host/auth/me', ['get']], ['/host/dashboard', ['get']],
@@ -223,10 +223,8 @@ api.post('/seller/offers', requireApprovedSeller, marketplaceLimiter, async (req
 api.get('/seller/offers/:id', async (req, res, next) => { try { const data = await prisma.offer.findFirst({ where: { id: String(req.params.id), sellerId: sellerId(req) }, include: { request: { select: requestPublicFields } } }); if (!data) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Offer not found.' } }); res.json({ data }); } catch (error) { next(error); } });
 api.patch('/seller/offers/:id', requireApprovedSeller, async (req, res, next) => { try { const { status } = z.object({ status: z.literal(OfferStatus.WITHDRAWN) }).parse(req.body); const result = await prisma.offer.updateMany({ where: { id: String(req.params.id), sellerId: sellerId(req), status: OfferStatus.PENDING, expiresAt: { gt: new Date() } }, data: { status } }); if (!result.count) return res.status(409).json({ error: { code: 'INVALID_TRANSITION', message: 'This offer cannot be withdrawn.' } }); res.json({ data: await prisma.offer.findFirst({ where: { id: String(req.params.id), sellerId: sellerId(req) } }) }); } catch (error) { next(error); } });
 
-const sellerOrderTransitions: Partial<Record<OrderStatus, OrderStatus[]>> = { [OrderStatus.OFFER_ACCEPTED]: [OrderStatus.SELLER_CONFIRMED], [OrderStatus.SELLER_CONFIRMED]: [OrderStatus.PREPARING], [OrderStatus.PREPARING]: [OrderStatus.READY], [OrderStatus.READY]: [OrderStatus.DISPATCHED], [OrderStatus.DISPATCHED]: [OrderStatus.COMPLETED] };
-api.get('/seller/orders', async (req, res, next) => { try { res.json({ data: await prisma.order.findMany({ where: { sellerId: sellerId(req) }, include: { offer: true, request: true, events: { orderBy: { createdAt: 'asc' } } }, orderBy: { createdAt: 'desc' } }) }); } catch (error) { next(error); } });
-api.get('/seller/orders/:id', async (req, res, next) => { try { const data = await prisma.order.findFirst({ where: { id: String(req.params.id), sellerId: sellerId(req) }, include: { offer: true, request: true, events: { orderBy: { createdAt: 'asc' } } } }); if (!data) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Order not found.' } }); res.json({ data }); } catch (error) { next(error); } });
-api.post('/seller/orders/:id/events', requireApprovedSeller, async (req, res, next) => { try { const { status } = z.object({ status: z.nativeEnum(OrderStatus) }).parse(req.body); const result = await prisma.$transaction(async (tx) => { const order = await tx.order.findFirst({ where: { id: String(req.params.id), sellerId: sellerId(req) }, include: { request: { select: { id: true, clientId: true, partName: true } } } }); if (!order) return null; if (!sellerOrderTransitions[order.status]?.includes(status)) throw new Error('INVALID_ORDER_TRANSITION'); const changed = await tx.order.updateMany({ where: { id: order.id, status: order.status }, data: { status } }); if (!changed.count) throw Object.assign(new Error('Another operation changed this order.'), { code: 'ORDER_CONCURRENT_MODIFICATION' }); const updated = await tx.order.findUniqueOrThrow({ where: { id: order.id } }); await tx.orderEvent.create({ data: { orderId: order.id, status } }); if (status === OrderStatus.PREPARING) { const competitors = await tx.offer.findMany({ where: { requestId: order.requestId, id: { not: order.offerId }, status: OfferStatus.PENDING }, select: { id: true, sellerId: true, partName: true } }); if (competitors.length) { await tx.offer.updateMany({ where: { id: { in: competitors.map((offer) => offer.id) }, status: OfferStatus.PENDING }, data: { status: OfferStatus.REJECTED } }); await tx.notification.createMany({ data: competitors.map((offer) => ({ userId: offer.sellerId, type: 'offer_closed', title: 'Request fulfilled', message: `The client moved forward with another offer for ${offer.partName}.`, link: `/seller/offers/${offer.id}` })) }); } await tx.marketplaceRequest.update({ where: { id: order.requestId }, data: { status: RequestStatus.IN_PROGRESS } }); } if (status === OrderStatus.COMPLETED) await tx.marketplaceRequest.update({ where: { id: order.requestId }, data: { status: RequestStatus.COMPLETED } }); if (order.request.clientId) { const updates: Record<string, { title: string; message: string; type: string }> = { SELLER_CONFIRMED: { type: 'order_confirmed', title: 'Seller confirmed your order', message: `The seller confirmed your order for ${order.request.partName}.` }, PREPARING: { type: 'order_preparing', title: 'Order preparation started', message: `The seller started preparing ${order.request.partName}.` }, READY: { type: 'order_ready', title: 'Your order is ready', message: `${order.request.partName} is ready for delivery or pickup.` }, DISPATCHED: { type: 'order_shipped', title: 'Your order was dispatched', message: `${order.request.partName} has been dispatched.` }, COMPLETED: { type: 'order_completed', title: 'Order completed', message: `The seller marked ${order.request.partName} as completed.` } }; const notification = updates[status]; if (notification) await tx.notification.create({ data: { userId: order.request.clientId, ...notification, link: `/client/orders/${order.id}` } }); } return updated; }); if (!result) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Order not found.' } }); res.json({ data: result }); } catch (error) { next(error); } });
+api.get('/seller/orders', async (req, res, next) => { try { res.json({ data: await prisma.order.findMany({ where: { sellerId: sellerId(req) }, include: { offer: true, request: true }, orderBy: { createdAt: 'desc' } }) }); } catch (error) { next(error); } });
+api.get('/seller/orders/:id', async (req, res, next) => { try { const data = await prisma.order.findFirst({ where: { id: String(req.params.id), sellerId: sellerId(req) }, include: { offer: true, request: true } }); if (!data) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Order not found.' } }); res.json({ data }); } catch (error) { next(error); } });
 
 api.get('/seller/dashboard', async (req, res, next) => {
   try {
@@ -234,9 +232,8 @@ api.get('/seller/dashboard', async (req, res, next) => {
     const [
       activeRequests,
       pendingOffers,
-      inProgressOrders,
-      completedOrders,
-      completed,
+      orders,
+      orderValue,
       lowStock,
       recentRequests,
       recentOrders,
@@ -245,12 +242,11 @@ api.get('/seller/dashboard', async (req, res, next) => {
     ] = await Promise.all([
       prisma.marketplaceRequest.count({ where: { status: { in: [RequestStatus.PUBLISHED, RequestStatus.OFFERS_RECEIVED] } } }),
       prisma.offer.count({ where: { sellerId: id, status: OfferStatus.PENDING } }),
-      prisma.order.count({ where: { sellerId: id, status: { in: [OrderStatus.OFFER_ACCEPTED, OrderStatus.SELLER_CONFIRMED, OrderStatus.PREPARING, OrderStatus.READY, OrderStatus.DISPATCHED] } } }),
-      prisma.order.count({ where: { sellerId: id, status: OrderStatus.COMPLETED } }),
-      prisma.order.aggregate({ where: { sellerId: id, status: OrderStatus.COMPLETED }, _sum: { totalAmount: true } }),
+      prisma.order.count({ where: { sellerId: id } }),
+      prisma.order.aggregate({ where: { sellerId: id }, _sum: { totalAmount: true } }),
       prisma.$queryRaw<Array<InventoryPart>>`SELECT * FROM "InventoryPart" WHERE "sellerId" = ${id} AND "isActive" = true AND "stock" <= "minimumStock" ORDER BY "stock" ASC LIMIT 10`,
       prisma.marketplaceRequest.findMany({ where: { status: { in: [RequestStatus.PUBLISHED, RequestStatus.OFFERS_RECEIVED] } }, select: requestPublicFields, orderBy: { createdAt: 'desc' }, take: 5 }),
-      prisma.order.findMany({ where: { sellerId: id, status: { not: OrderStatus.CANCELLED } }, select: { id: true, status: true, totalAmount: true, createdAt: true, offer: { select: { partName: true } } }, orderBy: { createdAt: 'desc' }, take: 5 }),
+      prisma.order.findMany({ where: { sellerId: id }, select: { id: true, totalAmount: true, createdAt: true, offer: { select: { partName: true } } }, orderBy: { createdAt: 'desc' }, take: 5 }),
       prisma.sellerProfile.findUnique({ where: { userId: id }, select: { shopName: true } }),
       prisma.offer.findMany({ where: { sellerId: id }, select: { createdAt: true, request: { select: { createdAt: true } } }, take: 100, orderBy: { createdAt: 'desc' } }),
     ]);
@@ -272,9 +268,8 @@ api.get('/seller/dashboard', async (req, res, next) => {
       data: {
         activeRequests,
         pendingOffers,
-        inProgressOrders,
-        completedOrders,
-        completedRevenueTnd: completed._sum.totalAmount?.toString() ?? '0',
+        orders,
+        orderValueTnd: orderValue._sum.totalAmount?.toString() ?? '0',
         averageResponseTimeHours,
         lowStock,
         recentRequests,
@@ -284,7 +279,7 @@ api.get('/seller/dashboard', async (req, res, next) => {
     });
   } catch (error) { next(error); }
 });
-api.get('/seller/sales', async (req, res, next) => { try { const from = z.coerce.date().optional().parse(req.query.from); const to = z.coerce.date().optional().parse(req.query.to); const where = { sellerId: sellerId(req), status: OrderStatus.COMPLETED, ...(from || to ? { updatedAt: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } } : {}) }; const [count, aggregate, rows] = await Promise.all([prisma.order.count({ where }), prisma.order.aggregate({ where, _sum: { totalAmount: true }, _avg: { totalAmount: true } }), prisma.order.findMany({ where, select: { id: true, totalAmount: true, updatedAt: true, offer: { select: { partName: true } } }, orderBy: { updatedAt: 'desc' }, take: 500 })]); res.json({ data: { completedSales: count, revenueTnd: aggregate._sum.totalAmount?.toString() ?? '0', averageOrderValueTnd: aggregate._avg.totalAmount?.toString() ?? '0', history: rows } }); } catch (error) { next(error); } });
+api.get('/seller/sales', async (req, res, next) => { try { const from = z.coerce.date().optional().parse(req.query.from); const to = z.coerce.date().optional().parse(req.query.to); const where = { sellerId: sellerId(req), ...(from || to ? { createdAt: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } } : {}) }; const [count, aggregate, rows] = await Promise.all([prisma.order.count({ where }), prisma.order.aggregate({ where, _sum: { totalAmount: true }, _avg: { totalAmount: true } }), prisma.order.findMany({ where, select: { id: true, totalAmount: true, createdAt: true, offer: { select: { partName: true } } }, orderBy: { createdAt: 'desc' }, take: 500 })]); res.json({ data: { orders: count, orderValueTnd: aggregate._sum.totalAmount?.toString() ?? '0', averageOrderValueTnd: aggregate._avg.totalAmount?.toString() ?? '0', history: rows } }); } catch (error) { next(error); } });
 
 api.get('/seller/profile', async (req, res, next) => { try { res.json({ data: await prisma.sellerProfile.findUnique({ where: { userId: sellerId(req) }, include: { user: { select: { email: true, phone: true } } } }) }); } catch (error) { next(error); } });
 api.patch('/seller/profile', async (req, res, next) => { try { const data = z.object({ name: z.string().trim().min(1).max(100).optional(), shopName: z.string().trim().min(1).max(120).optional(), legalName: z.string().max(160).nullable().optional(), commercialName: z.string().max(160).nullable().optional(), taxIdentifier: z.string().max(80).nullable().optional(), address: z.string().max(300).nullable().optional(), city: z.string().max(100).nullable().optional(), governorate: z.string().max(100).nullable().optional(), businessHours: z.string().max(300).nullable().optional(), businessPhone: phoneSchema, businessEmail: emailSchema.optional(), supportedMakes: z.array(z.string().max(80)).max(100).optional(), specialties: z.array(z.string().max(80)).max(100).optional(), paymentTerms: z.array(z.string().max(80)).max(30).optional(), description: z.string().max(4000).optional() }).parse(req.body); res.json({ data: await prisma.sellerProfile.update({ where: { userId: sellerId(req) }, data }) }); } catch (error) { next(error); } });
@@ -293,7 +288,7 @@ api.get('/seller/notifications', async (req, res, next) => { try { const unreadO
 api.patch('/seller/notifications/read-all', async (req, res, next) => { try { const result = await prisma.notification.updateMany({ where: { userId: sellerId(req), readAt: null }, data: { readAt: new Date() } }); res.json({ data: { updated: result.count } }); } catch (error) { next(error); } });
 api.patch('/seller/notifications/:id/read', async (req, res, next) => { try { const result = await prisma.notification.updateMany({ where: { id: String(req.params.id), userId: sellerId(req), readAt: null }, data: { readAt: new Date() } }); if (!result.count) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Notification not found.' } }); res.status(204).end(); } catch (error) { next(error); } });
 
-api.get('/seller/conversations', requireApprovedSeller, async (req, res, next) => { try { res.json({ data: await prisma.conversation.findMany({ where: { participants: { some: { userId: sellerId(req) } } }, include: { request: { select: { id: true, partName: true } }, order: { select: { id: true, status: true } }, messages: { orderBy: { createdAt: 'desc' }, take: 1 }, participants: { select: { userId: true } } }, orderBy: { createdAt: 'desc' }, take: 100 }) }); } catch (error) { next(error); } });
+api.get('/seller/conversations', requireApprovedSeller, async (req, res, next) => { try { res.json({ data: await prisma.conversation.findMany({ where: { participants: { some: { userId: sellerId(req) } } }, include: { request: { select: { id: true, partName: true } }, order: { select: { id: true } }, messages: { orderBy: { createdAt: 'desc' }, take: 1 }, participants: { select: { userId: true } } }, orderBy: { createdAt: 'desc' }, take: 100 }) }); } catch (error) { next(error); } });
 api.get('/seller/conversations/:id/messages', requireApprovedSeller, async (req, res, next) => { try { const allowed = await prisma.conversationParticipant.findUnique({ where: { conversationId_userId: { conversationId: String(req.params.id), userId: sellerId(req) } } }); if (!allowed) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Conversation not found.' } }); res.json({ data: await prisma.message.findMany({ where: { conversationId: String(req.params.id) }, orderBy: { createdAt: 'asc' }, take: 500 }) }); } catch (error) { next(error); } });
 api.post('/seller/conversations/:id/messages', requireApprovedSeller, marketplaceLimiter, async (req, res, next) => { try { const { body } = z.object({ body: z.string().trim().min(1).max(4000) }).parse(req.body); const conversationId = String(req.params.id); const allowed = await prisma.conversationParticipant.findUnique({ where: { conversationId_userId: { conversationId, userId: sellerId(req) } } }); if (!allowed) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Conversation not found.' } }); if (await messageContactPolicyViolation(body)) return res.status(422).json(contactPolicyError); res.status(201).json({ data: await prisma.message.create({ data: { conversationId, senderId: sellerId(req), body } }) }); } catch (error) { next(error); } });
 
@@ -304,9 +299,7 @@ app.use((error: unknown, req: express.Request, res: express.Response, _next: exp
   if (error instanceof Error && (error as Error & { type?: string }).type === 'entity.too.large') return res.status(413).json(req.path.startsWith('/api/v1/client/request-photos') ? { error: { code: 'IMAGE_TOO_LARGE', message: 'Each photo must be 5 MB or smaller.' } } : { error: { code: 'DOCUMENT_TOO_LARGE', message: 'Each document must be 10 MB or smaller.' } });
   if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') return res.status(409).json({ error: { code: 'CONFLICT', message: 'A record with those details already exists.' } });
   if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') return res.status(409).json({ error: { code: 'CONCURRENT_MODIFICATION', message: 'Another operation changed this record. Refresh and try again.' } });
-  if (error instanceof Error && (error as Error & { code?: string }).code === 'ORDER_CONCURRENT_MODIFICATION') return res.status(409).json({ error: { code: 'CONCURRENT_MODIFICATION', message: 'Another operation changed this order. Refresh and try again.' } });
   if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Record not found.' } });
-  if (error instanceof Error && error.message === 'INVALID_ORDER_TRANSITION') return res.status(409).json({ error: { code: 'INVALID_TRANSITION', message: 'This order status transition is not allowed.' } });
   if (error instanceof Error && (error as Error & { code?: string }).code === 'INVALID_REQUEST_PHOTO') return res.status(422).json({ error: { code: 'INVALID_REQUEST_PHOTO', message: 'One or more photos are invalid, expired, or already attached to another request.' } });
   if (error instanceof Error && (error as Error & { code?: string }).code === 'CANCELLATION_REASON_REQUIRED') return res.status(422).json({ error: { code: 'CANCELLATION_REASON_REQUIRED', message: error.message } });
   if (error instanceof Error && error.message === 'DUPLICATE_ACTIVE_OFFER') return res.status(409).json({ error: { code: 'DUPLICATE_OFFER', message: 'You already have an active offer for this request.' } });

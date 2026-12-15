@@ -90,7 +90,6 @@ integration('Client isolation and competing offer acceptance', () => {
     await agentA.post(`/api/v1/client/offers/${offerB}/reject`).expect(409);
     await agentA.post(`/api/v1/client/requests/${requestB}/cancel`).expect(409);
     await agentA.get(`/api/v1/client/orders/${orderB}`).expect(404);
-    await agentA.post(`/api/v1/client/orders/${orderB}/cancel`).expect(409);
     const ownOrders = await agentA.get('/api/v1/client/orders').expect(200);
     expect(ownOrders.body.data).toHaveLength(0);
     const ownConversations = await agentA.get('/api/v1/client/conversations').expect(200);
@@ -243,7 +242,7 @@ integration('Client isolation and competing offer acceptance', () => {
     }
   });
 
-  it('keeps competing offers while a selected order is provisional, then reopens them if cancelled', async () => {
+  it('keeps the accepted order record while leaving fulfillment outside the marketplace workflow', async () => {
     const responses = await Promise.all([
       agentA.post(`/api/v1/client/offers/${offerA1}/accept`),
       agentA.post(`/api/v1/client/offers/${offerA2}/accept`),
@@ -263,13 +262,10 @@ integration('Client isolation and competing offer acceptance', () => {
     expect(pendingOffers).toHaveLength(1);
     expect(marketplaceRequest.status).toBe('OFFER_ACCEPTED');
     await agentA.post(`/api/v1/client/requests/${requestA}/cancel`).expect(409);
-    await agentA.post(`/api/v1/client/orders/${orders[0].id}/cancel`).expect(200);
-    const reopened = await prisma.marketplaceRequest.findUniqueOrThrow({ where: { id: requestA } });
-    expect(reopened.status).toBe('OFFERS_RECEIVED');
     expect((await prisma.offer.findUniqueOrThrow({ where: { id: acceptedOffers[0].id } })).status).toBe('ACCEPTED');
     expect((await prisma.offer.findUniqueOrThrow({ where: { id: pendingOffers[0].id } })).status).toBe('PENDING');
-    await agentA.post(`/api/v1/client/offers/${pendingOffers[0].id}/accept`).expect(201);
-    expect(await prisma.order.count({ where: { requestId: requestA, status: { not: 'CANCELLED' } } })).toBe(1);
+    await agentA.post(`/api/v1/client/offers/${pendingOffers[0].id}/accept`).expect(409);
+    expect(await prisma.order.count({ where: { requestId: requestA } })).toBe(1);
   });
 
   it('expires stale offers and sends a single reminder before expiry without deleting history', async () => {

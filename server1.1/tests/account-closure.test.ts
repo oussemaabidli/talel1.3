@@ -26,7 +26,7 @@ function app() {
   return instance;
 }
 
-async function makeClosureRequest(role: 'CLIENT' | 'SELLER', blockers: Array<{ id: string; status: string }>) {
+async function makeClosureRequest(role: 'CLIENT' | 'SELLER') {
   const userId = `${role.toLowerCase()}-1`;
   const challengeId = `step-up-${role.toLowerCase()}`;
   const credential = await hashPassword('Valid Current Password 2026!');
@@ -40,10 +40,8 @@ async function makeClosureRequest(role: 'CLIENT' | 'SELLER', blockers: Array<{ i
   const hostNotification = vi.fn(async () => ({}));
   const stepUpConsume = vi.fn(async () => ({ count: 1 }));
   const audit = vi.fn(async () => ({}));
-  const orderFind = vi.fn(async () => blockers);
   const tx = {
     authChallenge: { updateMany: stepUpConsume },
-    order: { findMany: orderFind },
     supportCase: { findMany: vi.fn(async () => []) },
     marketplaceRequest: { findMany: vi.fn(async () => []) },
     accountClosureRequest: { create: closureCreate },
@@ -78,25 +76,24 @@ async function makeClosureRequest(role: 'CLIENT' | 'SELLER', blockers: Array<{ i
 describe('account closure decisions', () => {
   beforeEach(() => vi.mocked(getPrismaClient).mockReset());
 
-  it('keeps a Client active and returns a visible blocker result for current obligations', async () => {
-    const result = await makeClosureRequest('CLIENT', [{ id: 'order-1', status: 'IN_PROGRESS' }]);
+  it('allows Client closure when no request or support blockers exist', async () => {
+    const result = await makeClosureRequest('CLIENT');
 
     expect(result.response.status).toBe(200);
     expect(result.response.body.data).toMatchObject({
-      status: 'BLOCKED',
-      blockers: [{ type: 'ACTIVE_ORDER', id: 'order-1', status: 'IN_PROGRESS' }],
+      status: 'COMPLETED',
+      blockers: [],
     });
-    expect(result.closureCreate).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'BLOCKED' }) }));
-    expect(result.updateIdentity).not.toHaveBeenCalled();
+    expect(result.closureCreate).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'COMPLETED' }) }));
+    expect(result.updateIdentity).toHaveBeenCalledOnce();
     expect(result.stepUpConsume).toHaveBeenCalledOnce();
   });
 
-  it('routes Seller closure with active orders to Host coordination instead of blocking it', async () => {
-    const result = await makeClosureRequest('SELLER', [{ id: 'seller-order-1', status: 'READY' }]);
+  it('routes Seller closure to Host coordination without order-status blockers', async () => {
+    const result = await makeClosureRequest('SELLER');
 
     expect(result.response.status).toBe(202);
-    expect(result.response.body.data).toMatchObject({ status: 'PENDING_HOST_REVIEW' });
-    expect(result.response.body.data.blockers).toContainEqual({ type: 'ACTIVE_ORDER', id: 'seller-order-1', status: 'READY' });
+    expect(result.response.body.data).toMatchObject({ status: 'PENDING_HOST_REVIEW', blockers: [] });
     expect(result.closureCreate).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'PENDING_HOST_REVIEW' }) }));
     expect(result.hostNotification).toHaveBeenCalledOnce();
     expect(result.updateIdentity).not.toHaveBeenCalled();
@@ -104,14 +101,14 @@ describe('account closure decisions', () => {
 });
 
 describe('Seller closure blocker snapshots', () => {
-  it('treats order order as irrelevant but detects added, removed, or changed open orders', () => {
+  it('detects added, removed, or changed request and support blockers', () => {
     const reviewed = [
-      { type: 'ACTIVE_ORDER', id: 'order-2', status: 'READY' },
-      { type: 'ACTIVE_ORDER', id: 'order-1', status: 'IN_PROGRESS' },
+      { type: 'PENDING_CLIENT_REQUEST', id: 'request-2', status: 'OFFERS_RECEIVED' },
+      { type: 'UNRESOLVED_SUPPORT', id: 'case-1', status: 'OPEN' },
     ];
     expect(closureBlockersChanged(reviewed, [...reviewed].reverse())).toBe(false);
-    expect(closureBlockersChanged(reviewed, [...reviewed, { type: 'ACTIVE_ORDER', id: 'order-3', status: 'READY' }])).toBe(true);
-    expect(closureBlockersChanged(reviewed, [{ type: 'ACTIVE_ORDER', id: 'order-2', status: 'COMPLETED' }])).toBe(true);
+    expect(closureBlockersChanged(reviewed, [...reviewed, { type: 'UNRESOLVED_SUPPORT', id: 'case-2', status: 'IN_PROGRESS' }])).toBe(true);
+    expect(closureBlockersChanged(reviewed, [{ type: 'PENDING_CLIENT_REQUEST', id: 'request-2', status: 'CANCELLED' }])).toBe(true);
     expect(closureBlockersChanged(null, [])).toBe(true);
   });
 });

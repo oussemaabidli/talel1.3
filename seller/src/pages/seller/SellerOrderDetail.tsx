@@ -3,14 +3,9 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useStore } from '../../store/useStore';
 import { SellerVerificationNotice } from '../../components/SellerVerificationNotice';
 import { api, ApiError } from '../../api/client';
-import { StatusBadge, ConfirmModal } from '../../components/ui';
 import { formatCurrency, formatDate, formatDateTime } from '../../utils/helpers';
-import type { OrderStatus, Message, Order, Conversation } from '../../types';
-import {
-  ChevronLeft, CheckCircle2, Circle, Clock, Truck,
-  Package, Box, Send, MessageSquare, AlertCircle,
-  ArrowRight, ShieldCheck
-} from 'lucide-react';
+import type { Message, Order, Conversation } from '../../types';
+import { ChevronLeft, Send, MessageSquare, AlertCircle } from 'lucide-react';
 
 export const SellerOrderDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -23,7 +18,6 @@ export const SellerOrderDetail: React.FC = () => {
   const [loading, setLoading] = useState(true);
 
   const [messageInput, setMessageInput] = useState('');
-  const [confirmStatusModal, setConfirmStatusModal] = useState<OrderStatus | null>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -32,9 +26,7 @@ export const SellerOrderDetail: React.FC = () => {
         const raw = orderResult.data;
         const offer = raw.offer as Record<string, unknown>;
         const request = raw.request as Record<string, unknown>;
-        const events = (raw.events as Array<Record<string, unknown>>) || [];
-        const status = String(raw.status).toLowerCase();
-        const mapped: Order = { id: String(raw.id), requestId: String(raw.requestId), offerId: String(raw.offerId), clientId: '', clientName: 'Marketplace customer', sellerId: '', sellerName: '', sellerShop: '', partName: String(offer.partName), partBrand: String(offer.brand), referenceNumber: String(offer.referenceNumber), condition: String(offer.condition).toLowerCase() as Order['condition'], quantity: Number(offer.quantity), price: Number(offer.price), deliveryCost: Number(offer.deliveryFee), totalAmount: Number(raw.total ?? raw.totalAmount), deliveryMethod: 'unknown', location: String(request.location || ''), status: (status === 'dispatched' ? 'delivery' : status) as OrderStatus, timeline: events.map((event) => { const itemStatus = String(event.toState ?? event.status).toLowerCase(); return { status: (itemStatus === 'dispatched' ? 'delivery' : itemStatus) as OrderStatus, label: itemStatus.replaceAll('_', ' '), date: String(event.createdAt), description: String(event.note || ''), completed: true }; }), createdAt: String(raw.createdAt), updatedAt: String(raw.updatedAt) };
+        const mapped: Order = { id: String(raw.id), requestId: String(raw.requestId), offerId: String(raw.offerId), clientId: '', clientName: 'Marketplace customer', sellerId: '', sellerName: '', sellerShop: '', partName: String(offer.partName), partBrand: String(offer.brand), referenceNumber: String(offer.referenceNumber), condition: String(offer.condition).toLowerCase() as Order['condition'], quantity: Number(offer.quantity), price: Number(offer.price), deliveryCost: Number(offer.deliveryFee), totalAmount: Number(raw.total ?? raw.totalAmount), deliveryMethod: 'unknown', location: String(request.location || ''), createdAt: String(raw.createdAt) };
         const rawConversation = conversationResult.data.find((item) => item.orderId === id);
         let mappedConversation: Conversation | undefined;
         if (rawConversation) {
@@ -45,7 +37,7 @@ export const SellerOrderDetail: React.FC = () => {
       }).catch((error) => {
         setOrder(null);
         setConversation(undefined);
-        setLoadError(error instanceof ApiError ? error.message : 'Could not load the latest order state. Check your connection and retry.');
+        setLoadError(error instanceof ApiError ? error.message : 'Could not load order details. Check your connection and retry.');
       }).finally(() => setLoading(false));
   }, [id, isSellerVerified]);
 
@@ -61,20 +53,6 @@ export const SellerOrderDetail: React.FC = () => {
       </div>
     );
   }
-
-  const handleAdvanceStatus = async (nextStatus: OrderStatus) => {
-    if (!isSellerVerified) return;
-    try {
-      const status = nextStatus === 'delivery' ? 'DISPATCHED' : nextStatus.toUpperCase();
-      const result = await api.post<{ data: { status: string; updatedAt: string } }>(`/seller/orders/${order.id}/events`, { status });
-      setOrder({ ...order, status: nextStatus, updatedAt: result.data.updatedAt, timeline: [...order.timeline.filter((event) => event.status !== nextStatus), { status: nextStatus, label: nextStatus.replace('_', ' '), date: result.data.updatedAt, description: '', completed: true }] });
-      useStore.setState((state) => ({ orders: state.orders.map((item) => item.id === order.id ? { ...item, status: nextStatus, updatedAt: result.data.updatedAt } : item) }));
-      addToast('success', `Order #${order.id} status updated to: ${nextStatus.replace('_', ' ')}`);
-      setConfirmStatusModal(null);
-    } catch (error) {
-      addToast('error', error instanceof ApiError ? error.message : 'Order status was not confirmed by the server. Reload the order before retrying.');
-    }
-  };
 
   const handleSendMessage = (e: React.FormEvent) => {
     e.preventDefault();
@@ -153,118 +131,16 @@ export const SellerOrderDetail: React.FC = () => {
         </button>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-extrabold text-navy-900">
-              Fulfill Order #{order.id}
-            </h1>
-            <StatusBadge status={order.status} />
+            <h1 className="text-2xl font-extrabold text-navy-900">Order #{order.id}</h1>
           </div>
 
           <span className="text-xs text-text-secondary">
-            Placed on {formatDate(order.createdAt)}
+            Placed {formatDate(order.createdAt)}
           </span>
         </div>
       </div>
 
       {!isSellerVerified && <SellerVerificationNotice />}
-
-      {/* Interactive Status Progression Action Bar */}
-      <div className="card p-5 bg-gradient-to-r from-blue-50/60 to-white border-blue-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <span className="text-[11px] font-bold text-accent uppercase tracking-wider">
-            Fulfillment Stage Control
-          </span>
-          <p className="text-sm font-bold text-navy-900 mt-0.5">
-            Current Status: <span className="capitalize">{order.status.replace('_', ' ')}</span>
-          </p>
-        </div>
-
-        {/* Action Buttons depending on status */}
-        <div className="flex flex-wrap items-center gap-2">
-          {isSellerVerified && <>
-          {order.status === 'offer_accepted' && (
-            <button
-              onClick={() => setConfirmStatusModal('seller_confirmed')}
-              className="btn-primary text-xs py-2 px-4 flex items-center gap-1.5"
-            >
-              <CheckCircle2 size={16} /> Confirm Order Receipt
-            </button>
-          )}
-
-          {order.status === 'seller_confirmed' && (
-            <button
-              onClick={() => setConfirmStatusModal('preparing')}
-              className="btn-accent text-xs py-2 px-4 flex items-center gap-1.5"
-            >
-              <Box size={16} /> Start Preparing & Packaging
-            </button>
-          )}
-
-          {order.status === 'preparing' && (
-            <button
-              onClick={() => setConfirmStatusModal('ready')}
-              className="btn-accent text-xs py-2 px-4 flex items-center gap-1.5"
-            >
-              <CheckCircle2 size={16} /> Mark Ready for Pickup / Carrier
-            </button>
-          )}
-
-          {order.status === 'ready' && (
-            <button
-              onClick={() => setConfirmStatusModal('delivery')}
-              className="btn-accent text-xs py-2 px-4 flex items-center gap-1.5"
-            >
-              <Truck size={16} /> Dispatch / Mark as Shipped
-            </button>
-          )}
-
-          {order.status === 'delivery' && (
-            <button
-              onClick={() => setConfirmStatusModal('completed')}
-              className="btn-primary text-xs py-2 px-4 flex items-center gap-1.5"
-            >
-              <CheckCircle2 size={16} /> Complete Order & Release Payout
-            </button>
-          )}
-
-          {order.status === 'completed' && (
-            <span className="px-3 py-1.5 rounded-lg bg-green-100 text-green-800 text-xs font-bold flex items-center gap-1.5">
-              <CheckCircle2 size={15} /> Order Successfully Completed
-            </span>
-          )}
-          </>}
-        </div>
-      </div>
-
-      {/* Visual Timeline Stepper */}
-      <div className="card p-6">
-        <h2 className="text-xs font-bold text-navy-900 uppercase tracking-wider mb-6">
-          Order Timeline
-        </h2>
-
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 text-center">
-          {order.timeline.map((step) => (
-            <div key={step.status} className="flex flex-col items-center">
-              <div
-                className={`w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs ${
-                  step.completed
-                    ? 'bg-primary text-white shadow-sm'
-                    : 'bg-slate-100 text-slate-400 border border-border'
-                }`}
-              >
-                {step.completed ? <CheckCircle2 size={16} /> : <Circle size={14} />}
-              </div>
-              <span className={`text-[11px] font-bold mt-2 ${
-                step.completed ? 'text-navy-900' : 'text-text-tertiary'
-              }`}>
-                {step.label}
-              </span>
-              <span className="text-[10px] text-text-secondary mt-0.5">
-                {step.date ? formatDate(step.date) : 'Pending'}
-              </span>
-            </div>
-          ))}
-        </div>
-      </div>
 
       {/* Two Column Grid: Details & Contextual Order Chat */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -303,7 +179,7 @@ export const SellerOrderDetail: React.FC = () => {
             </div>
 
             <div className="pt-3 border-t border-border flex items-baseline justify-between">
-              <span className="text-xs font-semibold text-text-secondary">Total Payout:</span>
+              <span className="text-xs font-semibold text-text-secondary">Order Total:</span>
               <span className="text-xl font-extrabold text-navy-900">
                 {formatCurrency(order.totalAmount)}
               </span>
@@ -366,7 +242,7 @@ export const SellerOrderDetail: React.FC = () => {
             {conversation ? <form onSubmit={handleSendMessage} className="pt-3 border-t border-border flex gap-2">
               <input
                 type="text"
-                placeholder="Message buyer regarding fulfillment..."
+              placeholder="Message buyer about this order..."
                 value={messageInput}
                 onChange={(e) => setMessageInput(e.target.value)}
                 className="input-field text-xs py-2 flex-1"
@@ -380,16 +256,6 @@ export const SellerOrderDetail: React.FC = () => {
         </div>
       </div>
 
-      {/* Confirmation Modal for Status Progressions */}
-      <ConfirmModal
-        isOpen={!!confirmStatusModal}
-        onClose={() => setConfirmStatusModal(null)}
-        onConfirm={() => confirmStatusModal && handleAdvanceStatus(confirmStatusModal)}
-        title="Update Order Fulfillment Status"
-        message={`Are you sure you want to transition this order to "${confirmStatusModal?.replace('_', ' ')}"? This change will be recorded in the order history.`}
-        confirmText="Confirm Status Update"
-        variant="primary"
-      />
     </div>
   );
 };

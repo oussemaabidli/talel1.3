@@ -45,19 +45,30 @@ export function installTalelActivityHeartbeat(apiBase: string, endpoint: TalelAc
   return () => events.forEach((name) => window.removeEventListener(name, onActivity, options));
 }
 
-function talelAuthApiBase(authBase: string): string {
+export function centralAuthApiBase(authBase: string): string {
   return new URL('/api/v1', new URL(authBase, window.location.origin)).toString().replace(/\/$/, '');
 }
 
-export async function logoutTalelSessions(authBase: string, logoutApplication: () => Promise<unknown>): Promise<void> {
-  const authLogout = fetch(`${talelAuthApiBase(authBase)}/sso/logout`, {
-    method: 'POST', credentials: 'include', cache: 'no-store',
-  }).then((response) => {
-    if (!response.ok) throw new Error('Talel sign-out could not be completed.');
-  });
-  const results = await Promise.allSettled([logoutApplication(), authLogout]);
-  const authResult = results[1];
-  if (authResult.status === 'rejected') throw authResult.reason;
+export async function signOutEverywhere(apiBase: string, application?: TalelApplication, centralApiBase?: string): Promise<void> {
+  const apiBases = [...new Set([apiBase, centralApiBase ?? ''].map((base) => {
+    const trimmed = base.trim();
+    if (!trimmed) return '';
+    return typeof window === 'undefined'
+      ? trimmed.replace(/\/+$/, '')
+      : new URL(trimmed, window.location.origin).toString().replace(/\/+$/, '');
+  }).filter(Boolean))];
+  if (!apiBases.length) throw new Error('Talel sign-out could not be completed.');
+  const workspaceQuery = application ? `?application=${encodeURIComponent(application)}` : '';
+  let logoutFailed = false;
+  for (const base of apiBases) {
+    try {
+      const response = await fetch(`${base}/sso/logout${workspaceQuery}`, {
+        method: 'POST', credentials: 'include', cache: 'no-store',
+      });
+      if (!response.ok) logoutFailed = true;
+    } catch { logoutFailed = true; }
+  }
+  if (logoutFailed) throw new Error('Talel sign-out could not be completed.');
 }
 
 export async function beginTalelSso(clientId: TalelApplication, authBase: string, options: { mode?: 'login' | 'register'; role?: 'CLIENT' | 'SELLER' } = {}, appBasePath = '/'): Promise<void> {
@@ -68,7 +79,7 @@ export async function beginTalelSso(clientId: TalelApplication, authBase: string
   const challenge = await pkceChallenge(verifier);
   const pending: PendingAuthorization = { state, nonce, verifier, clientId, redirectUri };
   sessionStorage.setItem(pendingKey(clientId), JSON.stringify(pending));
-  const authApiBase = talelAuthApiBase(authBase);
+  const authApiBase = centralAuthApiBase(authBase);
   const authorize = new URL(`${authApiBase}/sso/authorize`);
   authorize.searchParams.set('response_type', 'code');
   authorize.searchParams.set('client_id', clientId);

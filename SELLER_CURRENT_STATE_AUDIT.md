@@ -3,6 +3,8 @@
 **Investigation date:** 20 November 2026  
 **Scope:** `seller/` source and the server routes called by it. Read-only inspection; no application source was changed. The only deliverable created is this report.
 
+**Current-state update (2026-12-14):** The fulfillment status and timeline controls described in this historical snapshot have since been removed from the Client, Seller, and Admin apps, APIs, and Prisma schemas. Current order records represent accepted offers and do not track delivery progress.
+
 ## Executive summary
 
 The checked-in Seller frontend is a React 19 + TypeScript + Vite application with real cookie-authenticated integration to `server1.1` (as stated by `seller/README.md` and visible in `seller/src/api/client.ts`). It is not currently an all-mock prototype. Seller registration, login, seller profile, requests, offer submission and price editing/withdrawal, order viewing/status updates, inventory CRUD/stock adjustment, dashboard/sales reports, messaging, notifications, and verification-document upload all have frontend API calls and corresponding server route implementations.

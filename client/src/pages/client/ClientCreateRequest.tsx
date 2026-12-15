@@ -233,7 +233,7 @@ export const ClientCreateRequest: React.FC = () => {
   };
 
   const possibleDuplicates = requests.filter((request) => {
-    if (!['published', 'offers_received', 'offer_accepted', 'in_progress'].includes(request.status)) return false;
+    if (!['published', 'offers_received', 'offer_accepted'].includes(request.status)) return false;
     const samePart = request.partName.trim().toLocaleLowerCase() === partName.trim().toLocaleLowerCase();
     const sameVehicle = request.vehicle.brand.trim().toLocaleLowerCase() === customVehicle.brand.trim().toLocaleLowerCase()
       && request.vehicle.model.trim().toLocaleLowerCase() === customVehicle.model.trim().toLocaleLowerCase();

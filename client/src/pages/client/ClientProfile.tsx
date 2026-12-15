@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 
 export const ClientProfile: React.FC = () => {
-  const { currentClient, requests, orders, updateClient, addToast } = useStore();
+  const { currentClient, requests, updateClient, addToast } = useStore();
   const mutationGate = useRef(createMutationGate()).current;
   const [isSaving, setIsSaving] = useState(false);
 
@@ -66,16 +66,14 @@ export const ClientProfile: React.FC = () => {
   const handleDeleteVehicle = async (vehicleId: string) => {
     const vehicle = currentClient.savedVehicles.find((item) => item.id === vehicleId);
     if (!vehicle) return;
-    const activeStatuses = ['published', 'offers_received', 'offer_accepted', 'in_progress'];
+    const activeStatuses = ['published', 'offers_received', 'offer_accepted'];
     const possibleLinks = requests.filter((request) => activeStatuses.includes(request.status)
       && request.vehicle.brand.toLocaleLowerCase() === vehicle.brand.toLocaleLowerCase()
       && request.vehicle.model.toLocaleLowerCase() === vehicle.model.toLocaleLowerCase()
       && request.vehicle.year === vehicle.year);
     if (possibleLinks.length) {
       const references = possibleLinks.map((request) => request.id);
-      const linkedOrders = orders.filter((order) => possibleLinks.some((request) => request.id === order.requestId)
-        && !['completed', 'cancelled'].includes(order.status));
-      addToast('error', `Vehicle removal is blocked while active marketplace items may use it. Requests: ${references.join(', ')}${linkedOrders.length ? `; orders: ${linkedOrders.map((order) => order.id).join(', ')}` : ''}.`);
+      addToast('error', `Vehicle removal is blocked while active marketplace requests may use it. Requests: ${references.join(', ')}.`);
       setVehicleToRemove(null);
       return;
     }
@@ -239,7 +237,7 @@ export const ClientProfile: React.FC = () => {
               <button
                 type="button"
                 onClick={() => {
-                  const hasPossibleActiveLink = requests.some((request) => ['published', 'offers_received', 'offer_accepted', 'in_progress'].includes(request.status)
+                  const hasPossibleActiveLink = requests.some((request) => ['published', 'offers_received', 'offer_accepted'].includes(request.status)
                     && request.vehicle.brand.toLocaleLowerCase() === v.brand.toLocaleLowerCase()
                     && request.vehicle.model.toLocaleLowerCase() === v.model.toLocaleLowerCase()
                     && request.vehicle.year === v.year);

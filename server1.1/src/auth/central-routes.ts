@@ -11,10 +11,10 @@ import { createNotificationChannels } from '../notifications/provider.js';
 import { createRateLimiter } from './rate-limit.js';
 import { requireAnyRole } from './authorize.js';
 import { PrismaAuthStore } from './store.js';
-import { readApplicationSessionToken } from './session.js';
+import { clearAllAuthenticationCookies, readApplicationSessionToken } from './session.js';
 import { requireHostStepUp, type HostStepUpScope } from './host-step-up.js';
 import { hostEmergencySigningMessage, verifyHostEmergencySignatures } from './host-emergency.js';
-import { closureBlockersChanged } from './closure.js';
+import { closureBlockersChanged, type ClosureBlocker } from './closure.js';
 
 const loginInput = z.object({ identifier: z.string().trim().min(3).max(254), password: z.string().min(1).max(128) }).strict();
 const otpInput = z.object({ challengeId: z.string().min(1), code: z.string().regex(/^\d{6}$/) }).strict();
@@ -41,6 +41,7 @@ const hostEmergencyCompleteInput = z.object({
   signatures: z.array(z.object({ keyId: z.enum(['OWNER_KEY_1', 'OWNER_KEY_2']), signature: z.string().regex(/^[A-Za-z0-9_-]{86}$/) }).strict()).length(2),
   newPassword: z.string().min(12).max(128),
 }).strict();
+const logoutApplicationInput = z.enum(['CLIENT', 'SELLER', 'ADMIN']);
 const clientRegistration = z.object({ role: z.literal('CLIENT'), email: z.string().trim().email().max(254), phone: z.string().trim().min(8).max(20), password: z.string().min(12).max(128), name: z.string().trim().min(1).max(120) }).strict();
 const sellerRegistration = z.object({ role: z.literal('SELLER'), email: z.string().trim().email().max(254), phone: z.string().trim().min(8).max(20), password: z.string().min(12).max(128), name: z.string().trim().min(1).max(120), shopName: z.string().trim().min(1).max(160), legalName: z.string().trim().max(500).optional(), businessPhone: z.string().trim().max(40).optional(), businessEmail: z.string().trim().email().max(254).optional(), address: z.string().trim().max(500).optional(), city: z.string().trim().max(120).optional(), governorate: z.string().trim().max(120).optional(), postalCode: z.string().trim().max(20).optional(), description: z.string().trim().max(5000).optional() }).strict();
 const exchangeInput = z.object({ client_id: z.enum(['CLIENT', 'SELLER', 'ADMIN']), redirect_uri: z.string().url(), code: z.string().min(32), code_verifier: z.string().min(43).max(128), state: z.string().min(16).max(256), nonce: z.string().min(16).max(256) }).strict();
@@ -67,8 +68,7 @@ function readCookie(request: import('express').Request, name: string): string | 
 }
 
 function clearAuthenticationCookies(response: import('express').Response, config: AppConfig) {
-  const options = { httpOnly: true, secure: config.NODE_ENV === 'production', sameSite: 'lax' as const, path: '/api/v1' };
-  for (const name of ['talel_sso', 'talel_client_session', 'talel_seller_session', 'talel_admin_session', 'talel_device']) response.clearCookie(name, options);
+  clearAllAuthenticationCookies(response, config.NODE_ENV === 'production');
 }
 
 function deliveryReady(config: AppConfig, channel: 'sms' | 'email') {
@@ -1052,10 +1052,9 @@ export function createCentralAuthRouter(config: AppConfig) {
       const result = await prisma.$transaction(async (tx) => {
         const consumed = await tx.authChallenge.updateMany({ where: { id: challenge.id, userId: user.id, purpose: 'SENSITIVE_ACTION', actionScope: 'ACCOUNT_CLOSURE', status: 'SENT', consumedAt: null, expiresAt: { gt: now }, attempts: { lt: 5 } }, data: { status: 'CONSUMED', consumedAt: now, verifiedAt: now } });
         if (!consumed.count) throw new Error('STEP_UP_ALREADY_USED');
-        const activeOrders = await tx.order.findMany({ where: { ...(role === 'CLIENT' ? { clientId: user.id } : { sellerId: user.id }), status: { notIn: ['COMPLETED', 'CANCELLED'] } }, orderBy: { id: 'asc' }, select: { id: true, status: true } });
         const openSupport = role === 'CLIENT' ? await tx.supportCase.findMany({ where: { clientId: user.id, status: { in: ['OPEN', 'IN_PROGRESS'] } }, select: { id: true, status: true } }) : [];
-        const activeRequests = role === 'CLIENT' ? await tx.marketplaceRequest.findMany({ where: { clientId: user.id, status: { notIn: ['COMPLETED', 'CANCELLED'] } }, select: { id: true, status: true } }) : [];
-        const blockers = [...activeOrders.map((item) => ({ type: 'ACTIVE_ORDER', id: item.id, status: item.status })), ...activeRequests.map((item) => ({ type: 'PENDING_CLIENT_REQUEST', id: item.id, status: item.status })), ...openSupport.map((item) => ({ type: 'UNRESOLVED_SUPPORT', id: item.id, status: item.status }))];
+        const activeRequests = role === 'CLIENT' ? await tx.marketplaceRequest.findMany({ where: { clientId: user.id, status: { in: ['PUBLISHED', 'OFFERS_RECEIVED'] } }, select: { id: true, status: true } }) : [];
+        const blockers = [...activeRequests.map((item) => ({ type: 'PENDING_CLIENT_REQUEST', id: item.id, status: item.status })), ...openSupport.map((item) => ({ type: 'UNRESOLVED_SUPPORT', id: item.id, status: item.status }))];
         const status = role === 'SELLER' ? 'PENDING_HOST_REVIEW' as const : blockers.length ? 'BLOCKED' as const : 'COMPLETED' as const;
         const closure = await tx.accountClosureRequest.create({ data: { userId: user.id, status, reason: parsed.data.reason, blockers } });
         if (status === 'COMPLETED') {
@@ -1100,9 +1099,8 @@ export function createCentralAuthRouter(config: AppConfig) {
           return { status: 'REJECTED' as const };
         }
         const user = closure.user;
-        if (user.roles.some(({ role }) => role === 'SELLER')) {
-          const currentOrders = await tx.order.findMany({ where: { sellerId: user.id, status: { notIn: ['COMPLETED', 'CANCELLED'] } }, orderBy: { id: 'asc' }, select: { id: true, status: true } });
-          const currentBlockers = currentOrders.map((item) => ({ type: 'ACTIVE_ORDER', id: item.id, status: item.status }));
+        if (user.roles.some(({ role }) => role === 'SELLER') && Array.isArray(closure.blockers) && closure.blockers.length > 0) {
+          const currentBlockers: ClosureBlocker[] = [];
           if (closureBlockersChanged(closure.blockers, currentBlockers)) {
             await tx.accountClosureRequest.update({ where: { id: closure.id }, data: { blockers: currentBlockers } });
             await tx.auditEvent.create({ data: { actorId: request.auth!.userId, action: 'SELLER_CLOSURE_BLOCKERS_REFRESHED', entityType: 'AccountClosureRequest', entityId: closure.id, details: { previousBlockers: closure.blockers, currentBlockers, reason: parsed.data.reason }, ipAddress: request.ip, userAgent: request.get('User-Agent'), correlationId: request.get('X-Correlation-Id') } });
@@ -1116,7 +1114,7 @@ export function createCentralAuthRouter(config: AppConfig) {
         await tx.accountClosureRequest.update({ where: { id: closure.id }, data: { status: 'COMPLETED', reason: parsed.data.reason, reviewerId: request.auth!.userId, reviewedAt: now, completedAt: now } });
         await tx.notification.create({ data: { userId: user.id, type: 'ACCOUNT_CLOSED', title: 'Business closure completed', message: 'Host completed the Seller business closure request.', link: null } });
         if (user.emailVerifiedAt && deliveryReady(config, 'email').configured && config.NOTIFICATION_ENCRYPTION_KEY) await queueNotification(tx, config, 'email', user.emailNormalized, 'ACCOUNT_CLOSED', { occurredAt: now.toISOString() }, `seller-account-closed:${closure.id}`);
-        await tx.auditEvent.create({ data: { actorId: request.auth!.userId, action: 'SELLER_ACCOUNT_CLOSED', entityType: 'User', entityId: user.id, details: { requestId: closure.id, reason: parsed.data.reason, coordinatedOpenOrders: closure.blockers }, ipAddress: request.ip, userAgent: request.get('User-Agent'), correlationId: request.get('X-Correlation-Id') } });
+        await tx.auditEvent.create({ data: { actorId: request.auth!.userId, action: 'SELLER_ACCOUNT_CLOSED', entityType: 'User', entityId: user.id, details: { requestId: closure.id, reason: parsed.data.reason, blockers: closure.blockers }, ipAddress: request.ip, userAgent: request.get('User-Agent'), correlationId: request.get('X-Correlation-Id') } });
         return { status: 'COMPLETED' as const };
       }, { isolationLevel: 'Serializable' });
       if (!result) { fail(response, 404, 'CLOSURE_NOT_FOUND', 'Pending closure request was not found.'); return; }
@@ -1239,21 +1237,75 @@ export function createCentralAuthRouter(config: AppConfig) {
   });
 
   const logout: RequestHandler = async (request, response) => {
-    const token = readCookie(request, 'talel_sso');
+    const rawApplication = request.query.application;
+    const parsedApplication = rawApplication === undefined ? undefined : logoutApplicationInput.safeParse(rawApplication);
+    if (parsedApplication && !parsedApplication.success) { fail(response, 400, 'VALIDATION_ERROR', 'The workspace sign-out request is invalid.'); return; }
+    const application = parsedApplication?.success ? parsedApplication.data : undefined;
+    const workspaceCookie = application ? `talel_${application.toLowerCase()}_session` : undefined;
+    const candidates = [
+      ...(workspaceCookie ? [{ kind: 'APPLICATION' as const, token: readCookie(request, workspaceCookie), application }] : []),
+      { kind: 'SSO' as const, token: readCookie(request, 'talel_sso') },
+      { kind: 'LEGACY' as const, token: readCookie(request, 'talel_session') },
+      ...(!application ? (['CLIENT', 'SELLER', 'ADMIN'] as const).map((candidateApplication) => ({
+        kind: 'APPLICATION' as const,
+        token: readCookie(request, `talel_${candidateApplication.toLowerCase()}_session`),
+        application: candidateApplication,
+      })) : []),
+    ].filter((candidate): candidate is typeof candidate & { token: string } => Boolean(candidate.token));
     const prisma = db();
-    if (token && prisma) {
+    if (candidates.length > 0 && !prisma) {
+      fail(response, 503, 'AUTH_UNAVAILABLE', 'Sign-out is temporarily unavailable.');
+      return;
+    }
+    if (candidates.length > 0 && prisma) {
       try {
         const now = new Date();
-        await prisma.$transaction(async (tx) => {
-          const session = await tx.ssoSession.findUnique({ where: { tokenHash: hashOpaqueToken(token) }, select: { id: true, userId: true } });
-          if (!session) return;
-          await tx.ssoSession.updateMany({ where: { id: session.id, revokedAt: null }, data: { revokedAt: now } });
-          await tx.session.updateMany({ where: { ssoSessionId: session.id, revokedAt: null }, data: { revokedAt: now } });
-          await tx.auditEvent.create({ data: { actorId: session.userId, action: 'GLOBAL_LOGOUT', entityType: 'SsoSession', entityId: session.id, ipAddress: request.ip, userAgent: request.get('User-Agent') } });
+        const inactivityCutoff = new Date(now.getTime() - config.SESSION_INACTIVITY_DAYS * 86_400_000);
+        let userId: string | undefined;
+        for (const candidate of candidates) {
+          const tokenHash = hashOpaqueToken(candidate.token);
+          if (candidate.kind === 'SSO') {
+            const session = await prisma.ssoSession.findFirst({ where: {
+              tokenHash, revokedAt: null, expiresAt: { gt: now },
+              OR: [{ absoluteExpiresAt: null }, { absoluteExpiresAt: { gt: now } }],
+              lastActivityAt: { gt: inactivityCutoff },
+            }, select: { userId: true } });
+            if (session) { userId = session.userId; break; }
+          } else {
+            const session = await prisma.session.findFirst({ where: {
+              tokenHash, revokedAt: null, expiresAt: { gt: now },
+              OR: [{ absoluteExpiresAt: null }, { absoluteExpiresAt: { gt: now } }],
+              lastActivityAt: { gt: inactivityCutoff },
+              ...(candidate.kind === 'APPLICATION' && candidate.application
+                ? { kind: 'APPLICATION', application: candidate.application }
+                : {}),
+            }, select: { userId: true } });
+            if (session) { userId = session.userId; break; }
+          }
+        }
+        if (userId) await prisma.$transaction(async (tx) => {
+          const revokedApps = await tx.session.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: now } });
+          const revokedSso = await tx.ssoSession.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: now } });
+          const count = revokedApps.count + revokedSso.count;
+          if (count > 0) await tx.auditEvent.create({
+            data: {
+              actorId: userId,
+              action: 'GLOBAL_LOGOUT',
+              entityType: 'User',
+              entityId: userId,
+              details: { sessionsRevoked: count },
+              ipAddress: request.ip,
+              userAgent: request.get('User-Agent'),
+              correlationId: request.get('X-Correlation-Id'),
+            },
+          });
         });
-      } catch { fail(response, 503, 'AUTH_UNAVAILABLE', 'Sign-out is temporarily unavailable.'); return; }
+      } catch {
+        fail(response, 503, 'AUTH_UNAVAILABLE', 'Sign-out is temporarily unavailable.');
+        return;
+      }
     }
-    response.clearCookie('talel_sso', { httpOnly: true, secure: config.NODE_ENV === 'production', sameSite: 'lax', path: '/api/v1' });
+    clearAuthenticationCookies(response, config);
     response.status(204).end();
   };
   router.post('/sso/logout', logout);

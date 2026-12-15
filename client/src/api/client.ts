@@ -67,7 +67,6 @@ export const clientApiRoutes = {
   offerConversation: (id: string) => clientApi<any>(`/client/offers/${encodeURIComponent(id)}/conversation`, { method: 'POST' }),
   orders: async () => (await clientApi<{ items: any[] }>('/client/orders')).items,
   order: (id: string) => clientApi<any>(`/client/orders/${encodeURIComponent(id)}`),
-  cancelOrder: (id: string) => clientApi<any>(`/client/orders/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),
   profile: (input: unknown) => clientApi<any>('/client/profile', { method: 'PATCH', body: JSON.stringify(input) }),
   categories: () => clientApi<Array<{id: string; name: string; description: string; icon: string}>>('/client/categories'),
   governorates: () => clientApi<string[]>('/client/governorates'),

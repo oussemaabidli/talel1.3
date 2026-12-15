@@ -24,8 +24,6 @@ enum RequestStatus {
   PUBLISHED
   OFFERS_RECEIVED
   OFFER_ACCEPTED
-  IN_PROGRESS
-  COMPLETED
   CANCELLED
 }
 
@@ -35,16 +33,6 @@ enum OfferStatus {
   REJECTED
   WITHDRAWN
   EXPIRED
-}
-
-enum OrderStatus {
-  OFFER_ACCEPTED
-  SELLER_CONFIRMED
-  PREPARING
-  READY
-  DISPATCHED
-  COMPLETED
-  CANCELLED
 }
 
 enum SellerVerificationStatus {
@@ -208,7 +196,6 @@ model User {
   verificationActions SellerVerificationEvent[]
   requestActions RequestEvent[]
   offerActions   OfferEvent[]
-  orderActions   OrderEvent[]
   inventoryActions InventoryEvent[]
   closureRequests AccountClosureRequest[] @relation("ClosureOwner")
   reviewedClosures AccountClosureRequest[] @relation("ClosureReviewer")
@@ -729,36 +716,18 @@ model Order {
   sellerId        String
   requestId       String
   offerId         String      @unique
-  status          OrderStatus @default(OFFER_ACCEPTED)
   totalMinor      BigInt
   currency        String      @default("TND")
-  deliveryInfo    String      @default("")
   createdAt       DateTime    @default(now())
-  updatedAt       DateTime    @updatedAt
   client          User        @relation("OrderClient", fields: [clientId], references: [id], onDelete: Restrict)
   seller          User        @relation("OrderSeller", fields: [sellerId], references: [id], onDelete: Restrict)
   request         MarketplaceRequest @relation(fields: [requestId, clientId], references: [id, clientId], onDelete: Restrict)
   offer           Offer       @relation(fields: [offerId, sellerId, requestId], references: [id, sellerId, requestId], onDelete: Restrict)
-  events          OrderEvent[]
   conversations   Conversation[]
 
-  @@index([clientId, status, createdAt])
-  @@index([sellerId, status, createdAt])
+  @@index([clientId, createdAt])
+  @@index([sellerId, createdAt])
   @@unique([offerId, sellerId, requestId])
-}
-
-model OrderEvent {
-  id        String      @id @default(cuid())
-  orderId   String
-  actorId   String?
-  fromState OrderStatus?
-  toState   OrderStatus
-  note      String?
-  createdAt DateTime    @default(now())
-  order     Order       @relation(fields: [orderId], references: [id], onDelete: Restrict)
-  actor     User?       @relation(fields: [actorId], references: [id], onDelete: Restrict)
-
-  @@index([orderId, createdAt])
 }
 
 model InventoryItem {

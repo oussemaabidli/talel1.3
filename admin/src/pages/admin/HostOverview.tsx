@@ -1,21 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useStore } from '../../store/useStore';
-import { StatusBadge, Avatar } from '../../components/ui';
 import { formatCurrency, formatTimeAgo } from '../../utils/helpers';
 import { hostApi } from '../../api/host';
 import {
-  Users, UserCheck, Store, FileText, Package, CheckCircle2,
-  DollarSign, TrendingUp, ArrowRight, Shield, Layers, Activity
+  DollarSign, ArrowRight, Shield, Activity
 } from 'lucide-react';
 import {
   AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer
 } from 'recharts';
 
 type HostDashboard = {
-  users: number; clients: number; sellers: number; requests: number; orders: number; completedOrders: number;
-  nonCancelledOrderValueTnd: string;
-  monthlyOrderValue: Array<{ month: string; orderCount: number; nonCancelledOrderValueTnd: string }>;
+  users: number; clients: number; sellers: number; requests: number; orders: number;
+  orderValueTnd: string;
+  monthlyOrderValue: Array<{ month: string; orderCount: number; orderValueTnd: string }>;
   categories: Array<{ name: string; value: number }>;
   recentOrders: any[];
   recentActivity: any[];
@@ -36,11 +34,10 @@ export const HostOverview: React.FC = () => {
   const totalSellers = dashboard?.sellers ?? 0;
   const totalUsers = dashboard?.users ?? 0;
   const totalOrders = dashboard?.orders ?? 0;
-  const completedOrders = dashboard?.completedOrders ?? 0;
-  const nonCancelledOrderValue = Number(dashboard?.nonCancelledOrderValueTnd ?? 0);
+  const orderValue = Number(dashboard?.orderValueTnd ?? 0);
   const revenueChartData = (dashboard?.monthlyOrderValue ?? []).map((item) => ({
     name: new Date(`${item.month}-01T00:00:00Z`).toLocaleString('en', { month: 'short', year: '2-digit', timeZone: 'UTC' }),
-    value: Number(item.nonCancelledOrderValueTnd),
+    value: Number(item.orderValueTnd),
   }));
   const popularPartsData = (dashboard?.categories ?? []).map((item) => ({ name: item.name, value: item.value }));
   const recentOrders = (dashboard?.recentOrders ?? []).slice(0, 5).map((order) => ({
@@ -49,7 +46,6 @@ export const HostOverview: React.FC = () => {
     clientName: order.clientName,
     sellerShop: order.sellerName,
     totalAmount: Number(order.totalAmount),
-    status: order.status === 'DISPATCHED' ? 'delivery' : String(order.status).toLowerCase(),
     createdAt: order.createdAt,
   }));
   const recentLogs = (dashboard?.recentActivity ?? []).map((log) => ({
@@ -127,17 +123,17 @@ export const HostOverview: React.FC = () => {
         </div>
 
         <div className="stat-card !p-4">
-          <span className="text-[10px] font-bold text-text-secondary uppercase">Completed</span>
-          <p className="text-xl font-extrabold text-navy-900 mt-2">{completedOrders}</p>
-          <span className="text-[10px] text-primary font-semibold">Recorded completed orders</span>
+          <span className="text-[10px] font-bold text-text-secondary uppercase">Recorded Order Value</span>
+          <p className="text-sm font-extrabold text-navy-900 mt-2.5 truncate">{formatCurrency(orderValue)}</p>
+          <span className="text-[10px] text-text-secondary">Not collected payment revenue</span>
         </div>
 
         <div className="stat-card !p-4">
-          <span className="text-[10px] font-bold text-text-secondary uppercase">Non-cancelled order value</span>
+          <span className="text-[10px] font-bold text-text-secondary uppercase">Payment Processing</span>
           <p className="text-sm font-extrabold text-navy-900 mt-2.5 truncate">
-            {formatCurrency(nonCancelledOrderValue)}
+            Not connected
           </p>
-          <span className="text-[10px] text-text-secondary">Not collected payment revenue</span>
+          <span className="text-[10px] text-text-secondary">No payment status is tracked</span>
         </div>
 
         <div className="stat-card !p-4 bg-green-50/50 border-green-200">
@@ -203,7 +199,7 @@ export const HostOverview: React.FC = () => {
         </div>
       </div>
 
-      {/* Bottom Grid: Recent Orders Lifecycle & Platform Audit Logs */}
+      {/* Bottom Grid: Recent Orders & Platform Audit Logs */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Recent Orders Overview */}
         <div className="lg:col-span-7 card p-6">
@@ -224,7 +220,7 @@ export const HostOverview: React.FC = () => {
                   <th className="pb-2.5 px-2">Order</th>
                   <th className="pb-2.5 px-2">Client / Seller</th>
                   <th className="pb-2.5 px-2">Amount</th>
-                  <th className="pb-2.5 px-2">Status</th>
+                  <th className="pb-2.5 px-2">Placed</th>
                   <th className="pb-2.5 px-2 text-right">Action</th>
                 </tr>
               </thead>
@@ -246,9 +242,7 @@ export const HostOverview: React.FC = () => {
                     <td className="py-3 px-2 font-bold text-navy-900">
                       {formatCurrency(ord.totalAmount)}
                     </td>
-                    <td className="py-3 px-2">
-                      <StatusBadge status={ord.status} className="scale-90 origin-left" />
-                    </td>
+                    <td className="py-3 px-2 text-text-secondary">{new Date(ord.createdAt).toLocaleDateString()}</td>
                     <td className="py-3 px-2 text-right">
                       <button
                         onClick={() => navigate('/admin/orders')}

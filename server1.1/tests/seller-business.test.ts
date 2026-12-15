@@ -77,15 +77,15 @@ describe('seller inventory and reporting routes', () => {
     expect(create).toHaveBeenCalledWith({ data: { inventoryItemId: 'item_1', actorId: 'seller_1', quantityDelta: 2, reason: 'SELLER_ADJUSTMENT' } });
   });
 
-  it('validates sales ranges and reports completed order revenue from persistent records', async () => {
-    const findMany = vi.fn(async () => [{ id: 'order_1', totalMinor: 12345n, updatedAt: new Date('2026-10-01T00:00:00Z'), offer: { partName: 'Rotor' } }]);
+  it('validates sales ranges and reports order value from persistent records', async () => {
+    const findMany = vi.fn(async () => [{ id: 'order_1', totalMinor: 12345n, createdAt: new Date('2026-10-01T00:00:00Z'), offer: { partName: 'Rotor' } }]);
     const target = setup({ order: { findMany } });
     const invalid = await request(target.app).get('/api/v1/seller/sales?from=invalid').set('Cookie', target.cookie);
     expect(invalid.status).toBe(400);
     expect(findMany).not.toHaveBeenCalled();
     const response = await request(target.app).get('/api/v1/seller/sales').set('Cookie', target.cookie);
     expect(response.status).toBe(200);
-    expect(response.body.data).toMatchObject({ completedSales: 1, revenueTnd: '12.345', averageOrderValueTnd: '12.345', history: [{ id: 'order_1', totalAmount: '12.345', offer: { partName: 'Rotor' } }] });
-    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { sellerId: 'seller_1', status: 'COMPLETED' } }));
+    expect(response.body.data).toMatchObject({ orderCount: 1, orderValueTnd: '12.345', averageOrderValueTnd: '12.345', history: [{ id: 'order_1', totalAmount: '12.345', offer: { partName: 'Rotor' } }] });
+    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { sellerId: 'seller_1' } }));
   });
 });

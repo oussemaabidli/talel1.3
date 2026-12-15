@@ -239,7 +239,7 @@ clientRouter.post('/requests/:requestId/cancel', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-clientRouter.get('/offers', async (req, res, next) => { try { const data = await prisma.offer.findMany({ where: { request: { clientId: id(req) } }, include: { seller: { select: { id: true, profile: { select: { shopName: true, verificationStatus: true, city: true } } } }, order: { select: { status: true } }, request: { select: { id: true, partName: true, status: true, category: true, vehicleMake: true, vehicleModel: true, vehicleEngine: true, vehicleYear: true, governorate: true, location: true } } }, orderBy: { createdAt: 'desc' } }); res.json({ data }); } catch (e) { next(e); } });
+clientRouter.get('/offers', async (req, res, next) => { try { const data = await prisma.offer.findMany({ where: { request: { clientId: id(req) } }, include: { seller: { select: { id: true, profile: { select: { shopName: true, verificationStatus: true, city: true } } } }, request: { select: { id: true, partName: true, status: true, category: true, vehicleMake: true, vehicleModel: true, vehicleEngine: true, vehicleYear: true, governorate: true, location: true } } }, orderBy: { createdAt: 'desc' } }); res.json({ data }); } catch (e) { next(e); } });
 clientRouter.post('/offers/:offerId/conversation', async (req, res, next) => {
   try {
     const offer = await prisma.offer.findFirst({ where: { id: String(req.params.offerId), request: { clientId: id(req) } }, select: { sellerId: true, requestId: true } });
@@ -260,8 +260,7 @@ clientRouter.post('/offers/:offerId/accept', async (req, res, next) => {
       if (!claimed.count) throw Object.assign(new Error('Another offer was already accepted.'), { status: 409, code: 'OFFER_NOT_ACTIONABLE' });
       const accepted = await tx.offer.updateMany({ where: { id: offer.id, status: 'PENDING' }, data: { status: 'ACCEPTED' } });
       if (!accepted.count) throw Object.assign(new Error('Offer is no longer available.'), { status: 409, code: 'OFFER_NOT_ACTIONABLE' });
-      const created = await tx.order.create({ data: { sellerId: offer.sellerId, requestId: offer.requestId, offerId: offer.id, totalAmount: offer.price.mul(offer.quantity).add(offer.deliveryFee), deliveryInfo: offer.request.location ?? '' }, include: { offer: true } });
-      await tx.orderEvent.create({ data: { orderId: created.id, status: 'OFFER_ACCEPTED', note: 'Offer accepted by client.' } });
+      const created = await tx.order.create({ data: { sellerId: offer.sellerId, requestId: offer.requestId, offerId: offer.id, totalAmount: offer.price.mul(offer.quantity).add(offer.deliveryFee) }, include: { offer: true } });
       const conversation = await tx.conversation.create({ data: { requestId: offer.requestId, orderId: created.id, participants: { create: [{ userId: id(req) }, { userId: offer.sellerId }] } } });
       await tx.notification.create({ data: { userId: offer.sellerId, type: 'offer_accepted', title: 'Offer accepted', message: 'The client accepted your offer.', link: `/seller/orders/${created.id}` } });
       return { ...created, conversationId: conversation.id };
@@ -270,33 +269,15 @@ clientRouter.post('/offers/:offerId/accept', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-clientRouter.get('/orders', async (req, res, next) => { try { const data = await prisma.order.findMany({ where: { request: { clientId: id(req) } }, include: { offer: true, seller: { select: { id: true, profile: { select: { shopName: true } } } }, request: { select: { partName: true, location: true, deliveryMethod: true, quantity: true, governorate: true } }, events: { orderBy: { createdAt: 'asc' } } }, orderBy: { createdAt: 'desc' } }); res.json({ data }); } catch (e) { next(e); } });
-clientRouter.get('/orders/:orderId', async (req, res, next) => { try { const data = await prisma.order.findFirst({ where: { id: String(req.params.orderId), request: { clientId: id(req) } }, include: { offer: true, seller: { select: { id: true, profile: { select: { shopName: true, city: true } } } }, request: true, events: { orderBy: { createdAt: 'asc' } } } }); if (!data) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Order not found.' } }); res.json({ data }); } catch (e) { next(e); } });
-clientRouter.post('/orders/:orderId/cancel', async (req, res, next) => {
-  try {
-    const order = await prisma.$transaction(async tx => {
-      const current = await tx.order.findFirst({ where: { id: String(req.params.orderId), request: { clientId: id(req) }, status: { in: ['OFFER_ACCEPTED','SELLER_CONFIRMED'] } }, select: { id: true, requestId: true, sellerId: true, offerId: true } });
-      if (!current) throw Object.assign(new Error('This order is no longer eligible for cancellation.'), { code: 'ORDER_NOT_CANCELLABLE' });
-      const updated = await tx.order.updateMany({ where: { id: current.id, status: { in: ['OFFER_ACCEPTED','SELLER_CONFIRMED'] } }, data: { status: 'CANCELLED' } });
-      if (!updated.count) throw Object.assign(new Error('This order is no longer eligible for cancellation.'), { code: 'ORDER_NOT_CANCELLABLE' });
-      const alternatives = await tx.offer.count({ where: { requestId: current.requestId, status: 'PENDING', expiresAt: { gt: new Date() } } });
-      const requestStatus = alternatives ? 'OFFERS_RECEIVED' : 'PUBLISHED';
-      await tx.marketplaceRequest.update({ where: { id: current.requestId }, data: { status: requestStatus } });
-      await tx.orderEvent.create({ data: { orderId: current.id, status: 'CANCELLED', note: 'Cancellation requested by client.' } });
-      await tx.notification.create({ data: { userId: current.sellerId, type: 'order_cancelled', title: 'Order cancelled', message: 'The client cancelled this order.', link: `/seller/orders/${current.id}` } });
-      await tx.notification.create({ data: { userId: current.sellerId, type: 'offer_closed', title: 'Accepted offer cancelled', message: 'The client cancelled the order created from your offer.', link: `/seller/offers/${current.offerId}` } });
-      return { ...(await tx.order.findUnique({ where: { id: current.id } }))!, requestStatus };
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
-    res.json({ data: order });
-  } catch (e) { next(e); }
-});
+clientRouter.get('/orders', async (req, res, next) => { try { const data = await prisma.order.findMany({ where: { request: { clientId: id(req) } }, include: { offer: true, seller: { select: { id: true, profile: { select: { shopName: true } } } }, request: { select: { partName: true, location: true, deliveryMethod: true, quantity: true, governorate: true } } }, orderBy: { createdAt: 'desc' } }); res.json({ data }); } catch (e) { next(e); } });
+clientRouter.get('/orders/:orderId', async (req, res, next) => { try { const data = await prisma.order.findFirst({ where: { id: String(req.params.orderId), request: { clientId: id(req) } }, include: { offer: true, seller: { select: { id: true, profile: { select: { shopName: true, city: true } } } }, request: true } }); if (!data) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Order not found.' } }); res.json({ data }); } catch (e) { next(e); } });
 clientRouter.get('/conversations', async (req, res, next) => {
   try {
     const data = await prisma.conversation.findMany({
       where: { type: 'MARKETPLACE', participants: { some: { userId: id(req) } } },
       include: {
         request: { select: { id: true, partName: true } },
-        order: { select: { id: true, status: true } },
+        order: { select: { id: true } },
         participants: { include: { user: { select: { id: true, role: true, clientProfile: { select: { name: true } }, profile: { select: { shopName: true, name: true } } } } } },
         messages: { orderBy: { createdAt: 'desc' }, take: 1 },
       },

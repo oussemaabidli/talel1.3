@@ -96,7 +96,7 @@ Base URL in local development: `http://localhost:4101/api/v1` (`server1.1/`).
 - `/seller/inventory/:id/stock` (`POST`)
 - `/seller/requests` and `/seller/requests/:id` (`GET`)
 - `/seller/offers` (`GET`, `POST`) and `/seller/offers/:id` (`GET`, `PATCH`)
-- `/seller/orders`, `/seller/orders/:id` (`GET`), and `/seller/orders/:id/events` (`POST`)
+- `/seller/orders` and `/seller/orders/:id` (`GET`)
 - `/seller/sales`
 - `/seller/conversations` and `/seller/conversations/:id/messages` (`GET`, `POST`)
 - `/seller/notifications`, `/seller/notifications/read-all`, `/seller/notifications/:id/read`
@@ -193,7 +193,7 @@ The paths below are relative to the monorepo root (`talel/`). `seller/` is the c
 - `src/pages/seller/SellerCreateOffer.tsx` — create offer form.
 - `src/pages/seller/SellerOffers.tsx` — Seller offers.
 - `src/pages/seller/SellerOrders.tsx` — Seller order list.
-- `src/pages/seller/SellerOrderDetail.tsx` — order details and status events.
+- `src/pages/seller/SellerOrderDetail.tsx` — accepted-offer order details and linked conversation.
 - `src/pages/seller/SellerSales.tsx` — Seller sales report.
 - `src/pages/seller/SellerMessages.tsx` — Seller conversations and messages.
 - `src/pages/seller/SellerNotifications.tsx` — Seller notifications.

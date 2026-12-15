@@ -62,3 +62,17 @@ export function setSessionCookie(response: Response, token: string, production: 
 export function clearSessionCookie(response: Response, production: boolean): void {
   response.clearCookie(SESSION_COOKIE, sessionCookieOptions(production, 0));
 }
+
+export function clearAllAuthenticationCookies(response: Response, production: boolean): void {
+  const options: CookieOptions = {
+    httpOnly: true,
+    secure: production,
+    sameSite: 'lax',
+    path: '/api/v1',
+    maxAge: 0,
+  };
+  for (const name of ['talel_sso', 'talel_client_session', 'talel_seller_session', 'talel_admin_session', 'talel_device']) {
+    response.clearCookie(name, options);
+  }
+  response.clearCookie(SESSION_COOKIE, sessionCookieOptions(production, 0));
+}

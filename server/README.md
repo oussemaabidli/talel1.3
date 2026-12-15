@@ -72,7 +72,7 @@ Seller routes (authenticated; commercial routes require verified seller status):
 - `GET|POST /seller/inventory`, `GET|PATCH|DELETE /seller/inventory/:id`, `POST /seller/inventory/:id/stock`
 - `GET /seller/requests`, `GET /seller/requests/:id`
 - `GET|POST /seller/offers`, `GET|PATCH /seller/offers/:id`
-- `GET /seller/orders`, `GET /seller/orders/:id`, `POST /seller/orders/:id/events`
+- `GET /seller/orders`, `GET /seller/orders/:id`
 - `GET /seller/sales`
 - `GET|PATCH /seller/profile`
 - `GET /seller/notifications`, `PATCH /seller/notifications/read-all`, `PATCH /seller/notifications/:id/read`

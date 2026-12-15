@@ -7,8 +7,7 @@ import { isClientResourcePending } from '../../utils/clientDataLoading';
 import { retryClientResource } from '../../utils/clientDataRuntime';
 import { formatTimeAgo } from '../../utils/helpers';
 import {
-  Bell, Check, CheckCheck, Tag, Package,
-  FileText, ArrowRight, AlertCircle
+  Bell, Check, CheckCheck, Tag, ArrowRight
 } from 'lucide-react';
 
 export const ClientNotifications: React.FC = () => {
@@ -28,11 +27,6 @@ export const ClientNotifications: React.FC = () => {
     switch (type) {
       case 'offer_received':
         return <Tag size={16} className="text-purple-600" />;
-      case 'order_confirmed':
-      case 'order_preparing':
-      case 'order_shipped':
-      case 'order_completed':
-        return <Package size={16} className="text-accent" />;
       default:
         return <Bell size={16} className="text-primary" />;
     }
@@ -45,7 +39,7 @@ export const ClientNotifications: React.FC = () => {
         <div>
           <h1 className="text-2xl font-extrabold text-navy-900">Notification Center</h1>
           <p className="text-sm text-text-secondary">
-            Stay informed on incoming quotes, order status advancements, and platform updates.
+            Stay informed about incoming quotes and platform updates.
           </p>
         </div>
 

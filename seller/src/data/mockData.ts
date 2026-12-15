@@ -4,7 +4,7 @@
 import type {
   Client, Seller, Vehicle, Category, SparePartRequest, Offer, Order,
   Transaction, Conversation, Message, Notification, InventoryItem,
-  ActivityLog, ClientStats, SellerStats, HostStats, ChartDataPoint
+  ActivityLog, ChartDataPoint
 } from '../types';
 
 // ---------- Users ----------
@@ -296,7 +296,7 @@ export const mockRequests: SparePartRequest[] = [
     maxBudget: '6000.000',
     deliveryMethod: 'pickup',
     location: 'Algiers',
-    status: 'in_progress',
+    status: 'offer_accepted',
     offersCount: 4,
     createdAt: '2025-01-10T11:30:00Z',
     updatedAt: '2025-01-13T09:00:00Z',
@@ -338,7 +338,7 @@ export const mockRequests: SparePartRequest[] = [
     maxBudget: '18000.000',
     deliveryMethod: 'delivery',
     location: 'Algiers',
-    status: 'completed',
+    status: 'offer_accepted',
     offersCount: 2,
     createdAt: '2024-12-20T09:00:00Z',
     updatedAt: '2025-01-05T14:00:00Z',
@@ -683,17 +683,7 @@ export const mockOrders: Order[] = [
     totalAmount: 6000,
     deliveryMethod: 'delivery',
     location: 'Algiers',
-    status: 'completed',
-    timeline: [
-      { status: 'offer_accepted', label: 'Offer Accepted', date: '2025-01-12T10:00:00Z', completed: true },
-      { status: 'seller_confirmed', label: 'Seller Confirmed', date: '2025-01-12T11:30:00Z', completed: true },
-      { status: 'preparing', label: 'Preparing', date: '2025-01-12T14:00:00Z', completed: true },
-      { status: 'ready', label: 'Ready', date: '2025-01-13T09:00:00Z', completed: true },
-      { status: 'delivery', label: 'Delivery', date: '2025-01-13T14:00:00Z', completed: true },
-      { status: 'completed', label: 'Completed', date: '2025-01-14T10:00:00Z', completed: true },
-    ],
     createdAt: '2025-01-12T10:00:00Z',
-    updatedAt: '2025-01-14T10:00:00Z',
   },
   {
     id: 'ORD-1002',
@@ -714,17 +704,7 @@ export const mockOrders: Order[] = [
     totalAmount: 1500,
     deliveryMethod: 'delivery',
     location: 'Algiers',
-    status: 'preparing',
-    timeline: [
-      { status: 'offer_accepted', label: 'Offer Accepted', date: '2025-01-14T09:00:00Z', completed: true },
-      { status: 'seller_confirmed', label: 'Seller Confirmed', date: '2025-01-14T10:00:00Z', completed: true },
-      { status: 'preparing', label: 'Preparing', date: '2025-01-14T14:00:00Z', completed: true },
-      { status: 'ready', label: 'Ready', date: '', completed: false },
-      { status: 'delivery', label: 'Delivery', date: '', completed: false },
-      { status: 'completed', label: 'Completed', date: '', completed: false },
-    ],
     createdAt: '2025-01-14T09:00:00Z',
-    updatedAt: '2025-01-14T14:00:00Z',
   },
   {
     id: 'ORD-1003',
@@ -745,17 +725,7 @@ export const mockOrders: Order[] = [
     totalAmount: 4500,
     deliveryMethod: 'delivery',
     location: 'Algiers',
-    status: 'completed',
-    timeline: [
-      { status: 'offer_accepted', label: 'Offer Accepted', date: '2025-01-10T10:00:00Z', completed: true },
-      { status: 'seller_confirmed', label: 'Seller Confirmed', date: '2025-01-10T11:00:00Z', completed: true },
-      { status: 'preparing', label: 'Preparing', date: '2025-01-10T15:00:00Z', completed: true },
-      { status: 'ready', label: 'Ready', date: '2025-01-11T09:00:00Z', completed: true },
-      { status: 'delivery', label: 'Delivery', date: '2025-01-11T14:00:00Z', completed: true },
-      { status: 'completed', label: 'Completed', date: '2025-01-12T10:00:00Z', completed: true },
-    ],
     createdAt: '2025-01-10T10:00:00Z',
-    updatedAt: '2025-01-12T10:00:00Z',
   },
   {
     id: 'ORD-1004',
@@ -776,17 +746,7 @@ export const mockOrders: Order[] = [
     totalAmount: 14600,
     deliveryMethod: 'delivery',
     location: 'Algiers',
-    status: 'delivery',
-    timeline: [
-      { status: 'offer_accepted', label: 'Offer Accepted', date: '2025-01-08T10:00:00Z', completed: true },
-      { status: 'seller_confirmed', label: 'Seller Confirmed', date: '2025-01-08T12:00:00Z', completed: true },
-      { status: 'preparing', label: 'Preparing', date: '2025-01-09T09:00:00Z', completed: true },
-      { status: 'ready', label: 'Ready', date: '2025-01-10T10:00:00Z', completed: true },
-      { status: 'delivery', label: 'Shipped', date: '2025-01-10T14:00:00Z', completed: true },
-      { status: 'completed', label: 'Completed', date: '', completed: false },
-    ],
     createdAt: '2025-01-08T10:00:00Z',
-    updatedAt: '2025-01-10T14:00:00Z',
   },
 ];
 
@@ -802,7 +762,6 @@ export const mockTransactions: Transaction[] = [
     amount: 6000,
     platformFee: 300,
     sellerAmount: 5700,
-    status: 'completed',
     createdAt: '2025-01-12T10:00:00Z',
   },
   {
@@ -815,7 +774,6 @@ export const mockTransactions: Transaction[] = [
     amount: 1500,
     platformFee: 75,
     sellerAmount: 1425,
-    status: 'processing',
     createdAt: '2025-01-14T09:00:00Z',
   },
   {
@@ -828,7 +786,6 @@ export const mockTransactions: Transaction[] = [
     amount: 4500,
     platformFee: 225,
     sellerAmount: 4275,
-    status: 'completed',
     createdAt: '2025-01-10T10:00:00Z',
   },
   {
@@ -841,7 +798,6 @@ export const mockTransactions: Transaction[] = [
     amount: 14600,
     platformFee: 730,
     sellerAmount: 13870,
-    status: 'processing',
     createdAt: '2025-01-08T10:00:00Z',
   },
 ];
@@ -867,7 +823,7 @@ export const mockConversations: Conversation[] = [
         senderName: 'Karim Hadj',
         senderRole: 'seller',
         senderAvatar: '',
-        content: 'Hello! I\'ve confirmed your order for the Motorcraft oil filters. I\'ll start preparing them right away.',
+        content: 'Thanks for accepting my offer for the Motorcraft oil filters. Feel free to message me about your order.',
         timestamp: '2025-01-14T10:15:00Z',
         isRead: true,
       },
@@ -880,7 +836,7 @@ export const mockConversations: Conversation[] = [
         senderName: 'Ahmed Benali',
         senderRole: 'client',
         senderAvatar: '',
-        content: 'Thank you! How long do you think preparation will take?',
+        content: 'Thank you! I\'ll message you if I have any questions.',
         timestamp: '2025-01-14T10:30:00Z',
         isRead: true,
       },
@@ -893,7 +849,7 @@ export const mockConversations: Conversation[] = [
         senderName: 'Karim Hadj',
         senderRole: 'seller',
         senderAvatar: '',
-        content: 'Should be ready by tomorrow morning. I\'ll update the order status once it\'s packaged.',
+        content: 'I\'ll message you when the order is packaged.',
         timestamp: '2025-01-14T10:45:00Z',
         isRead: true,
       },
@@ -962,7 +918,7 @@ export const mockConversations: Conversation[] = [
         senderName: 'Ahmed Benali',
         senderRole: 'client',
         senderAvatar: '',
-        content: 'Great, thanks for the update! Is there a tracking number?',
+        content: 'Thanks for the order. I\'ll message you about the pickup arrangements.',
         timestamp: '2025-01-10T15:00:00Z',
         isRead: false,
       },
@@ -986,37 +942,7 @@ export const mockClientNotifications: Notification[] = [
     createdAt: '2025-01-16T09:00:00Z',
   },
   {
-    id: 'notif-002',
-    userId: 'client-001',
-    type: 'order_preparing',
-    title: 'Order Being Prepared',
-    message: 'Your order #ORD-1002 is now being prepared by AutoParts Plus',
-    link: '/client/orders/ORD-1002',
-    isRead: false,
-    createdAt: '2025-01-14T14:00:00Z',
-  },
-  {
-    id: 'notif-003',
-    userId: 'client-001',
-    type: 'order_shipped',
-    title: 'Order Shipped',
-    message: 'Your order #ORD-1004 has been shipped. Expected delivery: 2-3 days.',
-    link: '/client/orders/ORD-1004',
-    isRead: true,
-    createdAt: '2025-01-10T14:00:00Z',
-  },
-  {
     id: 'notif-004',
-    userId: 'client-001',
-    type: 'order_completed',
-    title: 'Order Completed',
-    message: 'Order #ORD-1001 has been marked as completed. Thank you!',
-    link: '/client/orders/ORD-1001',
-    isRead: true,
-    createdAt: '2025-01-14T10:00:00Z',
-  },
-  {
-    id: 'notif-005',
     userId: 'client-001',
     type: 'offer_received',
     title: 'New Offer Received',
@@ -1047,16 +973,6 @@ export const mockSellerNotifications: Notification[] = [
     link: '/seller/orders/ORD-1002',
     isRead: false,
     createdAt: '2025-01-14T09:00:00Z',
-  },
-  {
-    id: 'notif-s003',
-    userId: 'seller-001',
-    type: 'order_completed',
-    title: 'Order Completed',
-    message: 'Order #ORD-1001 has been completed successfully.',
-    link: '/seller/orders/ORD-1001',
-    isRead: true,
-    createdAt: '2025-01-14T10:00:00Z',
   },
 ];
 
@@ -1215,50 +1131,13 @@ export const mockActivityLogs: ActivityLog[] = [
   { id: 'log-003', userId: 'seller-002', userName: 'Youcef Mansouri', userRole: 'seller', action: 'Sent Offer', details: 'Offer #OFR-2002 for Request #REQ-1001', timestamp: '2025-01-15T16:00:00Z' },
   { id: 'log-004', userId: 'seller-003', userName: 'Mehdi Bouzid', userRole: 'seller', action: 'Sent Offer', details: 'Offer #OFR-2003 for Request #REQ-1001', timestamp: '2025-01-16T09:00:00Z' },
   { id: 'log-005', userId: 'client-001', userName: 'Ahmed Benali', userRole: 'client', action: 'Accepted Offer', details: 'Offer #OFR-2005 accepted → Order #ORD-1002 created', timestamp: '2025-01-14T09:00:00Z' },
-  { id: 'log-006', userId: 'seller-001', userName: 'Karim Hadj', userRole: 'seller', action: 'Confirmed Order', details: 'Order #ORD-1002 confirmed', timestamp: '2025-01-14T10:00:00Z' },
-  { id: 'log-007', userId: 'seller-001', userName: 'Karim Hadj', userRole: 'seller', action: 'Updated Order', details: 'Order #ORD-1002 → Preparing', timestamp: '2025-01-14T14:00:00Z' },
-  { id: 'log-008', userId: 'seller-001', userName: 'Karim Hadj', userRole: 'seller', action: 'Shipped Order', details: 'Order #ORD-1004 shipped', timestamp: '2025-01-10T14:00:00Z' },
-  { id: 'log-009', userId: 'client-001', userName: 'Ahmed Benali', userRole: 'client', action: 'Completed Order', details: 'Order #ORD-1001 completed', timestamp: '2025-01-14T10:00:00Z' },
+  { id: 'log-007', userId: 'seller-001', userName: 'Karim Hadj', userRole: 'seller', action: 'Order Created', details: 'Order #ORD-1002', timestamp: '2025-01-14T09:00:00Z' },
+  { id: 'log-008', userId: 'seller-001', userName: 'Karim Hadj', userRole: 'seller', action: 'Order Created', details: 'Order #ORD-1004', timestamp: '2025-01-08T10:00:00Z' },
+  { id: 'log-009', userId: 'client-001', userName: 'Ahmed Benali', userRole: 'client', action: 'Order Created', details: 'Order #ORD-1001', timestamp: '2025-01-12T10:00:00Z' },
   { id: 'log-010', userId: 'client-002', userName: 'Fatima Zahra', userRole: 'client', action: 'Created Request', details: 'Request #REQ-1007 - Brake Discs for Peugeot 308', timestamp: '2025-01-14T11:00:00Z' },
   { id: 'log-011', userId: 'client-003', userName: 'Rachid Amrani', userRole: 'client', action: 'Created Request', details: 'Request #REQ-1008 - Timing Belt Kit for Renault Clio', timestamp: '2025-01-13T15:30:00Z' },
   { id: 'log-012', userId: 'seller-004', userName: 'Omar Khelifi', userRole: 'seller', action: 'Updated Inventory', details: 'Added 5 new items to inventory', timestamp: '2025-01-13T12:00:00Z' },
 ];
-
-// ---------- Stats ----------
-export const mockClientStats: ClientStats = {
-  activeRequests: 3,
-  offersReceived: 12,
-  ordersInProgress: 2,
-  completedOrders: 8,
-  activeRequestsChange: 1,
-  offersReceivedChange: 4,
-  ordersInProgressChange: 0,
-  completedOrdersChange: 3,
-};
-
-export const mockSellerStats: SellerStats = {
-  newRequests: 15,
-  activeOffers: 8,
-  pendingOrders: 3,
-  completedOrders: 45,
-  totalSales: 1847,
-  revenue: 2450000,
-  newRequestsChange: 5,
-  activeOffersChange: 2,
-  pendingOrdersChange: 1,
-  completedOrdersChange: 8,
-};
-
-export const mockHostStats: HostStats = {
-  totalUsers: 156,
-  totalClients: 112,
-  totalSellers: 44,
-  totalRequests: 487,
-  totalOrders: 312,
-  completedOrders: 278,
-  totalSales: 4650000,
-  platformRevenue: 232500,
-};
 
 // ---------- Chart Data ----------
 export const revenueChartData: ChartDataPoint[] = [

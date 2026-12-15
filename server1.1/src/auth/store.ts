@@ -26,6 +26,7 @@ export interface AuthStore {
   findSession(tokenHash: string, now: Date, application?: 'CLIENT' | 'SELLER' | 'ADMIN'): Promise<PublicUserRecord | null>;
   touchSession?(tokenHash: string, now: Date, application: 'CLIENT' | 'SELLER' | 'ADMIN'): Promise<boolean>;
   revokeSession(tokenHash: string, now: Date): Promise<void>;
+  revokeAllSessionsForToken?(tokenHash: string, now: Date): Promise<void>;
 }
 
 const publicUserInclude = {
@@ -167,5 +168,37 @@ export class PrismaAuthStore implements AuthStore {
 
   async revokeSession(tokenHash: string, now: Date) {
     await this.prisma.session.updateMany({ where: { tokenHash, revokedAt: null }, data: { revokedAt: now } });
+  }
+
+  async revokeAllSessionsForToken(tokenHash: string, now: Date) {
+    const session = await this.prisma.session.findFirst({
+      where: { tokenHash, revokedAt: null, expiresAt: { gt: now } },
+      select: { userId: true },
+    });
+    const ssoSession = session ? null : await this.prisma.ssoSession.findFirst({
+      where: { tokenHash, revokedAt: null, expiresAt: { gt: now } },
+      select: { userId: true },
+    });
+    const userId = session?.userId ?? ssoSession?.userId;
+    if (!userId) {
+      await this.revokeSession(tokenHash, now);
+      return;
+    }
+    await this.prisma.$transaction(async (tx) => {
+      const appSessions = await tx.session.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: now } });
+      const ssoSessions = await tx.ssoSession.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: now } });
+      const count = appSessions.count + ssoSessions.count;
+      if (count > 0) {
+        await tx.auditEvent.create({
+          data: {
+            actorId: userId,
+            action: 'GLOBAL_LOGOUT',
+            entityType: 'User',
+            entityId: userId,
+            details: { sessionsRevoked: count },
+          },
+        });
+      }
+    });
   }
 }

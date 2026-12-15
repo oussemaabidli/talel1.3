@@ -38,8 +38,6 @@ export const ClientRequests: React.FC = () => {
     { id: 'published', label: 'Published', count: myRequests.filter(r => r.status === 'published').length },
     { id: 'offers_received', label: 'Offers Received', count: myRequests.filter(r => r.status === 'offers_received').length },
     { id: 'offer_accepted', label: 'Offer Accepted', count: myRequests.filter(r => r.status === 'offer_accepted').length },
-    { id: 'in_progress', label: 'In Progress', count: myRequests.filter(r => r.status === 'in_progress').length },
-    { id: 'completed', label: 'Completed', count: myRequests.filter(r => r.status === 'completed').length },
   ];
 
   const filteredRequests = myRequests

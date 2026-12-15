@@ -166,8 +166,6 @@ export const ClientOffers: React.FC = () => {
                     </div>
                     <StatusBadge status={offer.status} />
                   </div>
-                  {offer.status === 'accepted' && offer.orderStatus === 'cancelled' && <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-[11px] text-amber-900">The linked order was cancelled.</p>}
-
                   {/* Part & Price */}
                   <div className="mt-4">
                     <h3 className="text-base font-bold text-navy-900">{offer.partName}</h3>

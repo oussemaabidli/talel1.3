@@ -6,9 +6,9 @@ import { formatDate, formatCurrency, formatTimeAgo } from '../../utils/helpers';
 import { isClientResourcePending } from '../../utils/clientDataLoading';
 import { retryClientResource } from '../../utils/clientDataRuntime';
 import {
-  PlusCircle, FileText, Tag, Package, CheckCircle2,
+  PlusCircle, FileText, Tag, Package, DollarSign,
   ArrowRight, Search, MessagesSquare, HelpCircle,
-  Truck, ArrowUpRight, Box
+  ArrowUpRight, Box
 } from 'lucide-react';
 
 export const ClientDashboard: React.FC = () => {
@@ -19,28 +19,24 @@ export const ClientDashboard: React.FC = () => {
   const myRequests = requests.filter(r => r.clientId === currentClient.id);
   const myOrders = orders.filter(o => o.clientId === currentClient.id);
 
-  const activeRequests = myRequests.filter(r => ['published', 'offers_received', 'offer_accepted', 'in_progress'].includes(r.status));
+  const activeRequests = myRequests.filter(r => ['published', 'offers_received', 'offer_accepted'].includes(r.status));
   const activeRequestsCount = activeRequests.length;
   const offersReceivedCount = offers.filter((offer) => offer.status === 'pending').length;
   const unreadNotificationsCount = clientNotifications.filter((notification) => !notification.isRead).length;
-  const ordersInProgressCount = myOrders.filter(o => o.status !== 'completed' && o.status !== 'cancelled').length;
-  const completedOrdersCount = myOrders.filter(o => o.status === 'completed').length;
 
   const requestPriority = (status: string, offersCount: number) =>
-    status === 'offers_received' || offersCount > 0 ? 0 : status === 'published' ? 1 : ['offer_accepted', 'in_progress'].includes(status) ? 2 : 3;
+    status === 'offers_received' || offersCount > 0 ? 0 : status === 'published' ? 1 : status === 'offer_accepted' ? 2 : 3;
   const recentRequests = [...activeRequests]
     .sort((a, b) => requestPriority(a.status, b.offersCount) - requestPriority(b.status, a.offersCount)
       || new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
     .slice(0, 4);
-  const orderPriority = (status: string) => ['offer_accepted', 'seller_confirmed'].includes(status) ? 0 : status === 'completed' ? 2 : status === 'cancelled' ? 3 : 1;
   const recentOrders = [...myOrders]
-    .sort((a, b) => orderPriority(a.status) - orderPriority(b.status)
-      || new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
     .slice(0, 4);
   const recentNotifications = [...clientNotifications]
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
     .slice(0, 4);
-  const dashboardValue = (resource: 'requests' | 'offers' | 'orders', value: number) => clientDataLoadState[resource] === 'ready' ? value : '—';
+  const dashboardValue = (resource: 'requests' | 'offers' | 'orders', value: number | string) => clientDataLoadState[resource] === 'ready' ? value : '—';
 
   return (
     <div className="tds-dashboard space-y-8 max-w-[1600px] mx-auto pb-12">
@@ -59,7 +55,7 @@ export const ClientDashboard: React.FC = () => {
               Precision parts, sourced without friction.
             </h1>
             <p className="text-text-secondary text-sm lg:text-base mt-2 leading-relaxed">
-              Manage {dashboardValue('requests', activeRequestsCount)} active parts requests, review {dashboardValue('offers', offersReceivedCount)} open offers, and track your orders in one place.
+              Manage {dashboardValue('requests', activeRequestsCount)} active parts requests, review {dashboardValue('offers', offersReceivedCount)} open offers, and review your order records in one place.
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
               <button
@@ -121,33 +117,33 @@ export const ClientDashboard: React.FC = () => {
           </div>
         </div>
 
-        {/* Orders in Progress */}
+        {/* Orders Placed */}
         <div className="stat-card">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
               <Package size={20} />
             </div>
             <span className="text-xs font-semibold text-text-secondary uppercase tracking-wider">
-              Orders in Progress
+              Orders Placed
             </span>
           </div>
           <div className="mt-4 flex items-baseline justify-between">
-            <span className="text-3xl font-extrabold text-navy-900">{dashboardValue('orders', ordersInProgressCount)}</span>
+            <span className="text-3xl font-extrabold text-navy-900">{dashboardValue('orders', myOrders.length)}</span>
           </div>
         </div>
 
-        {/* Completed Orders */}
+        {/* Total Order Value */}
         <div className="stat-card">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-green-50 text-primary flex items-center justify-center">
-              <CheckCircle2 size={20} />
+              <DollarSign size={20} />
             </div>
             <span className="text-xs font-semibold text-text-secondary uppercase tracking-wider">
-              Completed Orders
+              Order Value
             </span>
           </div>
           <div className="mt-4 flex items-baseline justify-between">
-            <span className="text-3xl font-extrabold text-navy-900">{dashboardValue('orders', completedOrdersCount)}</span>
+            <span className="text-2xl font-extrabold text-navy-900">{dashboardValue('orders', formatCurrency(myOrders.reduce((total, order) => total + order.totalAmount, 0)))}</span>
           </div>
         </div>
       </div>
@@ -267,9 +263,8 @@ export const ClientDashboard: React.FC = () => {
                   <div>
                     <div className="flex items-center justify-between gap-1 mb-2">
                       <span className="text-[11px] font-bold text-navy-900">#{order.id}</span>
-                      <StatusBadge status={order.status} label={order.status === 'completed' ? 'Delivered' : undefined} className="scale-90 origin-right" />
+                      <span className="rounded-full bg-blue-50 px-2 py-1 text-[10px] font-semibold text-blue-800">Order placed</span>
                     </div>
-                    {['offer_accepted', 'seller_confirmed'].includes(order.status) && <p className="mb-1 text-[10px] font-semibold text-amber-700">Cancellation available</p>}
                     <p className="text-xs text-text-secondary truncate">{order.partName}</p>
                     <p className="text-[11px] text-text-tertiary truncate">From {order.sellerShop}</p>
                   </div>
@@ -322,7 +317,7 @@ export const ClientDashboard: React.FC = () => {
                 <div className="w-9 h-9 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center mb-2 group-hover:scale-110 transition-transform">
                   <Package size={20} />
                 </div>
-                <span className="text-xs font-semibold text-navy-900">Track Orders</span>
+                <span className="text-xs font-semibold text-navy-900">View Orders</span>
               </button>
 
               <button

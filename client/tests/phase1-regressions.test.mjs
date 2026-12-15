@@ -22,7 +22,7 @@ test('logout reset clears private records and migration/persistence discard prev
   assert.deepEqual(clientPersistenceOptions.partialize({ isAuthenticated: true, currentClient: { id: 'old' } }), {});
 });
 
-test('local logout completes and warns when server logout fails', async () => {
+test('Client logout preserves local session and does not redirect when server logout fails', async () => {
   const events = [];
   await finishClientLogout(
     async () => { throw new Error('network unavailable'); },
@@ -30,11 +30,7 @@ test('local logout completes and warns when server logout fails', async () => {
     () => events.push('navigate'),
     (message) => events.push(message),
   );
-  assert.deepEqual(events, [
-    'clear',
-    'navigate',
-    'You were signed out of this app, but Talel could not confirm your central session ended.',
-  ]);
+  assert.deepEqual(events, ['network unavailable']);
 });
 
 test('offer trust mapping follows the backend sellerProfile and omits unsupported ratings', () => {
@@ -193,9 +189,9 @@ test('failed mutations leave resource state unchanged and do not suppress the in
   assert.equal(status, 'ready');
 });
 
-test('an order-detail GET snapshot cannot revert a successful cancellation', async () => {
+test('an order-list GET snapshot cannot replace a newer accepted order record', async () => {
   let session = { userId: 'client_1', generation: 4 };
-  let order = { id: 'order_1', status: 'seller_confirmed' };
+  let order = { id: 'order_1', amountTnd: '100.000' };
   let status = 'idle';
   const loader = createClientResourceLoader({
     getSession: () => session,
@@ -210,12 +206,12 @@ test('an order-detail GET snapshot cannot revert a successful cancellation', asy
   const pending = new Promise((resolve) => { finishDetail = resolve; }).then((snapshot) => {
     if (session.userId === 'client_1' && session.generation === 4 && loader.isRevisionCurrent('orders', detailRevision)) order = snapshot;
   });
-  order = { ...order, status: 'cancelled' };
+  order = { ...order, amountTnd: '125.000' };
   loader.markChanged('orders');
-  finishDetail({ id: 'order_1', status: 'seller_confirmed' });
+  finishDetail({ id: 'order_1', amountTnd: '100.000' });
   await pending;
   assert.equal(loader.isRevisionCurrent('orders', detailRevision), false);
-  assert.equal(order.status, 'cancelled');
+  assert.equal(order.amountTnd, '125.000');
   assert.equal(session.generation, 4);
 });
 

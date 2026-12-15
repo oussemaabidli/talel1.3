@@ -5,6 +5,8 @@
 **Method:** Source inventory and inspection, browser checks against local Client and central Auth screens, existing Client Node tests, and non-emitting TypeScript checks.  
 **Change policy:** Read-only investigation. This report is the only file created for the audit. Existing workspace edits were preserved.
 
+**Current-state update (2026-12-14):** The order fulfillment timeline, status mutations, and order cancellation described in this historical snapshot have since been removed from the Client app, APIs, and database schema. Orders now show accepted-offer records and linked conversations.
+
 ## 1. Executive Summary
 
 The Client application has a coherent marketplace shell and implements the main client-side journeys for requests, offers, orders, messaging, notifications, profile, and support. It uses a central Auth handoff, lazy-loaded React Router pages, a shared API client, session-aware data loading, and clear loading/error/empty states on many data pages.

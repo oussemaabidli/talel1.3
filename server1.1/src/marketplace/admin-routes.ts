@@ -25,14 +25,14 @@ export function createAdminRouter(config: AppConfig, dependencies: { authStore?:
   router.get('/admin/dashboard', hostOnly, async (_request, response, next) => {
     const prisma = database(response); if (!prisma) return;
     try {
-      const [users, pendingSellers, openRequests, pendingOffers, activeOrders, unreadNotifications] = await Promise.all([
+      const [users, pendingSellers, openRequests, pendingOffers, orders, unreadNotifications] = await Promise.all([
         prisma.user.count(), prisma.sellerProfile.count({ where: { verificationStatus: { in: ['PENDING_REVIEW', 'UNDER_REVIEW'] } } }),
         prisma.marketplaceRequest.count({ where: { status: { in: ['PUBLISHED', 'OFFERS_RECEIVED'] } } }),
         prisma.offer.count({ where: { status: 'PENDING' } }),
-        prisma.order.count({ where: { status: { notIn: ['COMPLETED', 'CANCELLED'] } } }),
+        prisma.order.count(),
         prisma.notification.count({ where: { readAt: null } }),
       ]);
-      response.status(200).json({ data: { users, pendingSellers, openRequests, pendingOffers, activeOrders, unreadNotifications } });
+      response.status(200).json({ data: { users, pendingSellers, openRequests, pendingOffers, orders, unreadNotifications } });
     } catch (caught) { next(caught); }
   });
 
@@ -163,7 +163,7 @@ export function createAdminRouter(config: AppConfig, dependencies: { authStore?:
     if (!Number.isInteger(page) || page < 1 || !Number.isInteger(limit) || limit < 1 || limit > 100) { fail(response, 400, 'VALIDATION_ERROR', 'Pagination values are invalid.'); return; }
     try {
       const [items, total] = await Promise.all([
-        prisma.offer.findMany({ orderBy: { createdAt: 'desc' }, skip: (page - 1) * limit, take: limit, include: { request: { select: { id: true, partName: true, clientId: true } }, seller: { select: { id: true, sellerProfile: { select: { shopName: true } } } }, order: { select: { id: true, status: true } } } }),
+        prisma.offer.findMany({ orderBy: { createdAt: 'desc' }, skip: (page - 1) * limit, take: limit, include: { request: { select: { id: true, partName: true, clientId: true } }, seller: { select: { id: true, sellerProfile: { select: { shopName: true } } } } } }),
         prisma.offer.count(),
       ]);
       response.status(200).json({ data: { items: items.map(({ unitPriceMinor, deliveryFeeMinor, ...item }) => ({ ...item, price: `${unitPriceMinor / 1000n}.${String(unitPriceMinor % 1000n).padStart(3, '0')}`, deliveryFee: `${deliveryFeeMinor / 1000n}.${String(deliveryFeeMinor % 1000n).padStart(3, '0')}` })), pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } } });

@@ -23,8 +23,6 @@ enum RequestStatus {
   PUBLISHED
   OFFERS_RECEIVED
   OFFER_ACCEPTED
-  IN_PROGRESS
-  COMPLETED
   CANCELLED
 }
 
@@ -34,16 +32,6 @@ enum OfferStatus {
   REJECTED
   WITHDRAWN
   EXPIRED
-}
-
-enum OrderStatus {
-  OFFER_ACCEPTED
-  SELLER_CONFIRMED
-  PREPARING
-  READY
-  DISPATCHED
-  COMPLETED
-  CANCELLED
 }
 
 enum ConversationType {
@@ -299,29 +287,14 @@ model Order {
   sellerId      String
   requestId     String
   offerId       String             @unique
-  status        OrderStatus        @default(OFFER_ACCEPTED)
   totalAmount   Decimal            @db.Decimal(12, 3)
-  deliveryInfo  String             @default("")
   createdAt     DateTime           @default(now())
-  updatedAt     DateTime           @updatedAt
   seller        User               @relation(fields: [sellerId], references: [id], onDelete: Restrict)
   request       MarketplaceRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
   offer         Offer              @relation(fields: [offerId], references: [id], onDelete: Restrict)
-  events        OrderEvent[]
   conversations Conversation[]
 
-  @@index([sellerId, status, createdAt])
-}
-
-model OrderEvent {
-  id        String      @id @default(cuid())
-  orderId   String
-  status    OrderStatus
-  note      String      @default("")
-  createdAt DateTime    @default(now())
-  order     Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
-
-  @@index([orderId, createdAt])
+  @@index([sellerId, createdAt])
 }
 
 model Conversation {

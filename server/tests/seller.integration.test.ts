@@ -68,7 +68,7 @@ integration('seller database authorization and business rules', () => {
     await agentA.post(`/api/v1/seller/inventory/${id}/stock`).send({ delta: -1 }).expect(409);
   });
 
-  it('rejects duplicate active offers and invalid order transitions', async () => {
+  it('rejects duplicate active offers and scopes accepted order reads', async () => {
     const offerInput = { requestId, partName: 'Test brake pad', brand: 'Test', referenceNumber: 'TEST-OEM', condition: 'NEW', price: 100, quantity: 1, warranty: '6 months', deliveryFee: 0, estimatedDelivery: '2 days', description: 'Synthetic integration test offer' };
     await agentA.post('/api/v1/seller/offers').send({ ...offerInput, quantity: 2 }).expect(422)
       .expect(({ body }) => expect(body.error.code).toBe('INVALID_OFFER_QUANTITY'));
@@ -81,8 +81,7 @@ integration('seller database authorization and business rules', () => {
     const first = await agentA.post('/api/v1/seller/offers').send(offerInput).expect(201);
     await agentA.post('/api/v1/seller/offers').send(offerInput).expect(409);
     const offerId = first.body.data.id as string;
-    const order = await prisma.order.create({ data: { sellerId: sellerA, requestId, offerId, status: 'OFFER_ACCEPTED', totalAmount: '100.000' } });
-    await agentA.post(`/api/v1/seller/orders/${order.id}/events`).send({ status: 'PREPARING' }).expect(409);
+    const order = await prisma.order.create({ data: { sellerId: sellerA, requestId, offerId, totalAmount: '100.000' } });
     await agentB.get(`/api/v1/seller/orders/${order.id}`).expect(404);
   });
 
@@ -111,42 +110,34 @@ integration('seller database authorization and business rules', () => {
   it('paginates Host orders while calculating exact all-row order-value aggregates', async () => {
     const [baselineCount, baseline] = await Promise.all([
       prisma.order.count(),
-      prisma.order.aggregate({ _sum: { totalAmount: true }, where: { status: { not: 'CANCELLED' } } }),
+      prisma.order.aggregate({ _sum: { totalAmount: true } }),
     ]);
     const reportMonthStart = new Date();
     reportMonthStart.setUTCDate(1);
     reportMonthStart.setUTCHours(0, 0, 0, 0);
     const reportTo = new Date(Date.now() + 24 * 60 * 60 * 1000);
     const reportRange = { createdAt: { gte: reportMonthStart, lte: reportTo } };
-    const baselineReportOrders = await prisma.order.groupBy({ by: ['status'], where: reportRange, _count: { _all: true }, _sum: { totalAmount: true } });
-    const baselineReportCount = baselineReportOrders.reduce((sum, row) => sum + row._count._all, 0);
-    const baselineReportValue = baselineReportOrders.reduce((sum, row) => row.status === 'CANCELLED' ? sum : sum.add(row._sum.totalAmount ?? new Prisma.Decimal(0)), new Prisma.Decimal(0));
-    const baselineCompletedValue = baselineReportOrders.find((row) => row.status === 'COMPLETED')?._sum.totalAmount ?? new Prisma.Decimal(0);
-    const baselineCancelledValue = baselineReportOrders.find((row) => row.status === 'CANCELLED')?._sum.totalAmount ?? new Prisma.Decimal(0);
-    const baselineCompletedCount = baselineReportOrders.find((row) => row.status === 'COMPLETED')?._count._all ?? 0;
-    const baselineCancelledCount = baselineReportOrders.find((row) => row.status === 'CANCELLED')?._count._all ?? 0;
+    const [baselineReportCount, baselineReportAggregate] = await Promise.all([
+      prisma.order.count({ where: reportRange }),
+      prisma.order.aggregate({ where: reportRange, _sum: { totalAmount: true } }),
+    ]);
+    const baselineReportValue = baselineReportAggregate._sum.totalAmount ?? new Prisma.Decimal(0);
     const rows = Array.from({ length: 501 }, (_, index) => ({
       index,
       requestId: `audit-request-${suffix}-${index}`,
       offerId: `audit-offer-${suffix}-${index}`,
       orderId: `audit-order-${suffix}-${index}`,
-      status: index === 500 ? 'CANCELLED' as const : index === 499 ? 'COMPLETED' as const : 'OFFER_ACCEPTED' as const,
       createdAt: new Date(Date.now() - (500 - index) * 1000),
     }));
     orderPaginationRequestIds = rows.map((row) => row.requestId);
     await prisma.marketplaceRequest.createMany({ data: rows.map((row) => ({ id: row.requestId, clientId: testClientId, partName: `Audit fixture ${row.index}`, category: 'Mechanical', description: 'Synthetic order pagination fixture' })) });
     await prisma.offer.createMany({ data: rows.map(({ index, offerId, requestId: fixtureRequestId }) => ({ id: offerId, sellerId: sellerA, requestId: fixtureRequestId, partName: `Audit fixture ${index}`, condition: 'NEW' as const, price: 1, quantity: 1 })) });
-    await prisma.order.createMany({ data: rows.map((row) => ({ id: row.orderId, sellerId: sellerA, requestId: row.requestId, offerId: row.offerId, status: row.status, totalAmount: 1, createdAt: row.createdAt })) });
+    await prisma.order.createMany({ data: rows.map((row) => ({ id: row.orderId, sellerId: sellerA, requestId: row.requestId, offerId: row.offerId, totalAmount: 1, createdAt: row.createdAt })) });
 
     const firstPage = await hostAgent.get('/api/v1/host/transactions?page=1&limit=100').expect(200);
     expect(firstPage.body.data.items).toHaveLength(100);
     expect(firstPage.body.data.pagination).toMatchObject({ page: 1, limit: 100, total: baselineCount + 501 });
-    expect(firstPage.body.data.items.some((item: { status: string }) => item.status === 'CANCELLED')).toBe(true);
-    expect(firstPage.body.data.totals.grossOrderValueTnd).toBe(new Prisma.Decimal(baseline._sum.totalAmount?.toString() ?? '0').plus(500).toString());
-    expect(firstPage.body.data.totals.completedOrderValueTnd).toBe((await prisma.order.aggregate({ where: { status: 'COMPLETED' }, _sum: { totalAmount: true } }))._sum.totalAmount?.toString() ?? '0');
-    const cancelledPage = await hostAgent.get('/api/v1/host/transactions?page=1&limit=100&status=CANCELLED').expect(200);
-    expect(cancelledPage.body.data.items.length).toBeGreaterThanOrEqual(1);
-    expect(cancelledPage.body.data.items.every((item: { status: string }) => item.status === 'CANCELLED')).toBe(true);
+    expect(firstPage.body.data.totals.orderValueTnd).toBe(new Prisma.Decimal(baseline._sum.totalAmount?.toString() ?? '0').plus(501).toString());
 
     expect(await prisma.order.count({ where: { id: { in: rows.map((row) => row.orderId) }, ...reportRange } })).toBe(501);
     const reportFixtures = Array.from({ length: 205 }, (_, index) => ({
@@ -164,17 +155,13 @@ integration('seller database authorization and business rules', () => {
     const reportUntil = reportTo.toISOString();
     const report = await hostAgent.get(`/api/v1/host/reports?from=${encodeURIComponent(reportFrom)}&to=${encodeURIComponent(reportUntil)}`).expect(200);
     expect(report.body.data.orders.count).toBe(baselineReportCount + 501);
-    expect(report.body.data.orders.completedCount).toBe(baselineCompletedCount + 1);
-    expect(report.body.data.orders.cancelledCount).toBe(baselineCancelledCount + 1);
-    expect(report.body.data.orders.nonCancelledOrderValueTnd).toBe(baselineReportValue.plus(500).toString());
-    expect(report.body.data.orders.completedOrderValueTnd).toBe(baselineCompletedValue.plus(1).toString());
-    expect(report.body.data.orders.cancelledOrderValueTnd).toBe(baselineCancelledValue.plus(1).toString());
+    expect(report.body.data.orders.orderValueTnd).toBe(baselineReportValue.plus(501).toString());
     expect(report.body.data.monthlyOrders.reduce((sum: number, row: { orderCount: number }) => sum + row.orderCount, 0)).toBe(report.body.data.orders.count);
     expect(report.body.data.requestsByCategory).toContainEqual({ name: `Report bulk fixture ${suffix}`, count: 205 });
     expect(report.body.data.popularParts).toContainEqual({ name: 'Report bulk fixture part', count: 205 });
     await hostAgent.get(`/api/v1/host/reports?from=${encodeURIComponent(reportUntil)}&to=${encodeURIComponent(reportFrom)}`).expect(400);
     const empty = await hostAgent.get('/api/v1/host/reports?from=2000-01-01T00%3A00%3A00.000Z&to=2000-01-02T00%3A00%3A00.000Z').expect(200);
-    expect(empty.body.data.orders).toMatchObject({ count: 0, completedCount: 0, cancelledCount: 0, nonCancelledOrderValueTnd: '0', completedOrderValueTnd: '0', cancelledOrderValueTnd: '0' });
+    expect(empty.body.data.orders).toMatchObject({ count: 0, orderValueTnd: '0' });
     expect(empty.body.data.monthlyOrders).toEqual([]);
     expect(empty.body.data.requestsByCategory).toEqual([]);
     expect(empty.body.data.popularParts).toEqual([]);
@@ -183,7 +170,7 @@ integration('seller database authorization and business rules', () => {
   it('enforces the direct-contact setting on Seller message submissions', async () => {
     await agentB.post(`/api/v1/seller/conversations/${conversationId}/messages`).send({ body: 'Call +216 22 345 678' }).expect(422)
       .expect(({ body }) => expect(body.error.code).toBe('CONTACT_DETAILS_NOT_ALLOWED'));
-    await agentB.post(`/api/v1/seller/conversations/${conversationId}/messages`).send({ body: 'Your order is being prepared.' }).expect(201);
+    await agentB.post(`/api/v1/seller/conversations/${conversationId}/messages`).send({ body: 'I have received your message.' }).expect(201);
     const previous = await prisma.platformSetting.findUnique({ where: { key: 'restrictDirectContact' } });
     try {
       await prisma.platformSetting.upsert({ where: { key: 'restrictDirectContact' }, create: { key: 'restrictDirectContact', value: false }, update: { value: false } });

@@ -33,7 +33,7 @@ export default function ClientSearchResults() {
       {
         title: 'Orders',
         rows: orders.filter((item) => has(normalized, [item.id, item.partName, item.sellerShop, item.sellerName]))
-          .map((item) => ({ id: item.id, label: item.partName, detail: `Order ${item.id} · ${item.status.replaceAll('_', ' ')}`, to: `/client/orders/${encodeURIComponent(item.id)}` })),
+          .map((item) => ({ id: item.id, label: item.partName, detail: `Order ${item.id}`, to: `/client/orders/${encodeURIComponent(item.id)}` })),
       },
       {
         title: 'Messages',

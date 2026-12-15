@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useStore } from '../store/useStore';
-import { api } from '../api/client';
+import { api, API_BASE_URL } from '../api/client';
 import { Avatar } from '../components/ui';
-import { centralAuthUrl, logoutTalelSessions } from '../../../shared/unifiedAuth';
+import { centralAuthApiBase, centralAuthUrl, signOutEverywhere } from '../../../shared/unifiedAuth';
 import {
   LayoutDashboard, FileText, Tag, Package, Box, BarChart3,
   MessageSquare, Bell, Store, ChevronDown, LogOut, Menu, X
@@ -27,14 +27,22 @@ export const SellerLayout: React.FC = () => {
   const [unreadNotifs, setUnreadNotifs] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   useEffect(() => {
     api.get<{ data: unknown[] }>('/seller/notifications?unread=true').then(({ data }) => setUnreadNotifs(data.length)).catch(() => setUnreadNotifs(0));
   }, [location.pathname]);
 
   const handleLogout = async () => {
-    try { await logoutTalelSessions(authBase, () => api.post('/auth/logout')); }
-    catch (error) { addToast('error', error instanceof Error ? error.message : 'Could not end your Talel session.'); }
-    finally { logout(); window.location.assign(centralAuthUrl(authBase, { mode: 'register', role: 'SELLER' })); }
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await signOutEverywhere(API_BASE_URL, 'SELLER', centralAuthApiBase(authBase));
+      logout();
+      window.location.replace(centralAuthUrl(authBase));
+    } catch (error) {
+      setSigningOut(false);
+      addToast('error', error instanceof Error ? error.message : 'Could not end your Talel session. Please retry before switching workspaces.');
+    }
   };
 
   return (
@@ -64,7 +72,7 @@ export const SellerLayout: React.FC = () => {
                 <div className="tds-site-popover">
                   <NavLink to="/seller/profile" onClick={() => setProfileMenuOpen(false)}><Store size={15} /> Shop profile</NavLink>
                   <NavLink to="/seller/sales" onClick={() => setProfileMenuOpen(false)}><BarChart3 size={15} /> Sales reports</NavLink>
-                  <button type="button" onClick={handleLogout}><LogOut size={15} /> Sign out</button>
+                  <button type="button" onClick={handleLogout} disabled={signingOut} aria-busy={signingOut}><LogOut size={15} /> {signingOut ? 'Signing out…' : 'Sign out'}</button>
                 </div>
               </>}
             </div>

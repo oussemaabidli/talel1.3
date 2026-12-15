@@ -85,8 +85,8 @@ This document records the 55 Client product decisions agreed during the Talel re
 
 ## 7. Orders and Shared Interactions
 
-44. **Cancellation:** Require confirmation before cancelling an order. Request a cancellation reason and allow optional additional explanation.
-45. **Cancellation reasons:** Provide predefined reasons and an Other option that requires an explanation.
+44. **Accepted order record:** Show accepted offer details and a link to the Client/Seller conversation. Do not show fulfillment progress, delivery history, or an order-cancellation action.
+45. **Order handoff:** Explain that the marketplace records offer acceptance; the parties coordinate delivery and any later changes in their conversation.
 46. **Dialogs:** Use advanced accessible dialogs:
    - Close button.
    - Backdrop and Escape dismissal where appropriate.

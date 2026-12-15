@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import express from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
-import { OfferStatus, OrderStatus, Prisma, RequestStatus } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { prisma } from '../db.js';
 import { env } from '../config/env.js';
 import { requireHost } from '../middleware/auth.js';
@@ -84,17 +84,13 @@ hostRouter.get('/dashboard', async (_req, res, next) => {
     monthEnd.setUTCDate(1);
     monthEnd.setUTCHours(0, 0, 0, 0);
     monthEnd.setUTCMonth(monthEnd.getUTCMonth() + 1);
-    const [users, clients, sellers, pendingSellers, requests, offers, orders, completedOrders, cancelledOrders, activeOrderValue, completedOrderValue, cancelledOrderValue, recentOrders, categories, recentActivity, monthlyRows] = await Promise.all([
+    const [users, clients, sellers, pendingSellers, requests, offers, orders, orderValue, recentOrders, categories, recentActivity, monthlyRows] = await Promise.all([
       prisma.user.count({ where: { role: { in: ['CLIENT', 'SELLER'] } } }),
       prisma.user.count({ where: { role: 'CLIENT', isActive: true } }),
       prisma.user.count({ where: { role: 'SELLER', isActive: true, profile: { verificationStatus: 'verified' } } }),
       prisma.sellerProfile.count({ where: { verificationStatus: 'pending_verification' } }),
       prisma.marketplaceRequest.count(), prisma.offer.count(), prisma.order.count(),
-      prisma.order.count({ where: { status: OrderStatus.COMPLETED } }),
-      prisma.order.count({ where: { status: OrderStatus.CANCELLED } }),
-      prisma.order.aggregate({ where: { status: { not: OrderStatus.CANCELLED } }, _sum: { totalAmount: true } }),
-      prisma.order.aggregate({ where: { status: OrderStatus.COMPLETED }, _sum: { totalAmount: true } }),
-      prisma.order.aggregate({ where: { status: OrderStatus.CANCELLED }, _sum: { totalAmount: true } }),
+      prisma.order.aggregate({ _sum: { totalAmount: true } }),
       prisma.order.findMany({ take: 8, orderBy: { createdAt: 'desc' }, include: {
         request: { include: { client: { select: { email: true, clientProfile: { select: { name: true } } } } } },
         offer: { include: { seller: { include: { profile: true } } } },
@@ -104,7 +100,7 @@ hostRouter.get('/dashboard', async (_req, res, next) => {
       prisma.$queryRaw<Array<{ month: Date; orderCount: number; orderValueTnd: Prisma.Decimal }>>(Prisma.sql`
         SELECT date_trunc('month', "createdAt") AS month,
           count(*)::int AS "orderCount",
-          coalesce(sum("totalAmount") FILTER (WHERE "status" <> 'CANCELLED'), 0)::numeric AS "orderValueTnd"
+          coalesce(sum("totalAmount"), 0)::numeric AS "orderValueTnd"
         FROM "Order"
         WHERE "createdAt" >= ${monthStart} AND "createdAt" < ${monthEnd}
         GROUP BY date_trunc('month', "createdAt")
@@ -118,13 +114,11 @@ hostRouter.get('/dashboard', async (_req, res, next) => {
       month.setUTCMonth(month.getUTCMonth() + index);
       const key = month.toISOString().slice(0, 7);
       const row = rowsByMonth.get(key);
-      return { month: key, orderCount: row?.orderCount ?? 0, nonCancelledOrderValueTnd: row?.orderValueTnd.toString() ?? '0' };
+      return { month: key, orderCount: row?.orderCount ?? 0, orderValueTnd: row?.orderValueTnd.toString() ?? '0' };
     });
     res.json({ data: {
-      users, clients, sellers, pendingSellers, requests, offers, orders, completedOrders, cancelledOrders,
-      nonCancelledOrderValueTnd: activeOrderValue._sum.totalAmount?.toString() ?? '0',
-      completedOrderValueTnd: completedOrderValue._sum.totalAmount?.toString() ?? '0',
-      cancelledOrderValueTnd: cancelledOrderValue._sum.totalAmount?.toString() ?? '0',
+      users, clients, sellers, pendingSellers, requests, offers, orders,
+      orderValueTnd: orderValue._sum.totalAmount?.toString() ?? '0',
       recentOrders: recentOrders.map((order) => ({ ...order, sellerName: order.offer.seller.profile?.shopName ?? order.offer.seller.email, clientId: order.request.clientId })),
       categories: categoryCounts.map((item) => ({ name: item.category, value: item._count._all })),
       recentActivity, monthlyOrderValue,
@@ -140,15 +134,13 @@ hostRouter.get('/reports', async (req, res, next) => {
     const { from, to } = reportRangeSchema.parse(req.query);
     const orderRange = { createdAt: { gte: from, lte: to } };
     const requestRange = { createdAt: { gte: from, lte: to } };
-    const [ordersByStatus, monthlyRows, requestsByCategory, popularParts] = await Promise.all([
-      prisma.order.groupBy({ by: ['status'], where: orderRange, _count: { _all: true }, _sum: { totalAmount: true } }),
-      prisma.$queryRaw<Array<{ month: Date; orderCount: number; completedCount: number; cancelledCount: number; orderValueTnd: Prisma.Decimal; completedOrderValueTnd: Prisma.Decimal }>>(Prisma.sql`
+    const [orderCount, orderValue, monthlyRows, requestsByCategory, popularParts] = await Promise.all([
+      prisma.order.count({ where: orderRange }),
+      prisma.order.aggregate({ where: orderRange, _sum: { totalAmount: true } }),
+      prisma.$queryRaw<Array<{ month: Date; orderCount: number; orderValueTnd: Prisma.Decimal }>>(Prisma.sql`
         SELECT date_trunc('month', "createdAt") AS month,
           count(*)::int AS "orderCount",
-          count(*) FILTER (WHERE "status" = 'COMPLETED')::int AS "completedCount",
-          count(*) FILTER (WHERE "status" = 'CANCELLED')::int AS "cancelledCount",
-          coalesce(sum("totalAmount") FILTER (WHERE "status" <> 'CANCELLED'), 0)::numeric AS "orderValueTnd",
-          coalesce(sum("totalAmount") FILTER (WHERE "status" = 'COMPLETED'), 0)::numeric AS "completedOrderValueTnd"
+          coalesce(sum("totalAmount"), 0)::numeric AS "orderValueTnd"
         FROM "Order"
         WHERE "createdAt" >= ${from} AND "createdAt" <= ${to}
         GROUP BY date_trunc('month', "createdAt")
@@ -157,25 +149,11 @@ hostRouter.get('/reports', async (req, res, next) => {
       prisma.marketplaceRequest.groupBy({ by: ['category'], where: requestRange, _count: { _all: true }, orderBy: { _count: { category: 'desc' } } }),
       prisma.marketplaceRequest.groupBy({ by: ['partName'], where: requestRange, _count: { _all: true }, orderBy: [{ _count: { partName: 'desc' } }, { partName: 'asc' }], take: 8 }),
     ]);
-    const statusRows = new Map(ordersByStatus.map((row) => [row.status, row]));
-    const totalOrderCount = ordersByStatus.reduce((sum, row) => sum + row._count._all, 0);
-    const activeOrderValue = ordersByStatus.reduce((sum, row) => row.status === OrderStatus.CANCELLED ? sum : sum.add(row._sum.totalAmount ?? new Prisma.Decimal(0)), new Prisma.Decimal(0));
-    const completed = statusRows.get(OrderStatus.COMPLETED);
-    const cancelled = statusRows.get(OrderStatus.CANCELLED);
     res.json({ data: {
       period: { from: from.toISOString(), to: to.toISOString() },
-      orders: {
-        count: totalOrderCount,
-        completedCount: completed?._count._all ?? 0,
-        cancelledCount: cancelled?._count._all ?? 0,
-        nonCancelledOrderValueTnd: activeOrderValue.toString(),
-        completedOrderValueTnd: completed?._sum.totalAmount?.toString() ?? '0',
-        cancelledOrderValueTnd: cancelled?._sum.totalAmount?.toString() ?? '0',
-      },
+      orders: { count: orderCount, orderValueTnd: orderValue._sum.totalAmount?.toString() ?? '0' },
       monthlyOrders: monthlyRows.map((row) => ({
-        month: row.month.toISOString().slice(0, 7), orderCount: row.orderCount,
-        completedCount: row.completedCount, cancelledCount: row.cancelledCount,
-        nonCancelledOrderValueTnd: row.orderValueTnd.toString(), completedOrderValueTnd: row.completedOrderValueTnd.toString(),
+        month: row.month.toISOString().slice(0, 7), orderCount: row.orderCount, orderValueTnd: row.orderValueTnd.toString(),
       })),
       requestsByCategory: requestsByCategory.map((row) => ({ name: row.category, count: row._count._all })),
       popularParts: popularParts.map((row) => ({ name: row.partName, count: row._count._all })),
@@ -236,8 +214,8 @@ hostRouter.get('/sellers', async (req, res, next) => {
     const status = z.enum(['pending_verification', 'verified', 'rejected']).optional().parse(req.query.status);
     const search = z.string().trim().max(100).optional().parse(req.query.search);
     const sellers = await prisma.user.findMany({ where: { role: 'SELLER', ...(search ? { OR: [{ email: { contains: search, mode: 'insensitive' } }, { profile: { is: { shopName: { contains: search, mode: 'insensitive' } } } }] } : {}), ...(status ? { profile: { is: { verificationStatus: status } } } : {}) }, orderBy: { createdAt: 'desc' }, take: 200, select: { id: true, email: true, phone: true, isActive: true, createdAt: true, profile: true } });
-    const completedOrders = sellers.length ? await prisma.order.groupBy({ by: ['sellerId'], where: { sellerId: { in: sellers.map((seller) => seller.id) }, status: OrderStatus.COMPLETED }, _count: { _all: true }, _sum: { totalAmount: true } }) : [];
-    res.json({ data: sellers.map((seller) => ({ ...seller, _count: { orders: completedOrders.find((row) => row.sellerId === seller.id)?._count._all ?? 0 }, completedRevenueTnd: completedOrders.find((row) => row.sellerId === seller.id)?._sum.totalAmount?.toString() ?? '0' })) });
+    const sellerOrders = sellers.length ? await prisma.order.groupBy({ by: ['sellerId'], where: { sellerId: { in: sellers.map((seller) => seller.id) } }, _count: { _all: true }, _sum: { totalAmount: true } }) : [];
+    res.json({ data: sellers.map((seller) => ({ ...seller, _count: { orders: sellerOrders.find((row) => row.sellerId === seller.id)?._count._all ?? 0 }, orderValueTnd: sellerOrders.find((row) => row.sellerId === seller.id)?._sum.totalAmount?.toString() ?? '0' })) });
   } catch (error) { next(error); }
 });
 
@@ -301,26 +279,36 @@ hostRouter.get('/offers', async (_req, res, next) => {
   catch (error) { next(error); }
 });
 hostRouter.get('/orders', async (_req, res, next) => {
-  try { res.json({ data: await prisma.order.findMany({ take: 200, orderBy: { createdAt: 'desc' }, include: { offer: { include: { seller: { include: { profile: true } } } }, request: true, events: { orderBy: { createdAt: 'asc' } } } }) }); }
+  try { res.json({ data: await prisma.order.findMany({ take: 200, orderBy: { createdAt: 'desc' }, include: { offer: { include: { seller: { include: { profile: true } } } }, request: true } }) }); }
   catch (error) { next(error); }
 });
 hostRouter.get('/transactions', async (req, res, next) => {
   try {
     const page = z.coerce.number().int().min(1).default(1).parse(req.query.page);
     const limit = z.coerce.number().int().min(1).max(100).default(50).parse(req.query.limit);
-    const status = z.nativeEnum(OrderStatus).optional().parse(req.query.status);
-    const where: Prisma.OrderWhereInput = status ? { status } : {};
-    const [orders, total, activeValue, completedValue, cancelledValue] = await Promise.all([
-      prisma.order.findMany({ where, skip: (page - 1) * limit, take: limit, orderBy: { createdAt: 'desc' }, select: { id: true, sellerId: true, status: true, totalAmount: true, createdAt: true, request: { select: { clientId: true, client: { select: { email: true, clientProfile: { select: { name: true } } } } } }, offer: { select: { seller: { select: { email: true, profile: { select: { shopName: true } } } } } } } }),
-      prisma.order.count({ where }),
-      prisma.order.aggregate({ where: { status: { not: OrderStatus.CANCELLED } }, _sum: { totalAmount: true } }),
-      prisma.order.aggregate({ where: { status: OrderStatus.COMPLETED }, _sum: { totalAmount: true } }),
-      prisma.order.aggregate({ where: { status: OrderStatus.CANCELLED }, _sum: { totalAmount: true } }),
+    const [orders, total, orderValue] = await Promise.all([
+      prisma.order.findMany({
+        skip: (page - 1) * limit,
+        take: limit,
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true, sellerId: true, totalAmount: true, createdAt: true,
+          request: { select: {
+            clientId: true,
+            client: { select: { email: true, clientProfile: { select: { name: true } } } },
+          } },
+          offer: { select: {
+            seller: { select: { email: true, profile: { select: { shopName: true } } } },
+          } },
+        },
+      }),
+      prisma.order.count(),
+      prisma.order.aggregate({ _sum: { totalAmount: true } }),
     ]);
     res.json({ data: {
-      items: orders.map((order) => ({ id: order.id, orderId: order.id, clientId: order.request.clientId, clientName: order.request.client?.clientProfile?.name ?? order.request.client?.email ?? 'Unknown buyer', sellerId: order.sellerId, sellerName: order.offer.seller.profile?.shopName ?? order.offer.seller.email, amountTnd: order.totalAmount.toString(), status: order.status, createdAt: order.createdAt })),
+      items: orders.map((order) => ({ id: order.id, orderId: order.id, clientId: order.request.clientId, clientName: order.request.client?.clientProfile?.name ?? order.request.client?.email ?? 'Unknown buyer', sellerId: order.sellerId, sellerName: order.offer.seller.profile?.shopName ?? order.offer.seller.email, amountTnd: order.totalAmount.toString(), createdAt: order.createdAt })),
       pagination: { page, limit, total },
-      totals: { grossOrderValueTnd: activeValue._sum.totalAmount?.toString() ?? '0', completedOrderValueTnd: completedValue._sum.totalAmount?.toString() ?? '0', cancelledOrderValueTnd: cancelledValue._sum.totalAmount?.toString() ?? '0', orderCount: total },
+      totals: { orderValueTnd: orderValue._sum.totalAmount?.toString() ?? '0', orderCount: total },
     } });
   } catch (error) { next(error); }
 });
