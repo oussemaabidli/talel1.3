@@ -22,8 +22,8 @@ export const SellerRequests: React.FC = () => {
   const loadRequests = useCallback(async () => {
     setLoading(true);
     try {
-      const result = await api.get<{ data: { items: Array<{ id: string; partName: string; category: string | { id: string; name: string }; oemReference: string | null; referenceUnavailable: boolean; vehicleMake: string | null; vehicleModel: string | null; vehicleYear: number | null; condition: string; quantity: number; minBudget: string | null; maxBudget: string | null; location: string | null; deliveryMethod: string | null; description: string; status: string; createdAt: string; updatedAt: string; _count: { offers: number } }>; pagination: { page: number; limit: number; total: number; totalPages: number } } }>('/seller/requests');
-      const mapped = result.data.items.map((req) => ({ id: req.id, clientId: '', clientName: 'Marketplace request', vehicle: { id: '', brand: req.vehicleMake || '', model: req.vehicleModel || '', year: req.vehicleYear || 0, engine: '' }, category: typeof req.category === 'string' ? req.category : req.category.name, partName: req.partName, referenceNumber: req.oemReference || undefined, referenceUnavailable: req.referenceUnavailable, quantity: req.quantity, condition: req.condition.toLowerCase() as SparePartRequest['condition'], description: req.description, images: [], minBudget: normalizeTndAmount(req.minBudget), maxBudget: normalizeTndAmount(req.maxBudget), deliveryMethod: (req.deliveryMethod?.toLowerCase() || 'unknown') as SparePartRequest['deliveryMethod'], location: req.location || '', status: req.status.toLowerCase() as SparePartRequest['status'], offersCount: req._count.offers, createdAt: req.createdAt, updatedAt: req.updatedAt }));
+      const result = await api.get<{ data: { items: Array<{ id: string; partName: string; category: string | { id: string; name: string }; oemReference: string | null; referenceUnavailable: boolean; vehicleMake: string | null; vehicleModel: string | null; vehicleYear: number | null; condition: string; quantity: number; minBudget: string | null; maxBudget: string | null; governorate?: { name: string } | null; deliveryMethod: string | null; description: string; status: string; createdAt: string; updatedAt: string; _count: { offers: number } }>; pagination: { page: number; limit: number; total: number; totalPages: number } } }>('/seller/requests');
+      const mapped = result.data.items.map((req) => ({ id: req.id, clientId: '', clientName: 'Marketplace request', vehicle: { id: '', brand: req.vehicleMake || '', model: req.vehicleModel || '', year: req.vehicleYear || 0, engine: '' }, category: typeof req.category === 'string' ? req.category : req.category.name, partName: req.partName, referenceNumber: req.oemReference || undefined, referenceUnavailable: req.referenceUnavailable, quantity: req.quantity, condition: req.condition.toLowerCase() as SparePartRequest['condition'], description: req.description, images: [], minBudget: normalizeTndAmount(req.minBudget), maxBudget: normalizeTndAmount(req.maxBudget), deliveryMethod: (req.deliveryMethod?.toLowerCase() || 'unknown') as SparePartRequest['deliveryMethod'], location: req.governorate?.name || '', status: req.status.toLowerCase() as SparePartRequest['status'], offersCount: req._count.offers, createdAt: req.createdAt, updatedAt: req.updatedAt }));
       setRequests(mapped);
       useStore.setState({ requests: mapped });
       setError('');
@@ -75,7 +75,7 @@ export const SellerRequests: React.FC = () => {
             <SearchInput
               value={search}
               onChange={setSearch}
-              placeholder="Search part, vehicle, city..."
+              placeholder="Search part, vehicle, governorate..."
             />
           </div>
 
@@ -184,7 +184,7 @@ export const SellerRequests: React.FC = () => {
                   </span>
                 </div>
                 <div className="flex justify-between text-text-secondary">
-                  <span>Location:</span>
+                  <span>Service area:</span>
                   <span className="font-medium text-navy-900 flex items-center gap-1">
                     <MapPin size={12} className="text-accent" /> {req.location} ({req.deliveryMethod === 'unknown' ? 'delivery details not specified' : req.deliveryMethod})
                   </span>

@@ -14,7 +14,7 @@ The Client is supported only with `server1.1/` on port 4101. Its API client reje
 
 The compatible common JSON shape is `{ "data": ... }`; errors are `{ "error": { "code": "...", "message": "...", "details"?: ... } }`. Use 200 for reads/updates, 201 for creations, 204 for no-content success, 400/422 for invalid input, 401/403 for auth/role/verification, 404 for hidden or absent resources, and 409 for state/concurrency conflicts. The current clients mostly display `message`; only Client and Seller consume `code`. The API must not return raw Prisma `BigInt` values: serialize integer TND millimes as a stable decimal-string contract (for example `"12.345"` TND) or introduce versioned explicit `amountMinor` string fields.
 
-The existing clients send cookies cross-origin. A future same-site deployment can use a shared API hostname and `SameSite=Strict` or `Lax`; a genuinely cross-site arrangement requires `SameSite=None; Secure`, an explicit origin allowlist, credentialed CORS and CSRF/Origin protections. Cookie domain, HTTPS and trusted proxy configuration must be decided for the deployed hostnames. No frontend currently uses WebSocket/SSE; messaging and notifications are fetched over HTTP.
+The existing clients send cookies cross-origin. A future same-site deployment can use a shared API hostname and `SameSite=Strict` or `Lax`; a genuinely cross-site arrangement requires `SameSite=None; Secure`, an explicit origin allowlist, credentialed CORS and CSRF/Origin protections. Cookie domain, HTTPS and trusted proxy configuration must be decided for the deployed hostnames. No frontend currently uses WebSocket/SSE; support conversations and notifications are fetched over HTTP.
 
 ## Client portal
 
@@ -38,12 +38,9 @@ All business routes except registration/login require a `CLIENT` session. Authen
 | `DELETE /client/request-photos/:imageId` | path id | 204 | Yes. Must be uploader-owned and unattached or otherwise policy-authorized. |
 | `GET /client/requests/:requestId/images/:imageId` | path ids and cookie | image bytes (`Blob`) | Yes. RequestImage supports metadata/ownership; private storage service and auth route are future work. |
 | `GET /client/offers` | none | array with `seller.profile`, `request`, status, price/fee, expiry and optional linked order | Yes. Offer supports it; serialize nested records and money fields. |
-| `POST /client/offers/:offerId/accept` | no body | 201 order `{id,requestId,...}` | Yes. Order unique offer constraint supports it; request claim, offer transition, order/conversation/notifications require one transaction. |
+| `POST /client/offers/:offerId/accept` | no body | 201 order `{id,requestId,...}` | Yes. Order unique offer constraint supports it; request claim, offer transition, order/events/notifications require one transaction. |
 | `POST /client/offers/:offerId/reject` | no body | updated `{id,status}` | Yes. OfferEvent supports reason/history; actor and ownership checked in service. |
-| `POST /client/offers/:offerId/conversation` | no body | `{id,type,createdAt}` | Yes. Conversation and participants support it. |
-| `GET /client/orders`, `GET /client/orders/:orderId` | path id for detail | order records include request, offer, seller, and conversations | Yes. Orders retain accepted-offer details; no fulfillment status or event history is returned. |
-| `GET /client/conversations`, `GET /client/conversations/:conversationId/messages` | path id for history | conversation summaries with participants/latest message; messages `{id,senderId,body,createdAt}` | Yes. Participant/message models support it. Legacy caps at 100 summaries/500 history messages; add pagination without breaking the first page. |
-| `POST /client/conversations/:conversationId/messages` | `{body}` | 201 message | Yes. Enforce participant ownership, validation and any contact policy in service. |
+| `GET /client/orders`, `GET /client/orders/:orderId` | path id for detail | accepted-offer order records with request, offer, and seller | Yes. Orders retain accepted-offer details; no fulfillment status or event history is returned. No Client–Seller chat is exposed. |
 | `GET /client/notifications` | none | array with `{id,type,title,message,link,readAt,createdAt}` | Yes. Notification supports it. |
 | `PATCH /client/notifications/:notificationId/read`, `PATCH /client/notifications/read-all` | none | 204 for one / `{updated}` for all | Yes. Owner-scoped updates. |
 | `GET /client/support/conversation`, `POST /client/support/conversation` | create has no body | nullable summary / `{id,type:'SUPPORT',createdAt}` | Yes. SupportCase and support Conversation support it; create is idempotent per Client at application/database boundary. |
@@ -51,7 +48,7 @@ All business routes except registration/login require a `CLIENT` session. Authen
 
 ## Seller portal
 
-All Seller routes use the `SELLER` session. Verified status is required for commercial routes and marketplace conversations. Shared wrapper returns the entire `{data:...}` payload, and pages destructure `data`.
+All Seller routes use the `SELLER` session. Verified status is required for commercial routes. Shared wrapper returns the entire `{data:...}` payload, and pages destructure `data`.
 
 | Method and path | Request | Expected success fields/shape | Legacy? / schema support |
 |---|---|---|---|
@@ -70,7 +67,6 @@ All Seller routes use the `SELLER` session. Verified status is required for comm
 | `POST /seller/offers` | `{requestId,partName,brand,referenceNumber,condition,price,quantity,warranty,deliveryFee,estimatedDelivery,description}` | 201 offer | Yes. Enforce verified seller, open request, quantity match, one pending offer per seller/request, expiry and money conversion. |
 | `PATCH /seller/offers/:id` | `{status:'WITHDRAWN'}` | updated offer | Yes. OfferEvent supports history. |
 | `GET /seller/orders`, `GET /seller/orders/:id` | optional page/filter; path id | accepted-offer order records with request/offer details | Yes. Fulfillment status and timeline endpoints have been removed. |
-| `GET /seller/conversations`, `GET /seller/conversations/:id/messages`, `POST /seller/conversations/:id/messages` | send `{body}` | summaries/messages; 201 message | Yes. Participant-scoped access and private support separation required. |
 | `GET /seller/notifications`, `PATCH /seller/notifications/:id/read`, `PATCH /seller/notifications/read-all` | optional `unread=true`; no body (current pages send `{}` on PATCH) | array / 204 / `{updated}` | Yes. Owner-scoped. |
 
 ## Admin/Host portal
@@ -106,8 +102,8 @@ Host authentication requires a Host role/session; public Host registration is no
 
 ## Staged frontend transition (later phase only)
 
-1. **Client:** add an explicit API base URL targeting port 4101 `/api/v1`, keep `credentials: include`, and retain `data` unwrapping. Implement and contract-test Client auth/session, categories/governorates, request/photo lifecycle, offers, orders, messaging/support, and notifications first. Keep photo responses binary and preserve error codes/messages.
-2. **Seller:** point the Seller Vite API base at the same `/api/v1`; preserve full-envelope behavior and `data` destructuring. Implement auth, Seller document metadata/private download/upload, verification, dashboard/sales, inventory, open requests/offers, order records, messaging and notifications. Verify seller approval gating.
+1. **Client:** add an explicit API base URL targeting port 4101 `/api/v1`, keep `credentials: include`, and retain `data` unwrapping. Implement and contract-test Client auth/session, categories/governorates, request/photo lifecycle, offers, orders, support, and notifications first. Keep photo responses binary and preserve error codes/messages.
+2. **Seller:** point the Seller Vite API base at the same `/api/v1`; preserve full-envelope behavior and `data` destructuring. Implement auth, Seller document metadata/private download/upload, verification, dashboard/sales, inventory, open requests/offers, order records, and notifications. Verify seller approval gating.
 3. **Admin/Host:** point the Admin Vite API base at the new API, preserve `data` unwrapping, shared cookie credentials, Host login/session, user moderation, document review, summaries, settings/categories and support inbox. Keep order-derived summary labels explicit and remove unsupported synthetic ratings/activity values only in a separately approved UI compatibility phase.
 
 The portals now target `server1.1` by default. Before relying on a deployment, require contract and integration coverage on a dedicated database, verify cookie behavior at the deployed hostnames, configure the exact CORS allowlist, and pass complete real-data workflows without mocks. `server/` is not needed to run the portals against a provisioned `server1.1` database, but should remain available as a rollback until the new workflows and any required legacy-data migration have been validated.

@@ -15,7 +15,7 @@ This document records the 55 Client product decisions agreed during the Talel re
    - Accent red: `#DC2626`
    - Light background: `#F4F4F4`
 3. **Navigation:** Hybrid navigation:
-   - Left sidebar: Dashboard, My Requests, Offers, Orders, Messages, Notifications, Support.
+   - Left sidebar: Dashboard, My Requests, Offers, Orders, Notifications, Support.
    - Top bar: Global search, quick actions, notification indicator, profile menu.
    - Responsive mobile navigation.
 
@@ -80,13 +80,13 @@ This document records the 55 Client product decisions agreed during the Talel re
 39. **Draft saving:** Automatically save drafts and provide a manual Save Draft action. Allow resuming later and preserve fields and photos where technically supported. Never submit a request without explicit confirmation.
 40. **Draft limit:** Unlimited drafts.
 41. **Duplicate warning:** Warn about a possible duplicate request, showing the existing request reference and status. Allow opening the existing request or continuing. Never automatically block submission.
-42. **Global search coverage:** Search requests, offers, orders, messages, and notifications. Do not include the public catalog.
+42. **Global search coverage:** Search requests, offers, orders, and notifications. Do not include the public catalog.
 43. **Search experience:** Provide live suggestions while typing and a dedicated results page when Enter is pressed. Results should be categorized and directly navigable.
 
 ## 7. Orders and Shared Interactions
 
-44. **Accepted order record:** Show accepted offer details and a link to the Client/Seller conversation. Do not show fulfillment progress, delivery history, or an order-cancellation action.
-45. **Order handoff:** Explain that the marketplace records offer acceptance; the parties coordinate delivery and any later changes in their conversation.
+44. **Accepted order record:** Show accepted offer details. Do not show fulfillment progress, delivery history, a Client–Seller conversation, or an order-cancellation action.
+45. **Order handoff:** Explain that the marketplace records offer acceptance; delivery coordination takes place outside Talel.
 46. **Dialogs:** Use advanced accessible dialogs:
    - Close button.
    - Backdrop and Escape dismissal where appropriate.

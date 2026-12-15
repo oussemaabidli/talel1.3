@@ -18,7 +18,7 @@ export const HostTransactions: React.FC = () => {
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-16">
-      <div>
+      <div className="tds-page-banner">
         <h1 className="text-2xl font-extrabold text-navy-900">Marketplace Order Values</h1>
         <p className="text-sm text-text-secondary">Recorded order values only. Payments, fees, and settlements are not connected.</p>
       </div>

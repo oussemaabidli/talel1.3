@@ -40,7 +40,7 @@ export const HostSupport: React.FC = () => {
 
   const pendingCount = conversations.filter((conversation) => conversation.messages[0]?.sender.role === 'CLIENT').length;
   return <div className="mx-auto max-w-7xl space-y-6 pb-12">
-    <header className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-extrabold text-navy-900">Client Support</h1><p className="mt-1 text-sm text-text-secondary">Private conversations between clients and the Talel Admin team.</p></div><button type="button" onClick={() => { setLoading(true); void refreshInbox(); }} className="btn-secondary inline-flex items-center gap-2"><RefreshCw size={15} /> Refresh</button></header>
+    <header className="tds-page-banner flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-extrabold text-navy-900">Client Support</h1><p className="mt-1 text-sm text-text-secondary">Private conversations between clients and the Talel Admin team.</p></div><button type="button" onClick={() => { setLoading(true); void refreshInbox(); }} className="btn-secondary inline-flex items-center gap-2"><RefreshCw size={15} /> Refresh</button></header>
     {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
     <div className="grid min-h-[620px] overflow-hidden rounded-2xl border border-border bg-white shadow-sm lg:grid-cols-[330px_1fr]">
       <aside className="border-b border-border lg:border-b-0 lg:border-r">

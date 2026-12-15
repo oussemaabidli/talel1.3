@@ -56,7 +56,7 @@ export const HostOverview: React.FC = () => {
   return (
     <div className="tds-dashboard space-y-8 max-w-[1600px] mx-auto pb-16">
       {/* Header Banner */}
-      <div className="bg-gradient-to-r from-navy-900 via-navy-800 to-navy-900 rounded-2xl p-6 sm:p-8 text-white flex flex-col md:flex-row md:items-center justify-between gap-6 shadow-md">
+      <div className="tds-page-banner bg-gradient-to-r from-navy-900 via-navy-800 to-navy-900 rounded-2xl p-6 sm:p-8 text-white flex flex-col md:flex-row md:items-center justify-between gap-6 shadow-md">
         <div>
           <div className="flex items-center gap-2 mb-2">
             <Shield size={16} className="text-amber-400" />
@@ -81,7 +81,7 @@ export const HostOverview: React.FC = () => {
           </button>
           <button
             onClick={() => navigate('/admin/reports')}
-            className="px-4 py-2.5 rounded-xl border border-white/20 hover:bg-white/10 text-xs font-semibold text-white transition-colors"
+            className="btn-secondary px-4 py-2.5 rounded-xl text-xs font-semibold transition-colors"
           >
             Full Analytics
           </button>

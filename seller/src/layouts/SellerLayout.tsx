@@ -6,7 +6,7 @@ import { Avatar } from '../components/ui';
 import { centralAuthApiBase, centralAuthUrl, signOutEverywhere } from '../../../shared/unifiedAuth';
 import {
   LayoutDashboard, FileText, Tag, Package, Box, BarChart3,
-  MessageSquare, Bell, Store, ChevronDown, LogOut, Menu, X
+  Bell, Store, ChevronDown, LogOut, Menu, X
 } from 'lucide-react';
 
 const authBase = import.meta.env.VITE_AUTH_BASE_URL || 'http://localhost:3004';
@@ -50,7 +50,7 @@ export const SellerLayout: React.FC = () => {
       <header className="tds-site-header">
         <div className="tds-site-header__inner">
           <NavLink to="/seller/dashboard" className="tds-site-brand" aria-label="Talel seller home">TALEL</NavLink>
-          <button onClick={() => setMobileMenuOpen(!mobileMenuOpen)} aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'} aria-expanded={mobileMenuOpen} aria-controls="seller-mobile-navigation" className="tds-site-menu sm:hidden">
+          <button type="button" onClick={() => setMobileMenuOpen(!mobileMenuOpen)} aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'} aria-expanded={mobileMenuOpen} aria-controls="seller-mobile-navigation" className="tds-site-menu sm:hidden">
             {mobileMenuOpen ? <X size={17} /> : <Menu size={17} />}<span>Menu</span>
           </button>
           <nav aria-label="Seller primary navigation" className="tds-site-nav hidden sm:flex">
@@ -59,7 +59,6 @@ export const SellerLayout: React.FC = () => {
             </NavLink>)}
           </nav>
           <div className="tds-site-actions">
-            <button type="button" onClick={() => navigate('/seller/messages')} aria-label="Open customer messages" className="tds-site-icon-button hidden sm:inline-flex"><MessageSquare size={17} aria-hidden="true" /></button>
             <button type="button" onClick={() => navigate('/seller/notifications')} aria-label={`Notifications${unreadNotifs ? `, ${unreadNotifs} unread` : ''}`} className="tds-site-icon-button relative">
               <Bell size={17} aria-hidden="true" />{unreadNotifs > 0 && <span className="tds-notification-count">{unreadNotifs}</span>}
             </button>
@@ -83,7 +82,6 @@ export const SellerLayout: React.FC = () => {
           {navItems.map((item, index) => <NavLink key={item.to} to={item.to} onClick={() => setMobileMenuOpen(false)} className={({ isActive }) => `tds-site-mobile-nav__link${isActive ? ' is-active' : ''}`}>
             <span className="tds-site-nav__index">{String(index + 1).padStart(2, '0')}</span>{item.label}
           </NavLink>)}
-          <NavLink to="/seller/messages" onClick={() => setMobileMenuOpen(false)} className="tds-site-mobile-nav__link">Messages</NavLink>
           <NavLink to="/seller/notifications" onClick={() => setMobileMenuOpen(false)} className="tds-site-mobile-nav__link">Notifications {unreadNotifs > 0 && <span className="tds-nav-count">{unreadNotifs}</span>}</NavLink>
           <NavLink to="/seller/sales" onClick={() => setMobileMenuOpen(false)} className="tds-site-mobile-nav__link">Sales reports</NavLink>
           <NavLink to="/seller/requests" onClick={() => setMobileMenuOpen(false)} className="tds-site-cta">Create Offer +</NavLink>

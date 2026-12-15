@@ -9,6 +9,7 @@ import type { AuthStore } from '../auth/store.js';
 
 const text = (max: number) => z.string().trim().max(max);
 const optionalText = (max: number) => text(max).nullable().optional();
+const vinText = z.string().trim().toUpperCase().regex(/^[A-HJ-NPR-Z0-9]{17}$/, 'VIN must contain 17 letters or numbers and cannot include I, O, or Q.');
 const clientProfileSchema = z.object({
   name: z.string().trim().min(1).max(120).optional(),
   phone: optionalText(40),
@@ -19,6 +20,7 @@ const clientProfileSchema = z.object({
     model: z.string().trim().min(1).max(120),
     year: z.number().int().min(1900).max(2100).nullable().optional(),
     engine: optionalText(120),
+    vin: vinText.nullable().optional(),
   }).strict()).max(20).optional(),
 }).strict().refine((value) => Object.keys(value).length > 0, 'At least one field is required.');
 

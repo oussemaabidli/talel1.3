@@ -161,32 +161,6 @@ export interface Transaction {
   createdAt: string;
 }
 
-export interface Message {
-  id: string;
-  contextType: 'request' | 'order';
-  contextId: string;
-  contextLabel: string;
-  senderId: string;
-  senderName: string;
-  senderRole: UserRole;
-  senderAvatar: string;
-  content: string;
-  timestamp: string;
-  isRead: boolean;
-}
-
-export interface Conversation {
-  id: string;
-  contextType: 'request' | 'order';
-  contextId: string;
-  contextLabel: string;
-  participants: { id: string; name: string; role: UserRole; avatar: string }[];
-  messages: Message[];
-  lastMessage: string;
-  lastMessageTime: string;
-  unreadCount: number;
-}
-
 export interface Notification {
   id: string;
   userId: string;

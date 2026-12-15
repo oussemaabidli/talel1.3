@@ -34,9 +34,9 @@ export const SellerCreateOffer: React.FC = () => {
 
   useEffect(() => {
     if (!id) return;
-    api.get<{ data: { id: string; partName: string; category: string | { id: string; name: string }; oemReference: string | null; referenceUnavailable: boolean; vehicleMake: string | null; vehicleModel: string | null; vehicleYear: number | null; condition: string; quantity: number; minBudget: string | null; maxBudget: string | null; location: string | null; deliveryMethod: string | null; description: string; status: string; createdAt: string; updatedAt: string; _count: { offers: number } } }>(`/seller/requests/${id}`)
+    api.get<{ data: { id: string; partName: string; category: string | { id: string; name: string }; oemReference: string | null; referenceUnavailable: boolean; vehicleMake: string | null; vehicleModel: string | null; vehicleYear: number | null; condition: string; quantity: number; minBudget: string | null; maxBudget: string | null; governorate?: { name: string } | null; deliveryMethod: string | null; description: string; status: string; createdAt: string; updatedAt: string; _count: { offers: number } } }>(`/seller/requests/${id}`)
       .then(({ data }) => {
-        const mapped: SparePartRequest = { id: data.id, clientId: '', clientName: 'Marketplace request', vehicle: { id: '', brand: data.vehicleMake || '', model: data.vehicleModel || '', year: data.vehicleYear || 0, engine: '' }, category: typeof data.category === 'string' ? data.category : data.category.name, partName: data.partName, referenceNumber: data.oemReference || undefined, referenceUnavailable: data.referenceUnavailable, quantity: data.quantity, condition: data.condition.toLowerCase() as SparePartRequest['condition'], description: data.description, images: [], minBudget: normalizeTndAmount(data.minBudget), maxBudget: normalizeTndAmount(data.maxBudget), deliveryMethod: (data.deliveryMethod?.toLowerCase() || 'unknown') as DeliveryMethod, location: data.location || '', status: data.status.toLowerCase() as SparePartRequest['status'], offersCount: data._count?.offers ?? 0, createdAt: data.createdAt, updatedAt: data.updatedAt };
+        const mapped: SparePartRequest = { id: data.id, clientId: '', clientName: 'Marketplace request', vehicle: { id: '', brand: data.vehicleMake || '', model: data.vehicleModel || '', year: data.vehicleYear || 0, engine: '' }, category: typeof data.category === 'string' ? data.category : data.category.name, partName: data.partName, referenceNumber: data.oemReference || undefined, referenceUnavailable: data.referenceUnavailable, quantity: data.quantity, condition: data.condition.toLowerCase() as SparePartRequest['condition'], description: data.description, images: [], minBudget: normalizeTndAmount(data.minBudget), maxBudget: normalizeTndAmount(data.maxBudget), deliveryMethod: (data.deliveryMethod?.toLowerCase() || 'unknown') as DeliveryMethod, location: data.governorate?.name || '', status: data.status.toLowerCase() as SparePartRequest['status'], offersCount: data._count?.offers ?? 0, createdAt: data.createdAt, updatedAt: data.updatedAt };
         setRequest(mapped); setPartName(mapped.partName); setReferenceNumber(mapped.referenceNumber || ''); setQuantity(mapped.quantity);
       }).catch((error) => setLoadError(error instanceof ApiError ? error.message : 'Unable to load the marketplace request.')).finally(() => setLoading(false));
   }, [id]);
@@ -77,10 +77,10 @@ export const SellerCreateOffer: React.FC = () => {
   return (
     <div className="max-w-4xl mx-auto space-y-6 pb-16">
       {/* Header */}
-      <div>
+      <div className="tds-page-banner">
         <button
           onClick={() => navigate(`/seller/requests/${request.id}`)}
-          className="text-xs font-semibold text-text-secondary hover:text-navy-900 flex items-center gap-1 mb-2 transition-colors"
+          className="tds-page-banner__back text-xs font-semibold text-text-secondary hover:text-navy-900 flex items-center gap-1 mb-2 transition-colors"
         >
           <ChevronLeft size={16} /> Back to Request #{request.id}
         </button>

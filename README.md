@@ -109,10 +109,9 @@ CLIENT                          PLATFORM                        SELLER
   │      (atomic: creates Order, closes competing offers)        │
   │◄── 6. Order record created ─────────────────────────────────► │
   │                                                               │
-  │◄──────── Messaging available throughout via Conversations ──► │
 ```
 
-The order record preserves the accepted offer, amount, and parties. Talel does not track fulfillment progress or delivery history; Clients and Sellers can continue their conversation in the linked thread.
+The order record preserves the accepted offer, amount, and parties. Talel does not provide Client–Seller messaging or track fulfillment progress and delivery history; delivery coordination takes place outside Talel.
 
 ---
 
@@ -170,7 +169,7 @@ flowchart TD
             R1["/client/*\nCLIENT role"]
             R2["/seller/*\nSELLER role"]
             R3["/host/* + /admin/*\nHOST role"]
-            R4["/conversations/*\nAll roles"]
+            R4["/client/support/* + /host/support/*\nCLIENT / HOST"]
         end
         WORKER["Offer Expiration Worker\n(60s interval)"]
     end
@@ -288,8 +287,7 @@ talel/
 | `/requests/:id` | ClientRequestDetail | ✅ CLIENT | Request detail + offer list with accept/reject actions |
 | `/offers` | ClientOffers | ✅ CLIENT | All offers across all requests |
 | `/orders` | ClientOrders | ✅ CLIENT | Paginated order list |
-| `/orders/:id` | ClientOrderDetail | ✅ CLIENT | Full order timeline, mark COMPLETED, cancel |
-| `/messages` | ClientMessages | ✅ CLIENT | Conversation list + threaded messages (5s poll) |
+| `/orders/:id` | ClientOrderDetail | ✅ CLIENT | Accepted-offer order details |
 | `/notifications` | ClientNotifications | ✅ CLIENT | Notification list, mark read/all-read |
 | `/profile` | ClientProfile | ✅ CLIENT | Edit profile, manage saved vehicles |
 | `/support` | ClientSupport | ✅ CLIENT | Direct support chat with Host team (polls) |
@@ -323,10 +321,9 @@ talel/
 | `/seller/requests/:id/offer` | CreateOffer | ✅ verifiedSeller | Offer creation form |
 | `/seller/offers` | Offers | ✅ SELLER | Tabs: All / Pending / Accepted / Rejected |
 | `/seller/orders` | Orders | ✅ SELLER | Accepted-offer order records |
-| `/seller/orders/:id` | OrderDetail | ✅ verifiedSeller | Order facts and linked conversation |
+| `/seller/orders/:id` | OrderDetail | ✅ verifiedSeller | Accepted-offer order details |
 | `/seller/inventory` | Inventory | ✅ SELLER | Parts catalog CRUD + stock adjustment |
 | `/seller/sales` | Sales | ✅ SELLER | Revenue analytics (7d/30d/90d/All) |
-| `/seller/messages` | Messages | ✅ verifiedSeller | Order/request-linked conversation threads |
 | `/seller/notifications` | Notifications | ✅ SELLER | Unread count + mark read |
 | `/seller/profile` | Profile | ✅ SELLER | Edit shop info (verification status read-only) |
 
@@ -492,9 +489,9 @@ erDiagram
 
     Offer ||--o{ OfferEvent : "has events"
     Offer ||--o| Order : "creates order"
-    Offer ||--o{ Conversation : "linked to"
+    Offer ||--o{ Conversation : "legacy links retained"
 
-    Order ||--o{ Conversation : "has conversations"
+    Order ||--o{ Conversation : "legacy links retained"
 
     Conversation ||--o{ ConversationParticipant : "has participants"
     Conversation ||--o{ Message : "contains"
@@ -533,7 +530,7 @@ erDiagram
 | `Order` | Accepted offer record | `offerId`, `requestId`, `totalMillimes`, `createdAt` |
 | `InventoryItem` | Seller stock | `sellerId`, `partName`, `sku`, `priceMillimes`, `stockQuantity`, `status` |
 | `InventoryEvent` | Stock audit | `itemId`, `delta`, `reason` |
-| `Conversation` | Message thread | `orderId?`, `offerId?`, `requestId?` |
+| `Conversation` | Client–Host support thread; historical marketplace links remain | `supportCase?`, legacy `orderId?`, `offerId?`, `requestId?` |
 | `ConversationParticipant` | Thread members | `conversationId`, `userId` |
 | `Message` | Individual message | `conversationId`, `senderId`, `body` (max 5000 chars) |
 | `SupportCase` | Client–Host support | `clientId` |
@@ -642,30 +639,26 @@ The old password-only registration/login endpoints remain only as disabled compa
 |--------|------|------|-------------|
 | GET | `/client/offers` | CLIENT | All offers on client's requests (auto-sweeps expired) |
 | POST | `/client/offers/:id/reject` | CLIENT | Reject offer (PENDING → REJECTED, notifies seller) |
-| POST | `/client/offers/:id/accept` | CLIENT | Accept offer (atomic: creates Order, closes competing offers, creates Conversation) |
-| POST | `/client/offers/:id/conversation` | CLIENT | Find or create pre-acceptance conversation |
+| POST | `/client/offers/:id/accept` | CLIENT | Accept offer (atomic: creates Order and closes competing offers) |
 
 ### Orders
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
 | GET | `/client/orders` | CLIENT | Paginated client orders |
-| GET | `/client/orders/:id` | CLIENT | Order detail (request, offer, seller, conversations) |
+| GET | `/client/orders/:id` | CLIENT | Order detail (request, offer, seller) |
 | GET | `/seller/orders` | verifiedSeller | Seller order records |
-| GET | `/seller/orders/:id` | verifiedSeller | Order record detail (request, offer, client, conversations) |
+| GET | `/seller/orders/:id` | verifiedSeller | Order record detail (request, offer, client) |
 
-### Conversations & Messaging
+### Notifications
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| GET | `/conversations` | Any | All conversations for authenticated user |
-| GET | `/conversations/:id/messages` | Any | Paginated messages (max 100) |
-| POST | `/conversations/:id/messages` | Any | Send message (max 5000 chars); creates Notification for other participants |
 | GET | `/notifications` | Any | All notifications |
 | PATCH | `/notifications/:id/read` | Any | Mark single notification read |
 | PATCH | `/notifications/read-all` | Any | Mark all notifications read |
 
-### Client — Support
+### Client and Host — Support conversations
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
@@ -762,7 +755,8 @@ The old password-only registration/login endpoints remain only as disabled compa
 | Offer expiration (7-day) | ✅ Implemented | — | `offer-expiration-worker.ts` | — |
 | Offer accept/reject | ✅ Implemented | `ClientRequestDetail`, `ClientOffers` | `src/marketplace/offer-routes.ts` | — |
 | Order lifecycle | ✅ Implemented | `ClientOrderDetail`, `seller/Orders` | `src/marketplace/order-routes.ts` | — |
-| Messaging (conversations) | ✅ Implemented | `ClientMessages`, `seller/Messages` | `src/marketplace/communication-routes.ts` | Seller order conversation creation sends wrong ID (🔧 bug) |
+| Client–Seller messaging | Removed | — | Marketplace conversation routes and creation removed; historical records retained |
+| Client–Host support conversations | ✅ Implemented | `ClientSupport`, `HostSupport` | `src/marketplace/communication-routes.ts` | — |
 | In-app notifications | ✅ Implemented | `ClientNotifications`, `seller/Notifications` | `communication-routes.ts` | — |
 | Seller verification (KYB) | ✅ Implemented | `admin/RegistrationDetailsModal` | `admin-routes.ts`, `host-compat-routes.ts` | — |
 | Seller document upload | ✅ Implemented | `seller/pages/RegisterPage` (step 4) | `seller-document-routes.ts` | — |
@@ -922,7 +916,7 @@ npm test
 | Core marketplace flow | 🟢 Working | Request → Offer → Order → Completion cycle implemented |
 | Authentication | 🟡 Partial | Central Auth, password sign-in, role-based routing, SSO and session checks are implemented; email is needed for registration activation and password recovery, SMS for optional phone verification and SMS-dependent recovery/sensitive actions, and live cross-app SSO remains unverified |
 | Seller KYB verification | 🟢 Working | 4-document upload + admin review workflow complete |
-| Messaging & notifications | 🟡 Partial | In-app only; real-time requires polling; no email/push |
+| Client–Host support & notifications | 🟡 Partial | Support inbox uses polling; no email/push |
 | Seller inventory | 🟢 Working | Full CRUD with stock adjustment |
 | Admin oversight | 🟢 Working | Full dashboard, reports, audit log |
 | Payment processing | 🔴 Not Implemented | TND amounts are agreements only; no payment gateway |
@@ -939,15 +933,11 @@ npm test
 
 ## 17. Known Issues & Technical Debt
 
-1. **🔧 Seller conversation creation sends wrong ID** (`seller/src/pages/Messages` or order detail) — `requestId` is passed where `offerId` is expected when creating an order-linked conversation. Affects all seller messaging for orders.
-
-2. **🔧 "Verified Seller" badge renders unconditionally** (`seller/src/pages/Dashboard`) — The badge is shown regardless of actual `verificationStatus`. Misleads unverified sellers.
+1. **🔧 "Verified Seller" badge renders unconditionally** (`seller/src/pages/Dashboard`) — The badge is shown regardless of actual `verificationStatus`. Misleads unverified sellers.
 
 3. **🔧 `representativeRole` and `storeCount` dropped from registration** (`seller/src/pages/RegisterPage`) — Form captures these fields in step 3 but the POST body builder omits them. Data is silently lost.
 
-4. **🔧 Silent messaging failure in seller portal** — The messaging catch block catches errors but does not display them to the user. Failed sends give no feedback.
-
-5. **⚠️ Garage autofill missing** (`client/src/pages/ClientCreateRequest`) — Vehicles saved to `ClientProfile` via PATCH are not available as autofill in the create-request wizard. User must re-enter vehicle details every time.
+4. **⚠️ Garage autofill missing** (`client/src/pages/ClientCreateRequest`) — Vehicles saved to `ClientProfile` via PATCH are not available as autofill in the create-request wizard. User must re-enter vehicle details every time.
 
 6. **⚠️ Header search bar is decorative** (`client/`) — The desktop search input in the header has no `onChange` handler and never submits. It is non-functional.
 
@@ -975,11 +965,9 @@ npm test
 
 | Priority | Issue | File |
 |----------|-------|------|
-| 🔴 Critical | Fix seller order conversation creation (wrong ID) | `seller/src/pages/` |
 | 🔴 Critical | Run GitHub Actions and fix any PostgreSQL integration/permission failures | `.github/workflows/ci.yml` |
 | 🔴 High | Fix "Verified Seller" badge (check actual status) | `seller/src/pages/Dashboard` |
 | 🔴 High | Fix `representativeRole`/`storeCount` dropped from registration | `seller/src/pages/RegisterPage` |
-| 🔴 High | Show error feedback on messaging failure | `seller/src/pages/Messages` |
 | 🟡 Medium | Remove decorative header search or implement it | `client/src/` |
 | 🟡 Medium | Remove Algerian fallback mock data | `seller/src/` |
 | 🟡 Medium | Add "Expired" tab to seller offers | `seller/src/pages/Offers` |
@@ -1001,7 +989,7 @@ npm test
 | Feature | Priority | Notes |
 |---------|----------|-------|
 | Payment gateway integration | 🔴 High | Required for revenue; TND amounts are currently agreements only |
-| Real-time messaging (WebSocket/SSE) | 🟡 Medium | Replace 5–8s polling |
+| Real-time support updates (WebSocket/SSE) | 🟡 Medium | Replace 5–8s support inbox polling |
 | VIN lookup integration | 🟢 Low | Vehicle data autofill from VIN |
 | Seller subscription billing | 🟢 Low | Revenue model |
 | Mobile app | 🟢 Low | — |

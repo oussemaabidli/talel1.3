@@ -9,6 +9,9 @@ const REQUIRED_MIGRATIONS = [
   '20261123100000_add_seller_verification_states',
   '20261123101000_map_seller_verification_states',
   '20261123110000_add_host_emergency_recovery',
+  '20261215120000_client_request_vin_and_image_kinds',
+  '20261215130000_restore_order_state_types',
+  '20261215131000_restore_order_acceptance_schema',
 ] as const;
 
 export class DatabaseSchemaNotReadyError extends Error {

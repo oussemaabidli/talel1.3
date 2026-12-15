@@ -88,6 +88,6 @@ Pending offers expire after seven days. Reads may reconcile expiry immediately; 
 
 ## Frontend compatibility
 
-The endpoint-by-endpoint inventory and staged migration approach are in [frontend API contracts](docs/frontend-api-contracts.md). Authentication, profiles, requests, offers, orders, private seller documents, messaging, notifications, and Host moderation routes exist under `/api/v1`. All frontends use a same-origin `/api/v1` path; their Vite development servers proxy it to port 4101, while production routes it through each app's domain proxy. A database must still be configured and migrated before database-backed workflows are available.
+The endpoint-by-endpoint inventory and staged migration approach are in [frontend API contracts](docs/frontend-api-contracts.md). Authentication, profiles, requests, offers, orders, private seller documents, notifications, Host support conversations, and Host moderation routes exist under `/api/v1`. Client–Seller marketplace messaging is removed. All frontends use a same-origin `/api/v1` path; their Vite development servers proxy it to port 4101, while production routes it through each app's domain proxy. A database must still be configured and migrated before database-backed workflows are available.
 
 Private document storage currently uses local disk; production-grade shared object storage and security operations remain outstanding. Live PostgreSQL verification is reported separately from offline validation.

@@ -3,7 +3,7 @@
 // ============================================
 import type {
   Client, Seller, Vehicle, Category, SparePartRequest, Offer, Order,
-  Transaction, Conversation, Message, Notification, InventoryItem,
+  Transaction, Notification, InventoryItem,
   ActivityLog, ChartDataPoint
 } from '../types';
 
@@ -799,133 +799,6 @@ export const mockTransactions: Transaction[] = [
     platformFee: 730,
     sellerAmount: 13870,
     createdAt: '2025-01-08T10:00:00Z',
-  },
-];
-
-// ---------- Conversations & Messages ----------
-export const mockConversations: Conversation[] = [
-  {
-    id: 'conv-001',
-    contextType: 'order',
-    contextId: 'ORD-1002',
-    contextLabel: 'Order #ORD-1002 - Oil Filter',
-    participants: [
-      { id: 'client-001', name: 'Ahmed Benali', role: 'client', avatar: '' },
-      { id: 'seller-001', name: 'Karim Hadj', role: 'seller', avatar: '' },
-    ],
-    messages: [
-      {
-        id: 'msg-001',
-        contextType: 'order',
-        contextId: 'ORD-1002',
-        contextLabel: 'Order #ORD-1002',
-        senderId: 'seller-001',
-        senderName: 'Karim Hadj',
-        senderRole: 'seller',
-        senderAvatar: '',
-        content: 'Thanks for accepting my offer for the Motorcraft oil filters. Feel free to message me about your order.',
-        timestamp: '2025-01-14T10:15:00Z',
-        isRead: true,
-      },
-      {
-        id: 'msg-002',
-        contextType: 'order',
-        contextId: 'ORD-1002',
-        contextLabel: 'Order #ORD-1002',
-        senderId: 'client-001',
-        senderName: 'Ahmed Benali',
-        senderRole: 'client',
-        senderAvatar: '',
-        content: 'Thank you! I\'ll message you if I have any questions.',
-        timestamp: '2025-01-14T10:30:00Z',
-        isRead: true,
-      },
-      {
-        id: 'msg-003',
-        contextType: 'order',
-        contextId: 'ORD-1002',
-        contextLabel: 'Order #ORD-1002',
-        senderId: 'seller-001',
-        senderName: 'Karim Hadj',
-        senderRole: 'seller',
-        senderAvatar: '',
-        content: 'I\'ll message you when the order is packaged.',
-        timestamp: '2025-01-14T10:45:00Z',
-        isRead: true,
-      },
-    ],
-    lastMessage: 'Should be ready by tomorrow morning.',
-    lastMessageTime: '2025-01-14T10:45:00Z',
-    unreadCount: 0,
-  },
-  {
-    id: 'conv-002',
-    contextType: 'request',
-    contextId: 'REQ-1001',
-    contextLabel: 'Request #REQ-1001 - Brake Pads',
-    participants: [
-      { id: 'client-001', name: 'Ahmed Benali', role: 'client', avatar: '' },
-      { id: 'seller-003', name: 'Mehdi Bouzid', role: 'seller', avatar: '' },
-    ],
-    messages: [
-      {
-        id: 'msg-004',
-        contextType: 'request',
-        contextId: 'REQ-1001',
-        contextLabel: 'Request #REQ-1001',
-        senderId: 'seller-003',
-        senderName: 'Mehdi Bouzid',
-        senderRole: 'seller',
-        senderAvatar: '',
-        content: 'I\'ve sent you an offer for genuine Toyota brake pads. They come with a 36-month warranty. Let me know if you have any questions about the part.',
-        timestamp: '2025-01-16T09:15:00Z',
-        isRead: false,
-      },
-    ],
-    lastMessage: 'I\'ve sent you an offer for genuine Toyota brake pads.',
-    lastMessageTime: '2025-01-16T09:15:00Z',
-    unreadCount: 1,
-  },
-  {
-    id: 'conv-003',
-    contextType: 'order',
-    contextId: 'ORD-1004',
-    contextLabel: 'Order #ORD-1004 - Shock Absorbers',
-    participants: [
-      { id: 'client-001', name: 'Ahmed Benali', role: 'client', avatar: '' },
-      { id: 'seller-001', name: 'Karim Hadj', role: 'seller', avatar: '' },
-    ],
-    messages: [
-      {
-        id: 'msg-005',
-        contextType: 'order',
-        contextId: 'ORD-1004',
-        contextLabel: 'Order #ORD-1004',
-        senderId: 'seller-001',
-        senderName: 'Karim Hadj',
-        senderRole: 'seller',
-        senderAvatar: '',
-        content: 'Your shock absorbers have been shipped! Expected delivery: 2-3 business days.',
-        timestamp: '2025-01-10T14:30:00Z',
-        isRead: true,
-      },
-      {
-        id: 'msg-006',
-        contextType: 'order',
-        contextId: 'ORD-1004',
-        contextLabel: 'Order #ORD-1004',
-        senderId: 'client-001',
-        senderName: 'Ahmed Benali',
-        senderRole: 'client',
-        senderAvatar: '',
-        content: 'Thanks for the order. I\'ll message you about the pickup arrangements.',
-        timestamp: '2025-01-10T15:00:00Z',
-        isRead: false,
-      },
-    ],
-    lastMessage: 'Great, thanks for the update!',
-    lastMessageTime: '2025-01-10T15:00:00Z',
-    unreadCount: 1,
   },
 ];
 

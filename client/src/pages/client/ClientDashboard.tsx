@@ -7,7 +7,7 @@ import { isClientResourcePending } from '../../utils/clientDataLoading';
 import { retryClientResource } from '../../utils/clientDataRuntime';
 import {
   PlusCircle, FileText, Tag, Package, DollarSign,
-  ArrowRight, Search, MessagesSquare, HelpCircle,
+  ArrowRight, Search, HelpCircle,
   ArrowUpRight, Box
 } from 'lucide-react';
 
@@ -48,7 +48,7 @@ export const ClientDashboard: React.FC = () => {
       ))}
       {/* Top Section: Welcome Banner */}
       <div className="grid grid-cols-1 gap-6">
-        <div className="bg-gradient-to-r from-white via-slate-50 to-blue-50/40 rounded-2xl border border-border p-6 lg:p-8 flex flex-col justify-between relative overflow-hidden shadow-sm">
+        <div className="tds-page-banner bg-gradient-to-r from-white via-slate-50 to-blue-50/40 rounded-2xl border border-border p-6 lg:p-8 flex flex-col justify-between relative overflow-hidden shadow-sm">
           <div className="max-w-xl z-10">
             <p className="tds-eyebrow mb-3">Client account · {currentClient.name}</p>
             <h1 className="text-2xl lg:text-3xl font-extrabold text-navy-900 tracking-tight">
@@ -320,15 +320,6 @@ export const ClientDashboard: React.FC = () => {
                 <span className="text-xs font-semibold text-navy-900">View Orders</span>
               </button>
 
-              <button
-                onClick={() => navigate('/client/messages')}
-                className="p-3.5 rounded-xl border border-border hover:border-blue-300 hover:bg-blue-50 flex flex-col items-center justify-center text-center transition-all group"
-              >
-                <div className="w-9 h-9 rounded-full bg-blue-50 text-accent flex items-center justify-center mb-2 group-hover:scale-110 transition-transform">
-                  <MessagesSquare size={20} />
-                </div>
-                <span className="text-xs font-semibold text-navy-900">Messages</span>
-              </button>
             </div>
           </div>
 

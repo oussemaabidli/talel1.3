@@ -7,6 +7,7 @@ import { isSellerCommerciallyApproved } from '../domain/seller-verification.js';
 import type { AuthStore } from '../auth/store.js';
 import { getPrismaClient } from '../db/prisma.js';
 import { millimesToTnd, tndToMillimes } from '../domain/money.js';
+import { publicRequestStatus, withoutNestedRequestVin } from './request-privacy.js';
 
 const offerInput = z.object({
   requestId: z.string().trim().min(1).max(80),
@@ -39,12 +40,46 @@ function error(response: import('express').Response, status: number, code: strin
 }
 
 function offerDto<T extends { unitPriceMinor: bigint; deliveryFeeMinor: bigint }>(offer: T) {
-  const { unitPriceMinor, deliveryFeeMinor, ...rest } = offer;
+  const safeOffer = withoutNestedRequestVin(offer);
+  const { unitPriceMinor, deliveryFeeMinor, ...rest } = safeOffer;
   return { ...rest, price: millimesToTnd(unitPriceMinor), deliveryFee: millimesToTnd(deliveryFeeMinor) };
 }
 
+const sellerRequestSelect = {
+  id: true, partName: true, clientId: true, brand: true, vehicleMake: true, vehicleModel: true,
+  vehicleEngine: true, vehicleYear: true, oemReference: true, referenceUnavailable: true,
+  condition: true, quantity: true, description: true, deliveryMethod: true,
+  status: true, createdAt: true, updatedAt: true, registrationPhotoSharedAt: true,
+  minBudgetMinor: true, maxBudgetMinor: true,
+  category: { select: { id: true, name: true } }, governorate: { select: { name: true } },
+  images: { select: { id: true, kind: true, originalName: true, mimeType: true, sizeBytes: true } },
+  _count: { select: { offers: true } },
+} satisfies Prisma.MarketplaceRequestSelect;
+
+function sellerRequestDto<T extends {
+  minBudgetMinor: bigint | null;
+  maxBudgetMinor: bigint | null;
+  registrationPhotoSharedAt?: Date | null;
+  vin?: unknown;
+  location?: unknown;
+  status: string;
+  images: Array<{ kind: string; [key: string]: unknown }>;
+}>(item: T) {
+  const { vin, location, minBudgetMinor, maxBudgetMinor, registrationPhotoSharedAt, images, status, ...publicRequest } = item;
+  void vin;
+  void location;
+  return {
+    ...publicRequest,
+    status: publicRequestStatus(status),
+    images: images.filter((image) => image.kind === 'PART_PHOTO' || Boolean(registrationPhotoSharedAt)),
+    minBudget: minBudgetMinor === null ? null : millimesToTnd(minBudgetMinor),
+    maxBudget: maxBudgetMinor === null ? null : millimesToTnd(maxBudgetMinor),
+  };
+}
+
 function orderDto<T extends { totalMinor: bigint }>(order: T) {
-  const { totalMinor, ...rest } = order;
+  const safeOrder = withoutNestedRequestVin(order);
+  const { totalMinor, ...rest } = safeOrder;
   const safeRest = 'offer' in rest && rest.offer && typeof rest.offer === 'object'
     ? { ...rest, offer: offerDto(rest.offer as { unitPriceMinor: bigint; deliveryFeeMinor: bigint; [key: string]: unknown }) }
     : rest;
@@ -100,16 +135,17 @@ export function createOfferRouter(config: AppConfig, dependencies: { authStore?:
       const sellerId = request.auth!.userId;
       const where: Prisma.MarketplaceRequestWhereInput = {
         status: { in: ['PUBLISHED', 'OFFERS_RECEIVED'] },
+        clientId: { not: sellerId },
         offers: { none: { sellerId, status: 'PENDING' } },
       };
       const [items, total] = await Promise.all([
         prisma.marketplaceRequest.findMany({
           where, skip: (page - 1) * limit, take: limit, orderBy: { createdAt: 'desc' },
-          include: { category: { select: { id: true, name: true } }, governorate: { select: { name: true } }, _count: { select: { offers: true } } },
+          select: sellerRequestSelect,
         }),
         prisma.marketplaceRequest.count({ where }),
       ]);
-      response.status(200).json({ data: { items: items.map((item) => ({ ...item, minBudget: item.minBudgetMinor === null ? null : millimesToTnd(item.minBudgetMinor), maxBudget: item.maxBudgetMinor === null ? null : millimesToTnd(item.maxBudgetMinor), minBudgetMinor: undefined, maxBudgetMinor: undefined })), pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } } });
+      response.status(200).json({ data: { items: items.map(sellerRequestDto), pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } } });
     } catch (caught) { next(caught); }
   });
 
@@ -118,12 +154,13 @@ export function createOfferRouter(config: AppConfig, dependencies: { authStore?:
     if (!prisma) { error(response, 503, 'DATABASE_NOT_CONFIGURED', 'Marketplace is temporarily unavailable.'); return; }
     try {
       const requestId = Array.isArray(request.params.requestId) ? request.params.requestId[0] ?? '' : request.params.requestId ?? '';
+      const sellerId = request.auth!.userId;
       const item = await prisma.marketplaceRequest.findFirst({
-        where: { id: requestId, status: { in: ['PUBLISHED', 'OFFERS_RECEIVED'] } },
-        include: { category: { select: { id: true, name: true } }, governorate: { select: { name: true } }, _count: { select: { offers: true } } },
+        where: { id: requestId, clientId: { not: sellerId }, status: { in: ['PUBLISHED', 'OFFERS_RECEIVED'] } },
+        select: sellerRequestSelect,
       });
       if (!item) { error(response, 404, 'REQUEST_NOT_FOUND', 'Request was not found.'); return; }
-      response.status(200).json({ data: { ...item, minBudget: item.minBudgetMinor === null ? null : millimesToTnd(item.minBudgetMinor), maxBudget: item.maxBudgetMinor === null ? null : millimesToTnd(item.maxBudgetMinor), minBudgetMinor: undefined, maxBudgetMinor: undefined } });
+      response.status(200).json({ data: sellerRequestDto(item) });
     } catch (caught) { next(caught); }
   });
 
@@ -297,34 +334,6 @@ export function createOfferRouter(config: AppConfig, dependencies: { authStore?:
     } catch (caught) { next(caught); }
   });
 
-  router.post('/client/offers/:offerId/conversation', clientOnly, async (request, response, next) => {
-    const prisma = db();
-    if (!prisma) { error(response, 503, 'DATABASE_NOT_CONFIGURED', 'Messages are temporarily unavailable.'); return; }
-    const clientId = request.auth!.userId;
-    const offerId = Array.isArray(request.params.offerId) ? request.params.offerId[0] ?? '' : request.params.offerId ?? '';
-    try {
-      const result = await serializable(() => prisma.$transaction(async (tx) => {
-        const offer = await tx.offer.findFirst({ where: { id: offerId, request: { clientId } }, select: { id: true, sellerId: true, requestId: true } });
-        if (!offer) return { kind: 'missing' as const };
-        const existing = await tx.conversation.findFirst({
-          where: { type: 'MARKETPLACE', requestId: offer.requestId, AND: [
-            { participants: { some: { userId: clientId } } },
-            { participants: { some: { userId: offer.sellerId } } },
-          ] },
-          select: { id: true, type: true, createdAt: true },
-        });
-        if (existing) return { kind: 'existing' as const, conversation: existing };
-        const conversation = await tx.conversation.create({
-          data: { type: 'MARKETPLACE', requestId: offer.requestId, participants: { create: [{ userId: clientId }, { userId: offer.sellerId }] } },
-          select: { id: true, type: true, createdAt: true },
-        });
-        return { kind: 'created' as const, conversation };
-      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }));
-      if (result.kind === 'missing') { error(response, 404, 'OFFER_NOT_FOUND', 'Offer was not found.'); return; }
-      response.status(result.kind === 'created' ? 201 : 200).json({ data: result.conversation });
-    } catch (caught) { next(caught); }
-  });
-
   router.post('/client/offers/:offerId/accept', clientOnly, async (request, response, next) => {
     const prisma = db();
     if (!prisma) { error(response, 503, 'DATABASE_NOT_CONFIGURED', 'Orders are temporarily unavailable.'); return; }
@@ -361,7 +370,6 @@ export function createOfferRouter(config: AppConfig, dependencies: { authStore?:
           await tx.offerEvent.create({ data: { offerId: competitor.id, actorId: clientId, fromState: 'PENDING', toState: 'REJECTED', note: 'Another offer was accepted.' } });
           await tx.notification.create({ data: { userId: competitor.sellerId, type: 'OFFER_CLOSED', title: 'Request filled', message: 'Another seller offer was accepted for this request.', link: '/seller/offers' } });
         }
-        await tx.conversation.create({ data: { type: 'MARKETPLACE', orderId: order.id, participants: { create: [{ userId: clientId }, { userId: current.sellerId }] } } });
         await tx.notification.create({ data: { userId: current.sellerId, type: 'OFFER_ACCEPTED', title: 'Offer accepted', message: 'The Client accepted your offer.', link: `/seller/orders/${order.id}` } });
         return { kind: 'accepted' as const, order };
       }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }));

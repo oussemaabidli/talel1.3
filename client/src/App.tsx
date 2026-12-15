@@ -28,7 +28,6 @@ const ClientOffers = lazy(() => import('./pages/client/ClientOffers'));
 const ClientOfferDetail = lazy(() => import('./pages/client/ClientOfferDetail'));
 const ClientOrders = lazy(() => import('./pages/client/ClientOrders'));
 const ClientOrderDetail = lazy(() => import('./pages/client/ClientOrderDetail'));
-const ClientMessages = lazy(() => import('./pages/client/ClientMessages'));
 const ClientNotifications = lazy(() => import('./pages/client/ClientNotifications'));
 const ClientProfile = lazy(() => import('./pages/client/ClientProfile'));
 const ClientSupport = lazy(() => import('./pages/client/ClientSupport'));
@@ -114,7 +113,6 @@ const App: React.FC = () => {
             <Route path="offers/:id" element={<ClientOfferDetail />} />
             <Route path="orders" element={<ClientOrders />} />
             <Route path="orders/:id" element={<ClientOrderDetail />} />
-            <Route path="messages" element={<ClientMessages />} />
             <Route path="notifications" element={<ClientNotifications />} />
             <Route path="profile" element={<ClientProfile />} />
             <Route path="support" element={<ClientSupport />} />

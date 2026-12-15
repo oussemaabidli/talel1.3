@@ -15,7 +15,7 @@ export default function ClientSearchResults() {
   const query = (params.get('q') ?? '').trim();
   const [input, setInput] = useState(query);
   const normalized = query.toLocaleLowerCase();
-  const { requests, offers, orders, conversations, clientNotifications, clientDataLoadState, clientDataLoadErrors } = useStore();
+  const { requests, offers, orders, clientNotifications, clientDataLoadState, clientDataLoadErrors } = useStore();
 
   const groups = useMemo(() => {
     if (!normalized) return [];
@@ -36,20 +36,15 @@ export default function ClientSearchResults() {
           .map((item) => ({ id: item.id, label: item.partName, detail: `Order ${item.id}`, to: `/client/orders/${encodeURIComponent(item.id)}` })),
       },
       {
-        title: 'Messages',
-        rows: conversations.filter((item) => has(normalized, [item.contextLabel, item.lastMessage, ...item.messages.map((message) => message.content)]))
-          .map((item) => ({ id: item.id, label: item.contextLabel, detail: item.lastMessage, to: `/client/messages?conversationId=${encodeURIComponent(item.id)}` })),
-      },
-      {
         title: 'Notifications',
         rows: clientNotifications.filter((item) => has(normalized, [item.title, item.message]))
           .map((item) => ({ id: item.id, label: item.title, detail: item.message, to: item.link?.startsWith('/client/') ? item.link : '/client/notifications' })),
       },
     ];
-  }, [clientNotifications, conversations, normalized, offers, orders, requests]);
+  }, [clientNotifications, normalized, offers, orders, requests]);
 
   const isLoading = Object.values(clientDataLoadState).some((status) => status === 'loading' || status === 'idle');
-  const searchableResources = ['requests', 'offers', 'orders', 'notifications', 'conversations'] as const;
+  const searchableResources = ['requests', 'offers', 'orders', 'notifications'] as const;
   const failedResources = searchableResources.filter((resource) => clientDataLoadState[resource] === 'error');
   const count = groups.reduce((total, group) => total + group.rows.length, 0);
 
@@ -64,7 +59,7 @@ export default function ClientSearchResults() {
       <header className="space-y-2">
         <p className="tds-eyebrow">Your activity</p>
         <h1 id="search-title">Search Across Account</h1>
-        <p className="text-sm text-text-secondary">Find requests, offers, orders, messages, and notifications in your account.</p>
+        <p className="text-sm text-text-secondary">Find requests, offers, orders, and notifications in your account.</p>
       </header>
 
       <form className="tds-search-page__form flex gap-2" role="search" onSubmit={submit}>
@@ -111,7 +106,7 @@ export default function ClientSearchResults() {
       ) : (
         <div className="card p-8 text-center">
           <h2 className="text-base font-semibold">No matches found</h2>
-          <p className="mt-2 text-sm text-text-secondary">Try another term. Search covers your requests, offers, orders, messages, and notifications.</p>
+          <p className="mt-2 text-sm text-text-secondary">Try another term. Search covers your requests, offers, orders, and notifications.</p>
         </div>
       )}
       </>}

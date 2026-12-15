@@ -5,13 +5,24 @@ import { requireRole } from '../auth/authorize.js';
 import type { AuthStore } from '../auth/store.js';
 import { getPrismaClient } from '../db/prisma.js';
 import { millimesToTnd } from '../domain/money.js';
+import { withoutNestedRequestVin } from './request-privacy.js';
 
 function respondError(response: import('express').Response, status: number, code: string, message: string) {
   response.status(status).json({ error: { code, message } });
 }
 
-function safeOrder<T extends { totalMinor: bigint; offer?: { unitPriceMinor: bigint; deliveryFeeMinor: bigint } | null }>(order: T) {
-  const { totalMinor, offer, ...rest } = order;
+function safeOrder<T extends {
+  totalMinor: bigint;
+  status?: unknown;
+  deliveryInfo?: unknown;
+  updatedAt?: unknown;
+  offer?: { unitPriceMinor: bigint; deliveryFeeMinor: bigint } | null;
+}>(order: T) {
+  const sanitized = withoutNestedRequestVin(order);
+  const { totalMinor, offer, status, deliveryInfo, updatedAt, ...rest } = sanitized;
+  void status;
+  void deliveryInfo;
+  void updatedAt;
   return {
     ...rest,
     total: millimesToTnd(totalMinor),
@@ -46,7 +57,7 @@ export function createOrderRouter(config: AppConfig, dependencies: { authStore?:
     if (!prisma) { respondError(response, 503, 'DATABASE_NOT_CONFIGURED', 'Orders are temporarily unavailable.'); return; }
     const id = Array.isArray(request.params.orderId) ? request.params.orderId[0] ?? '' : request.params.orderId ?? '';
     try {
-      const order = await prisma.order.findFirst({ where: { id, clientId: request.auth!.userId }, include: { request: { select: { id: true, partName: true, quantity: true } }, offer: true, seller: { select: { id: true, sellerProfile: { select: { name: true, shopName: true } } } }, conversations: { select: { id: true } } } });
+      const order = await prisma.order.findFirst({ where: { id, clientId: request.auth!.userId }, include: { request: { select: { id: true, partName: true, quantity: true } }, offer: true, seller: { select: { id: true, sellerProfile: { select: { name: true, shopName: true } } } } } });
       if (!order) { respondError(response, 404, 'ORDER_NOT_FOUND', 'Order was not found.'); return; }
       response.status(200).json({ data: safeOrder(order) });
     } catch (caught) { next(caught); }
@@ -73,7 +84,7 @@ export function createOrderRouter(config: AppConfig, dependencies: { authStore?:
     if (!prisma) { respondError(response, 503, 'DATABASE_NOT_CONFIGURED', 'Orders are temporarily unavailable.'); return; }
     const id = Array.isArray(request.params.orderId) ? request.params.orderId[0] ?? '' : request.params.orderId ?? '';
     try {
-      const order = await prisma.order.findFirst({ where: { id, sellerId: request.auth!.userId }, include: { request: { select: { id: true, partName: true, quantity: true } }, offer: true, client: { select: { id: true, clientProfile: { select: { name: true } } } }, conversations: { select: { id: true } } } });
+      const order = await prisma.order.findFirst({ where: { id, sellerId: request.auth!.userId }, include: { request: { select: { id: true, partName: true, quantity: true } }, offer: true, client: { select: { id: true, clientProfile: { select: { name: true } } } } } });
       if (!order) { respondError(response, 404, 'ORDER_NOT_FOUND', 'Order was not found.'); return; }
       response.status(200).json({ data: safeOrder(order) });
     } catch (caught) { next(caught); }

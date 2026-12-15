@@ -12,6 +12,8 @@ import {
   Calendar, AlertCircle, FileText, ShieldAlert
 } from 'lucide-react';
 
+type RequestAttachment = { id: string; kind: 'PART_PHOTO' | 'REGISTRATION_PHOTO'; originalName: string; url: string };
+
 export const SellerRequestDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -20,15 +22,32 @@ export const SellerRequestDetail: React.FC = () => {
   const [myExistingOffer, setMyExistingOffer] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [attachments, setAttachments] = useState<RequestAttachment[]>([]);
+  const [attachmentError, setAttachmentError] = useState('');
 
   useEffect(() => {
     if (!id) return;
-    Promise.all([api.get<{ data: { id: string; partName: string; category: string | { id: string; name: string }; oemReference: string | null; referenceUnavailable: boolean; vehicleMake: string | null; vehicleModel: string | null; vehicleYear: number | null; condition: string; quantity: number; minBudget: string | null; maxBudget: string | null; location: string | null; deliveryMethod: string | null; description: string; status: string; createdAt: string; updatedAt: string; _count: { offers: number } } }>(`/seller/requests/${id}`), api.get<{ data: unknown[] }>(`/seller/offers?requestId=${encodeURIComponent(id)}`)])
+    let cancelled = false;
+    let objectUrls: string[] = [];
+    setAttachments([]);
+    setAttachmentError('');
+    Promise.all([api.get<{ data: { id: string; partName: string; category: string | { id: string; name: string }; oemReference: string | null; referenceUnavailable: boolean; vehicleMake: string | null; vehicleModel: string | null; vehicleYear: number | null; vehicleEngine: string | null; condition: string; quantity: number; minBudget: string | null; maxBudget: string | null; governorate?: { name: string } | null; deliveryMethod: string | null; description: string; status: string; createdAt: string; updatedAt: string; images?: Array<{ id: string; kind: 'PART_PHOTO' | 'REGISTRATION_PHOTO'; originalName: string }>; _count: { offers: number } } }>(`/seller/requests/${id}`), api.get<{ data: unknown[] }>(`/seller/offers?requestId=${encodeURIComponent(id)}`)])
       .then(([result, offers]) => {
         const data = result.data;
-        const mapped: SparePartRequest = { id: data.id, clientId: '', clientName: 'Marketplace request', vehicle: { id: '', brand: data.vehicleMake || '', model: data.vehicleModel || '', year: data.vehicleYear || 0, engine: '' }, category: typeof data.category === 'string' ? data.category : data.category.name, partName: data.partName, referenceNumber: data.oemReference || undefined, referenceUnavailable: data.referenceUnavailable, quantity: data.quantity, condition: data.condition.toLowerCase() as SparePartRequest['condition'], description: data.description, images: [], minBudget: normalizeTndAmount(data.minBudget), maxBudget: normalizeTndAmount(data.maxBudget), deliveryMethod: (data.deliveryMethod?.toLowerCase() || 'unknown') as SparePartRequest['deliveryMethod'], location: data.location || '', status: data.status.toLowerCase() as SparePartRequest['status'], offersCount: data._count?.offers ?? 0, createdAt: data.createdAt, updatedAt: data.updatedAt };
+        const mapped: SparePartRequest = { id: data.id, clientId: '', clientName: 'Marketplace request', vehicle: { id: '', brand: data.vehicleMake || '', model: data.vehicleModel || '', year: data.vehicleYear || 0, engine: data.vehicleEngine || '' }, category: typeof data.category === 'string' ? data.category : data.category.name, partName: data.partName, referenceNumber: data.oemReference || undefined, referenceUnavailable: data.referenceUnavailable, quantity: data.quantity, condition: data.condition.toLowerCase() as SparePartRequest['condition'], description: data.description, images: (data.images ?? []).map((image) => image.id), minBudget: normalizeTndAmount(data.minBudget), maxBudget: normalizeTndAmount(data.maxBudget), deliveryMethod: (data.deliveryMethod?.toLowerCase() || 'unknown') as SparePartRequest['deliveryMethod'], location: data.governorate?.name || '', status: data.status.toLowerCase() as SparePartRequest['status'], offersCount: data._count?.offers ?? 0, createdAt: data.createdAt, updatedAt: data.updatedAt };
         setRequest(mapped); setMyExistingOffer(offers.data.some((offer) => (offer as { status: string }).status === 'PENDING')); setError('');
+        const imageLoads = (data.images ?? []).map(async (image) => ({ ...image, url: URL.createObjectURL(await api.getBlob(`/seller/requests/${encodeURIComponent(data.id)}/images/${encodeURIComponent(image.id)}`)) }));
+        void Promise.allSettled(imageLoads).then((loaded) => {
+          const ready = loaded.flatMap((item) => item.status === 'fulfilled' ? [item.value] : []);
+          if (cancelled) ready.forEach((image) => URL.revokeObjectURL(image.url));
+          else {
+            objectUrls = ready.map((image) => image.url);
+            setAttachments(ready);
+            if (ready.length !== (data.images ?? []).length) setAttachmentError('Some request photos could not be loaded.');
+          }
+        });
       }).catch((cause) => setError(cause instanceof ApiError ? cause.message : 'Unable to load the marketplace request.')).finally(() => setLoading(false));
+    return () => { cancelled = true; objectUrls.forEach(URL.revokeObjectURL); };
   }, [id]);
 
   if (loading) return <div className="card p-10 text-center text-sm text-text-secondary">Loading request…</div>;
@@ -49,10 +68,10 @@ export const SellerRequestDetail: React.FC = () => {
   return (
     <div className="max-w-4xl mx-auto space-y-6 pb-16">
       {/* Header */}
-      <div>
+      <div className="tds-page-banner">
         <button
           onClick={() => navigate('/seller/requests')}
-          className="text-xs font-semibold text-text-secondary hover:text-navy-900 flex items-center gap-1 mb-2 transition-colors"
+          className="tds-page-banner__back text-xs font-semibold text-text-secondary hover:text-navy-900 flex items-center gap-1 mb-2 transition-colors"
         >
           <ChevronLeft size={16} /> Back to Marketplace
         </button>
@@ -118,10 +137,21 @@ export const SellerRequestDetail: React.FC = () => {
               <p className="text-sm font-bold text-navy-900">
                 {formatTndBudgetRange(request.minBudget, request.maxBudget)}
               </p>
-              <p className="text-xs text-text-secondary">{request.location} ({request.deliveryMethod === 'unknown' ? 'delivery details not specified' : request.deliveryMethod})</p>
+              <p className="text-xs text-text-secondary">{request.location ? `Service area: ${request.location}` : 'Service area not specified'} ({request.deliveryMethod === 'unknown' ? 'delivery details not specified' : request.deliveryMethod})</p>
             </div>
           </div>
         </div>
+
+        {attachments.length > 0 && <section aria-label="Client request attachments">
+          <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-navy-900">Client reference photos</h3>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {attachments.map((image) => <a key={image.id} href={image.url} target="_blank" rel="noreferrer" className="overflow-hidden rounded-xl border border-border bg-surface-secondary">
+              <img src={image.url} alt={image.kind === 'REGISTRATION_PHOTO' ? 'Shared Carte Grise photo' : 'Part reference photo'} loading="lazy" className="h-36 w-full object-cover" />
+              <p className="px-2 py-1.5 text-[11px] font-semibold text-text-secondary">{image.kind === 'REGISTRATION_PHOTO' ? 'Carte Grise · shared with consent' : 'Part photo'}</p>
+            </a>)}
+          </div>
+        </section>}
+        {attachmentError && <p role="status" className="text-xs text-amber-800">{attachmentError}</p>}
 
         {/* Description */}
         <div>
@@ -144,7 +174,7 @@ export const SellerRequestDetail: React.FC = () => {
           <div>
             <p className="font-bold">Automotive Parts Marketplace Policy</p>
             <p className="text-amber-800 mt-0.5">
-              Quote details should clearly state warranty duration and OEM/aftermarket brand. Marketplace messages reject contact details; payment processing and seller payment protection are not available.
+              Quote details should clearly state warranty duration and OEM/aftermarket brand. Payment processing and seller payment protection are not available.
             </p>
           </div>
         </div>

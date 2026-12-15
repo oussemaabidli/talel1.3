@@ -1,20 +1,17 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useStore } from '../../store/useStore';
 import { clientApiRoutes } from '../../api/client';
 import { Avatar } from '../../components/ui';
-import { formatCurrency, formatDate, formatDateTime } from '../../utils/helpers';
+import { formatCurrency, formatDate } from '../../utils/helpers';
 import { isClientResourcePending } from '../../utils/clientDataLoading';
-import { getClientResourceRevision, isClientResourceRevisionCurrent, markClientResourceChanged, retryClientResource } from '../../utils/clientDataRuntime';
-import { mergeMessages } from '../../utils/messageMerge';
-import { ChevronLeft, Package, ShieldCheck, MapPin, Send, MessageSquare, AlertCircle, Download } from 'lucide-react';
+import { getClientResourceRevision, isClientResourceRevisionCurrent, retryClientResource } from '../../utils/clientDataRuntime';
+import { ChevronLeft, Package, ShieldCheck, MapPin, AlertCircle, Download } from 'lucide-react';
 
 export const ClientOrderDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { orders, conversations, currentClient, clientSessionGeneration, clientDataLoadState, clientDataLoadErrors, updateOrder, addToast } = useStore();
-
-  const [messageInput, setMessageInput] = useState('');
+  const { orders, currentClient, clientSessionGeneration, clientDataLoadState, clientDataLoadErrors, updateOrder, addToast } = useStore();
 
   const order = orders.find((o) => o.id === id);
 
@@ -36,27 +33,6 @@ export const ClientOrderDetail: React.FC = () => {
     return () => { current = false; };
   }, [id, updateOrder, addToast, currentClient.id, clientSessionGeneration]);
 
-  // Contextual conversation for this order
-  const conversation = conversations.find(
-    (c) => c.contextType === 'order' && c.contextId === id
-  );
-
-  useEffect(() => {
-    if (!conversation) return;
-    let current = true;
-    clientApiRoutes.messages(conversation.id).then((rawMessages) => {
-      if (!current) return;
-      const messages = rawMessages.map((message: any) => {
-        const sender = conversation.participants.find((participant) => participant.id === message.senderId);
-        return { id: message.id, contextType: 'order' as const, contextId: String(id), contextLabel: `Order #${id}`, senderId: message.senderId, senderName: sender?.name ?? 'Talel member', senderRole: sender?.role ?? 'seller', senderAvatar: '', content: message.body, timestamp: message.createdAt, isRead: true };
-      });
-      const session = useStore.getState();
-      if (session.currentClient.id !== currentClient.id || session.clientSessionGeneration !== clientSessionGeneration) return;
-      useStore.setState((state) => state.currentClient.id === currentClient.id && state.clientSessionGeneration === clientSessionGeneration ? ({ conversations: state.conversations.map((item) => item.id === conversation.id ? (() => { const merged = mergeMessages(item.messages, messages); return { ...item, messages: merged, lastMessage: merged.at(-1)?.content ?? '', lastMessageTime: merged.at(-1)?.timestamp ?? item.lastMessageTime }; })() : item) }) : {});
-    }).catch((error) => { if (current) addToast('error', error instanceof Error ? error.message : 'Could not load order conversation.'); });
-    return () => { current = false; };
-  }, [conversation?.id, id, addToast, currentClient.id, clientSessionGeneration]);
-
   if (!order) {
     if (isClientResourcePending(clientDataLoadState.orders)) return <div role="status" className="card mx-auto my-12 max-w-lg p-12 text-center text-sm text-text-secondary">Loading order…</div>;
     if (clientDataLoadState.orders === 'error') return <div role="alert" className="card mx-auto my-12 max-w-lg p-8 text-center text-sm text-red-800">{clientDataLoadErrors.orders || 'Orders could not be loaded.'}<button onClick={() => void retryClientResource('orders')} className="ml-2 font-semibold underline">Retry orders</button></div>;
@@ -72,28 +48,13 @@ export const ClientOrderDetail: React.FC = () => {
     );
   }
 
-  const handleSendMessage = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!messageInput.trim() || !conversation) return;
-    try {
-      const saved = await clientApiRoutes.sendMessage(conversation.id, messageInput.trim());
-      const session = useStore.getState();
-      if (session.currentClient.id !== currentClient.id || session.clientSessionGeneration !== clientSessionGeneration) return;
-      const sentMessage = { id: saved.id, contextType: 'order' as const, contextId: order.id, contextLabel: `Order #${order.id}`, senderId: currentClient.id, senderName: currentClient.name, senderRole: 'client' as const, senderAvatar: '', content: saved.body, timestamp: saved.createdAt, isRead: true };
-      useStore.setState((state) => state.currentClient.id === currentClient.id && state.clientSessionGeneration === clientSessionGeneration ? ({ conversations: state.conversations.map((item) => item.id === conversation.id ? (() => { const merged = mergeMessages(item.messages, [sentMessage]); return { ...item, messages: merged, lastMessage: merged.at(-1)?.content ?? '', lastMessageTime: merged.at(-1)?.timestamp ?? item.lastMessageTime }; })() : item) }) : {});
-      markClientResourceChanged('conversations');
-      setMessageInput(''); addToast('success', 'Message sent to seller.');
-    }
-    catch (e) { addToast('error', e instanceof Error ? e.message : 'Message could not be sent.'); }
-  };
-
   return (
     <div className="max-w-5xl mx-auto space-y-6 pb-16">
       {/* Header */}
-      <div>
+      <div className="tds-page-banner">
         <button
           onClick={() => navigate('/client/orders')}
-          className="text-xs font-semibold text-text-secondary hover:text-navy-900 flex items-center gap-1 mb-2 transition-colors"
+          className="tds-page-banner__back text-xs font-semibold flex items-center gap-1 mb-2 transition-colors"
         >
           <ChevronLeft size={16} /> Back to Orders
         </button>
@@ -103,10 +64,10 @@ export const ClientOrderDetail: React.FC = () => {
         </div>
       </div>
 
-      {/* Order Info & Contextual Messages Grid */}
+      {/* Order Information */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left Column (7 cols): Order Details & Seller Info */}
-        <div className="lg:col-span-7 space-y-6">
+        <div className="lg:col-span-12 space-y-6">
           {/* Part and Seller Card */}
           <div className="card p-6 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-border">
@@ -175,79 +136,6 @@ export const ClientOrderDetail: React.FC = () => {
           </div>
         </div>
 
-        {/* Right Column (5 cols): Contextual Order Messages */}
-        <div className="lg:col-span-5 space-y-4">
-          <div className="card p-5 flex flex-col h-[520px]">
-            <div className="flex items-center justify-between pb-3 border-b border-border">
-              <div className="flex items-center gap-2">
-                <MessageSquare size={17} className="text-accent" />
-                <h3 className="text-sm font-bold text-navy-900">Order Messages</h3>
-              </div>
-              <span className="text-[11px] text-text-tertiary">Contextual Only</span>
-            </div>
-
-            <p className="text-[11px] text-text-secondary mt-2 mb-3 bg-slate-50 p-2 rounded-lg border border-slate-200">
-              🔒 Direct personal contact information is restricted. All communications are bound to Order #{order.id}.
-            </p>
-
-            {/* Message Thread */}
-            <div className="flex-1 overflow-y-auto space-y-3 pr-1">
-              {conversation?.messages.length ? (
-                conversation.messages.map((msg) => {
-                  const isMe = msg.senderRole === 'client';
-
-                  return (
-                    <div
-                      key={msg.id}
-                      className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}
-                    >
-                      <div className="flex items-center gap-1.5 mb-0.5">
-                        <span className="text-[10px] font-bold text-text-secondary">
-                          {isMe ? 'You' : msg.senderName}
-                        </span>
-                        <span className="text-[9px] text-text-tertiary">
-                          {formatDateTime(msg.timestamp)}
-                        </span>
-                      </div>
-                      <div
-                        className={`p-3 rounded-2xl max-w-[85%] text-xs leading-relaxed ${
-                          isMe
-                            ? 'bg-accent text-white rounded-tr-none'
-                            : 'bg-surface-secondary text-navy-900 border border-border rounded-tl-none'
-                        }`}
-                      >
-                        {msg.content}
-                      </div>
-                    </div>
-                  );
-                })
-              ) : (
-                <div className="flex flex-col items-center justify-center h-full text-center text-text-tertiary">
-                  <MessageSquare size={28} className="mb-2 opacity-50" />
-                  <p className="text-xs">No order messages yet.</p>
-                  <p className="text-[11px]">Send a note regarding packaging or timing.</p>
-                </div>
-              )}
-            </div>
-
-            {/* Input Form */}
-            <form onSubmit={handleSendMessage} className="mt-3 pt-3 border-t border-border flex gap-2">
-              <input
-                type="text"
-                placeholder="Message regarding this order..."
-                value={messageInput}
-                onChange={(e) => setMessageInput(e.target.value)}
-                className="input-field text-xs py-2 flex-1"
-              />
-              <button
-                type="submit"
-                className="btn-accent px-3 py-2 shrink-0"
-              >
-                <Send size={15} />
-              </button>
-            </form>
-          </div>
-        </div>
       </div>
     </div>
   );

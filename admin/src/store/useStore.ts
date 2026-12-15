@@ -5,12 +5,12 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type {
   UserRole, SparePartRequest, Offer, Order, Transaction,
-  Conversation, Message, Notification, InventoryItem, Category,
+  Notification, InventoryItem, Category,
   ActivityLog, Client, Seller, RequestStatus, OfferStatus
 } from '../types';
 import {
   mockRequests, mockOffers, mockOrders, mockTransactions,
-  mockConversations, mockClientNotifications, mockSellerNotifications,
+  mockClientNotifications, mockSellerNotifications,
   mockInventory, mockCategories, mockActivityLogs,
   mockClient, mockSeller, mockClients, mockSellers
 } from '../data/mockData';
@@ -57,12 +57,6 @@ interface AppState {
   transactionPagination: { page: number; limit: number; total: number };
   transactionTotals: { grossOrderValueTnd: string; orderCount: number };
   addTransaction: (transaction: Transaction) => void;
-
-  // Conversations & Messages
-  conversations: Conversation[];
-  addMessage: (conversationId: string, message: Message) => void;
-  addConversation: (conversation: Conversation) => void;
-  markConversationRead: (conversationId: string) => void;
 
   // Notifications
   clientNotifications: Notification[];
@@ -292,33 +286,6 @@ export const useStore = create<AppState>()(
       transactionTotals: { grossOrderValueTnd: '0', orderCount: mockTransactions.length },
       addTransaction: (transaction) => set((state) => ({
         transactions: [transaction, ...state.transactions]
-      })),
-
-      // ---------- Conversations ----------
-      conversations: mockConversations,
-      addMessage: (conversationId, message) => set((state) => ({
-        conversations: state.conversations.map(c => {
-          if (c.id !== conversationId) return c;
-          return {
-            ...c,
-            messages: [...c.messages, message],
-            lastMessage: message.content,
-            lastMessageTime: message.timestamp,
-          };
-        })
-      })),
-      addConversation: (conversation) => set((state) => ({
-        conversations: [conversation, ...state.conversations]
-      })),
-      markConversationRead: (conversationId) => set((state) => ({
-        conversations: state.conversations.map(c => {
-          if (c.id !== conversationId) return c;
-          return {
-            ...c,
-            unreadCount: 0,
-            messages: c.messages.map(m => ({ ...m, isRead: true }))
-          };
-        })
       })),
 
       // ---------- Notifications ----------

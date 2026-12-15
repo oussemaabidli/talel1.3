@@ -32,6 +32,7 @@ export const ClientProfile: React.FC = () => {
   const [newModel, setNewModel] = useState('Corolla');
   const [newYear, setNewYear] = useState(2022);
   const [newEngine, setNewEngine] = useState('1.8L Hybrid');
+  const [newVin, setNewVin] = useState('');
 
   const modelsForBrand = vehicleModels[newBrand] || ['Standard'];
   const profileCompletion = Math.round(([name.trim(), city.trim(), address.trim(), currentClient.savedVehicles.length > 0].filter(Boolean).length / 4) * 100);
@@ -47,18 +48,24 @@ export const ClientProfile: React.FC = () => {
   };
 
   const handleAddVehicle = async () => {
+    const vin = newVin.trim().toUpperCase();
+    if (vin && !/^[A-HJ-NPR-Z0-9]{17}$/.test(vin)) {
+      addToast('error', 'Enter a valid 17-character VIN, or leave the field blank.');
+      return;
+    }
     const newVehicle: Vehicle = {
       id: `v-${Date.now()}`,
       brand: newBrand,
       model: newModel,
       year: newYear,
       engine: newEngine,
+      vin,
     };
 
     const savedVehicles = [...currentClient.savedVehicles, newVehicle];
     const session = getClientSessionSnapshot();
     await runProfileMutation(async () => {
-      try { const saved = await clientApiRoutes.profile({ name: currentClient.name, phone: currentClient.phone, city: currentClient.city, address: currentClient.address, vehicles: savedVehicles }); if (!isClientSessionCurrent(session)) return; updateClient({ savedVehicles: saved.vehicles }); setIsAddVehicleOpen(false); addToast('success', `${newBrand} ${newModel} added to your garage`); }
+      try { const saved = await clientApiRoutes.profile({ name: currentClient.name, phone: currentClient.phone, city: currentClient.city, address: currentClient.address, vehicles: savedVehicles }); if (!isClientSessionCurrent(session)) return; updateClient({ savedVehicles: saved.vehicles }); setNewVin(''); setIsAddVehicleOpen(false); addToast('success', `${newBrand} ${newModel} added to your garage`); }
       catch (e) { addToast('error', e instanceof Error ? e.message : 'Vehicle could not be saved.'); }
     });
   };
@@ -230,7 +237,8 @@ export const ClientProfile: React.FC = () => {
                 </div>
                 <div>
                   <h4 className="text-sm font-bold text-navy-900">{v.brand} {v.model}</h4>
-                  <p className="text-xs text-text-secondary font-medium">{v.year} • {v.engine}</p>
+                  <p className="text-xs text-text-secondary font-medium">{[v.year || 'Year not set', v.engine].filter(Boolean).join(' • ')}</p>
+                  {v.vin && <p className="mt-1 break-all font-mono text-[11px] text-text-tertiary">VIN: {v.vin}</p>}
                 </div>
               </div>
 
@@ -300,8 +308,8 @@ export const ClientProfile: React.FC = () => {
               <input
                 id="garage-year"
                 type="number"
-                min="1990"
-                max="2026"
+                min="1900"
+                max="2100"
                 value={newYear}
                 onChange={(e) => setNewYear(parseInt(e.target.value) || 2022)}
                 className="input-field"
@@ -318,6 +326,24 @@ export const ClientProfile: React.FC = () => {
                 className="input-field"
               />
             </div>
+          </div>
+
+          <div>
+            <label className="label" htmlFor="garage-vin">VIN (optional)</label>
+            <input
+              id="garage-vin"
+              type="text"
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck={false}
+              maxLength={17}
+              value={newVin}
+              onChange={(e) => setNewVin(e.target.value.toUpperCase().replace(/[^A-HJ-NPR-Z0-9]/g, ''))}
+              className="input-field font-mono uppercase tracking-wider"
+              placeholder="17-character VIN"
+              aria-describedby="garage-vin-help"
+            />
+            <p id="garage-vin-help" className="mt-1 text-xs text-text-secondary">Enter all 17 characters to use this vehicle in a part request.</p>
           </div>
 
           <div className="flex justify-end gap-2 pt-3 border-t border-border">

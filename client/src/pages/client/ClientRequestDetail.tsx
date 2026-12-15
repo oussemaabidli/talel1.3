@@ -7,10 +7,12 @@ import { formatTndBudgetRange, normalizeTndAmount, validateRequestBudgetRange } 
 import { StatusBadge, Rating, VerifiedBadge, Avatar, EmptyState } from '../../components/ui';
 import { formatDate, formatCurrency } from '../../utils/helpers';
 import { isClientResourcePending } from '../../utils/clientDataLoading';
+import { parseOptionalVin } from '../../utils/vehicleVin';
 import {
-  ChevronLeft, Car, Calendar, MapPin, Tag, ShieldCheck, Pencil,
-  Truck, ArrowRight, Clock, MessageSquare, AlertCircle, Box
+  ChevronLeft, Car, Calendar, MapPin, Pencil, X,
+  Truck, ArrowRight, Clock, AlertCircle, Box
 } from 'lucide-react';
+import './ClientRequestDetail.css';
 
 export const ClientRequestDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -18,7 +20,7 @@ export const ClientRequestDetail: React.FC = () => {
   const { requests, offers, clientDataLoadState, clientDataLoadErrors, updateRequest, addToast } = useStore();
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [photoUrls, setPhotoUrls] = useState<string[]>([]);
+  const [photoUrls, setPhotoUrls] = useState<Array<{ id: string; url: string; kind: 'PART_PHOTO' | 'REGISTRATION_PHOTO'; originalName: string }>>([]);
   const [referenceUnavailable, setReferenceUnavailable] = useState(false);
 
   const request = requests.find((r) => r.id === id);
@@ -37,17 +39,20 @@ export const ClientRequestDetail: React.FC = () => {
     let cancelled = false;
     let urls: string[] = [];
     if (!request || !request.images.length) { setPhotoUrls([]); return; }
+    const imageReferences = request.requestImages?.length
+      ? request.requestImages
+      : request.images.map((imageId) => ({ id: imageId, kind: 'PART_PHOTO' as const, originalName: 'Request photo' }));
     setPhotoUrls([]);
-    Promise.allSettled(request.images.map(async (imageId) => {
-      const blob = await clientApiRoutes.requestPhoto(request.id, imageId);
-      return URL.createObjectURL(blob);
+    Promise.allSettled(imageReferences.map(async (image) => {
+      const blob = await clientApiRoutes.requestPhoto(request.id, image.id);
+      return { ...image, url: URL.createObjectURL(blob) };
     })).then((loaded) => {
       const ready = loaded.flatMap((result) => result.status === 'fulfilled' ? [result.value] : []);
-      if (cancelled) ready.forEach(URL.revokeObjectURL);
-      else { urls = ready; setPhotoUrls(ready); }
+      if (cancelled) ready.forEach((image) => URL.revokeObjectURL(image.url));
+      else { urls = ready.map((image) => image.url); setPhotoUrls(ready); }
     });
     return () => { cancelled = true; urls.forEach(URL.revokeObjectURL); };
-  }, [request?.id, request?.images.join(',')]);
+  }, [request?.id, request?.images.join(','), request?.requestImages?.map((image) => `${image.id}:${image.kind}`).join(',')]);
   const handleEdit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault(); if (!request) return;
     const form = new FormData(event.currentTarget);
@@ -55,13 +60,15 @@ export const ClientRequestDetail: React.FC = () => {
     try {
       const hasNoReference = form.get('referenceUnavailable') === 'on';
       const referenceValue = String(form.get('referenceNumber') ?? '').trim();
+      const parsedVin = parseOptionalVin(String(form.get('vin') ?? ''));
       if (!referenceValue && !hasNoReference) { addToast('error', 'Enter a reference number or choose “I don’t have it.”'); return; }
+      if (!parsedVin.valid) { addToast('error', 'Enter a valid 17-character VIN or leave it blank. Letters I, O, and Q are not used.'); return; }
       const budgetValidation = validateRequestBudgetRange(String(form.get('minBudget') ?? ''), String(form.get('maxBudget') ?? ''));
       if (!budgetValidation.valid) { addToast('error', budgetValidation.message); return; }
       const session = getClientSessionSnapshot();
-      const saved = await clientApiRoutes.editRequest(request.id, { partName: String(form.get('partName')), category: String(form.get('category')), oemReference: hasNoReference ? null : referenceValue, referenceUnavailable: hasNoReference, vehicleMake: request.vehicle.brand || undefined, vehicleModel: request.vehicle.model || undefined, vehicleYear: request.vehicle.year || undefined, description: String(form.get('description')), minBudget: budgetValidation.minBudget, maxBudget: budgetValidation.maxBudget });
+      const saved = await clientApiRoutes.editRequest(request.id, { partName: String(form.get('partName')), category: String(form.get('category')), oemReference: hasNoReference ? null : referenceValue, referenceUnavailable: hasNoReference, vehicleMake: request.vehicle.brand || undefined, vehicleModel: request.vehicle.model || undefined, vehicleYear: request.vehicle.year || undefined, vin: parsedVin.value ?? null, description: String(form.get('description')), minBudget: budgetValidation.minBudget, maxBudget: budgetValidation.maxBudget });
       if (!isClientSessionCurrent(session)) return;
-      updateRequest(request.id, { partName: saved.partName, category: saved.category, referenceNumber: saved.oemReference ?? '', referenceUnavailable: saved.referenceUnavailable, description: saved.description, minBudget: normalizeTndAmount(saved.minBudget), maxBudget: normalizeTndAmount(saved.maxBudget), updatedAt: saved.updatedAt });
+      updateRequest(request.id, { partName: saved.partName, category: saved.category, vin: saved.vin, vehicle: { ...request.vehicle, vin: saved.vin }, referenceNumber: saved.oemReference ?? '', referenceUnavailable: saved.referenceUnavailable, description: saved.description, minBudget: normalizeTndAmount(saved.minBudget), maxBudget: normalizeTndAmount(saved.maxBudget), updatedAt: saved.updatedAt });
       markClientResourceChanged('requests');
       invalidateClientResource('offers');
       addToast('success', 'Request updated.'); setEditing(false);
@@ -85,27 +92,43 @@ export const ClientRequestDetail: React.FC = () => {
   }
 
   return (
-    <div className="tds-request-detail max-w-5xl mx-auto space-y-8 pb-16">
-      {/* Header */}
-      <div>
-        <button
-          onClick={() => navigate('/client/requests')}
-          className="text-xs font-semibold text-text-secondary hover:text-navy-900 flex items-center gap-1 mb-2 transition-colors"
-        >
-          <ChevronLeft size={16} /> Back to Requests
-        </button>
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-extrabold text-navy-900">
-              {request.partName}
-            </h1>
-            <StatusBadge status={request.status} />
+    <div className="tds-request-detail space-y-8 pb-16">
+      <header className="tds-page-banner tds-request-detail__hero">
+        <div className="tds-request-detail__hero-inner">
+          <button
+            type="button"
+            onClick={() => navigate('/client/requests')}
+            className="tds-request-detail__back tds-page-banner__back"
+          >
+            <ChevronLeft size={16} aria-hidden="true" /> Back to Requests
+          </button>
+          <div className="tds-request-detail__hero-content">
+            <div className="tds-request-detail__heading">
+              <div className="tds-request-detail__eyebrow-row">
+                <p className="tds-request-detail__eyebrow">Request dossier</p>
+                <StatusBadge status={request.status} className="tds-request-detail__status" />
+              </div>
+              <h1>{request.partName}</h1>
+              <p className="tds-request-detail__subtitle">Review vehicle and part details, photographs, and supplier activity.</p>
+            </div>
+            <div className="tds-request-detail__actions">
+              <span className="tds-request-detail__created"><Calendar size={14} aria-hidden="true" /> Created {formatDate(request.createdAt)}</span>
+              {canEdit && <button
+                type="button"
+                aria-expanded={editing}
+                aria-controls={editing ? 'request-edit-form' : undefined}
+                onClick={() => { setReferenceUnavailable(request.referenceUnavailable === true); setEditing(v => !v); }}
+                className={`btn-secondary tds-request-detail__edit-button${editing ? ' is-open' : ''}`}
+              >
+                {editing ? <X size={14} aria-hidden="true" /> : <Pencil size={14} aria-hidden="true" />}
+                {editing ? 'Close editor' : 'Edit request'}
+              </button>}
+            </div>
           </div>
-          <div className="flex items-center gap-3"><span className="text-xs text-text-secondary flex items-center gap-1"><Calendar size={14} /> Created {formatDate(request.createdAt)}</span>{canEdit && <button type="button" onClick={() => { setReferenceUnavailable(request.referenceUnavailable === true); setEditing(v => !v); }} className="btn-secondary text-xs flex items-center gap-1"><Pencil size={13}/>{editing?'Close':'Edit request'}</button>}</div>
         </div>
-      </div>
+      </header>
 
-      {editing && canEdit && <form onSubmit={handleEdit} className="card p-5 grid grid-cols-1 sm:grid-cols-2 gap-4"><label className="label">Part name<input name="partName" required defaultValue={request.partName} className="input-field mt-1" /></label><label className="label">Category<input name="category" required defaultValue={request.category} className="input-field mt-1" /></label><div><label className="label">OEM / Reference Number<input name="referenceNumber" defaultValue={request.referenceNumber ?? ''} className="input-field mt-1" maxLength={100} required={!referenceUnavailable} disabled={referenceUnavailable} /></label><label className="mt-2 inline-flex items-center gap-2 text-xs text-text-secondary"><input name="referenceUnavailable" type="checkbox" checked={referenceUnavailable} onChange={(event) => setReferenceUnavailable(event.target.checked)} />I don’t have the reference number</label></div><label className="label">Description<textarea name="description" defaultValue={request.description} className="input-field mt-1" /></label><label className="label">Min budget<input name="minBudget" type="text" inputMode="decimal" maxLength={22} defaultValue={request.minBudget ?? ''} className="input-field mt-1" /></label><label className="label">Max budget<input name="maxBudget" type="text" inputMode="decimal" maxLength={22} defaultValue={request.maxBudget ?? ''} className="input-field mt-1" /></label><div className="sm:col-span-2 flex justify-end"><button disabled={saving} className="btn-primary">{saving?'Saving…':'Save changes'}</button></div></form>}
+      {editing && canEdit && <form id="request-edit-form" onSubmit={handleEdit} className="card p-5 grid grid-cols-1 sm:grid-cols-2 gap-4"><label className="label">Part name<input name="partName" required defaultValue={request.partName} className="input-field mt-1" /></label><label className="label">Category<input name="category" required defaultValue={request.category} className="input-field mt-1" /></label><label className="label">Vehicle VIN (optional)<input name="vin" defaultValue={request.vin || request.vehicle.vin || ''} className="input-field mt-1 font-mono uppercase" maxLength={17} autoComplete="off" /></label><div><label className="label">OEM / Reference Number<input name="referenceNumber" defaultValue={request.referenceNumber ?? ''} className="input-field mt-1" maxLength={100} required={!referenceUnavailable} disabled={referenceUnavailable} /></label><label className="mt-2 inline-flex items-center gap-2 text-xs text-text-secondary"><input name="referenceUnavailable" type="checkbox" checked={referenceUnavailable} onChange={(event) => setReferenceUnavailable(event.target.checked)} />I don’t have the reference number</label></div><label className="label">Description<textarea name="description" defaultValue={request.description} className="input-field mt-1" /></label><label className="label">Min budget<input name="minBudget" type="text" inputMode="decimal" maxLength={22} defaultValue={request.minBudget ?? ''} className="input-field mt-1" /></label><label className="label">Max budget<input name="maxBudget" type="text" inputMode="decimal" maxLength={22} defaultValue={request.maxBudget ?? ''} className="input-field mt-1" /></label><div className="sm:col-span-2 flex justify-end"><button disabled={saving} className="btn-primary">{saving?'Saving…':'Save changes'}</button></div></form>}
 
       <div className="tds-request-detail__overview grid grid-cols-1 lg:grid-cols-12 gap-6">
       {/* Part dossier */}
@@ -127,6 +150,7 @@ export const ClientRequestDetail: React.FC = () => {
                 {request.vehicle.brand} {request.vehicle.model}{request.vehicle.year ? ` (${request.vehicle.year})` : ''}
               </p>
               <p className="text-xs text-text-secondary">{request.vehicle.engine}</p>
+              {(request.vin || request.vehicle.vin) && <p className="mt-1 break-all font-mono text-[11px] text-text-secondary">VIN: {request.vin || request.vehicle.vin}</p>}
             </div>
           </div>
 
@@ -162,8 +186,9 @@ export const ClientRequestDetail: React.FC = () => {
         {photoUrls.length > 0 && <section aria-label="Request photos">
           <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-navy-900">Request Photos</h3>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5">
-            {photoUrls.map((url, index) => <a key={url} href={url} target="_blank" rel="noreferrer" className="overflow-hidden rounded-xl border border-border bg-surface-secondary">
-              <img src={url} alt={`Request photo ${index + 1}`} loading="lazy" className="h-36 w-full object-cover" />
+            {photoUrls.map((image, index) => <a key={image.id} href={image.url} target="_blank" rel="noreferrer" className="overflow-hidden rounded-xl border border-border bg-surface-secondary">
+              <img src={image.url} alt={`${image.kind === 'REGISTRATION_PHOTO' ? 'Carte Grise' : 'Part'} photo ${index + 1}`} loading="lazy" className="h-36 w-full object-cover" />
+              <p className="px-2 py-1.5 text-[11px] font-semibold text-text-secondary">{image.kind === 'REGISTRATION_PHOTO' ? 'Carte Grise' : 'Part photo'}</p>
             </a>)}
           </div>
         </section>}

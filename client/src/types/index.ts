@@ -62,7 +62,15 @@ export interface Vehicle {
   model: string;
   year: number;
   engine: string;
+  vin?: string;
   image?: string;
+}
+
+export type RequestImageKind = 'PART_PHOTO' | 'REGISTRATION_PHOTO';
+export interface RequestImageReference {
+  id: string;
+  kind: RequestImageKind;
+  originalName: string;
 }
 
 export interface Category {
@@ -79,6 +87,7 @@ export interface SparePartRequest {
   clientId: string;
   clientName: string;
   vehicle: Vehicle;
+  vin?: string;
   category: string;
   partName: string;
   referenceNumber?: string;
@@ -87,6 +96,7 @@ export interface SparePartRequest {
   condition: PartCondition;
   description: string;
   images: string[];
+  requestImages?: RequestImageReference[];
   additionalRequirements?: string;
   minBudget: TndAmount;
   maxBudget: TndAmount;
@@ -162,32 +172,6 @@ export interface Transaction {
   platformFee: number;
   sellerAmount: number;
   createdAt: string;
-}
-
-export interface Message {
-  id: string;
-  contextType: 'request' | 'order';
-  contextId: string;
-  contextLabel: string;
-  senderId: string;
-  senderName: string;
-  senderRole: UserRole;
-  senderAvatar: string;
-  content: string;
-  timestamp: string;
-  isRead: boolean;
-}
-
-export interface Conversation {
-  id: string;
-  contextType: 'request' | 'order';
-  contextId: string;
-  contextLabel: string;
-  participants: { id: string; name: string; role: UserRole; avatar: string }[];
-  messages: Message[];
-  lastMessage: string;
-  lastMessageTime: string;
-  unreadCount: number;
 }
 
 export interface Notification {

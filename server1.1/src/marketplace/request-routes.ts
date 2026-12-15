@@ -7,8 +7,10 @@ import { requireRole } from '../auth/authorize.js';
 import type { AuthStore } from '../auth/store.js';
 import { getPrismaClient } from '../db/prisma.js';
 import { millimesToTnd, tndToMillimes } from '../domain/money.js';
+import { publicRequestStatus } from './request-privacy.js';
 
 const requestBudgetInput = z.string().trim().max(22);
+const requestVinInput = z.string().trim().toUpperCase().regex(/^[A-HJ-NPR-Z0-9]{17}$/, 'VIN must contain 17 letters or numbers and cannot include I, O, or Q.');
 const MAX_REQUEST_BUDGET_MINOR = 1_000_000_000n;
 function requestBudgetToMinor(value: string | null | undefined): bigint | null | undefined {
   if (value === undefined) return undefined;
@@ -29,6 +31,8 @@ const requestFields = z.object({
   vehicleModel: z.string().trim().max(120).nullable().optional(),
   vehicleEngine: z.string().trim().max(120).nullable().optional(),
   vehicleYear: z.number().int().min(1900).max(2100).nullable().optional(),
+  vin: requestVinInput.nullable().optional(),
+  registrationPhotoShared: z.boolean().default(false),
   governorate: z.string().trim().max(120).nullable().optional(),
   location: z.string().trim().max(300).nullable().optional(),
   deliveryMethod: z.string().trim().max(80).nullable().optional(),
@@ -61,7 +65,7 @@ const requestInput = requestFields.superRefine((value, context) => {
   }
 });
 const requestPatchInput = requestFields
-  .omit({ photoIds: true, condition: true, quantity: true, description: true })
+  .omit({ photoIds: true, registrationPhotoShared: true, condition: true, quantity: true, description: true })
   .extend({
     condition: z.enum(['NEW', 'USED', 'EITHER']).optional(),
     quantity: z.number().int().min(1).max(1000).optional(),
@@ -73,11 +77,13 @@ const requestPatchInput = requestFields
 function serializeRequest<T extends {
   minBudgetMinor: bigint | null;
   maxBudgetMinor: bigint | null;
+  status: string;
   offers?: Array<{ unitPriceMinor: bigint; deliveryFeeMinor: bigint; [key: string]: unknown }>;
 }>(request: T) {
-  const { minBudgetMinor, maxBudgetMinor, offers, ...rest } = request;
+  const { minBudgetMinor, maxBudgetMinor, offers, status, ...rest } = request;
   return {
     ...rest,
+    status: publicRequestStatus(status),
     minBudget: minBudgetMinor === null ? null : millimesToTnd(minBudgetMinor),
     maxBudget: maxBudgetMinor === null ? null : millimesToTnd(maxBudgetMinor),
     ...(offers ? { offers: offers.map(({ unitPriceMinor, deliveryFeeMinor, ...offer }) => ({
@@ -92,7 +98,7 @@ function sendError(response: import('express').Response, status: number, code: s
 
 const requestInclude = {
   category: { select: { id: true, name: true } },
-  images: { select: { id: true, originalName: true, mimeType: true, sizeBytes: true } },
+  images: { select: { id: true, kind: true, originalName: true, mimeType: true, sizeBytes: true } },
   _count: { select: { offers: true } },
 } as const;
 
@@ -177,7 +183,7 @@ export function createRequestRouter(config: AppConfig, dependencies: { authStore
           if (existing.requestHash !== requestHash || !responseData?.requestId) return { conflict: true as const, record: null };
           const prior = await tx.marketplaceRequest.findUnique({
             where: { id: responseData.requestId, clientId },
-            include: { category: { select: { id: true, name: true } }, images: { select: { id: true, originalName: true, mimeType: true, sizeBytes: true } }, _count: { select: { offers: true } } },
+            include: { category: { select: { id: true, name: true } }, images: { select: { id: true, kind: true, originalName: true, mimeType: true, sizeBytes: true } }, _count: { select: { offers: true } } },
           });
           return { conflict: false as const, record: prior };
         }
@@ -196,9 +202,15 @@ export function createRequestRouter(config: AppConfig, dependencies: { authStore
           if (!governorate) return { conflict: false as const, record: null, invalidGovernorate: true as const };
           governorateId = governorate.id;
         }
+        let registrationPhotoShared = false;
         if (input.photoIds.length) {
-          const photos = await tx.requestImage.findMany({ where: { id: { in: input.photoIds }, clientId, requestId: null }, select: { id: true } });
+          const photos = await tx.requestImage.findMany({ where: { id: { in: input.photoIds }, clientId, requestId: null }, select: { id: true, kind: true } });
           if (photos.length !== input.photoIds.length) return { conflict: false as const, record: null, invalidPhotos: true as const };
+          const registrationPhotos = photos.filter((photo) => photo.kind === 'REGISTRATION_PHOTO');
+          if (registrationPhotos.length > 1 || (registrationPhotos.length > 0 && !input.registrationPhotoShared)) {
+            return { conflict: false as const, record: null, invalidRegistrationPhoto: true as const };
+          }
+          registrationPhotoShared = registrationPhotos.length === 1 && input.registrationPhotoShared;
         }
         const createdRequest = await tx.marketplaceRequest.create({
           data: {
@@ -206,6 +218,8 @@ export function createRequestRouter(config: AppConfig, dependencies: { authStore
             referenceUnavailable: input.referenceUnavailable, brand: input.brand || null,
             vehicleMake: input.vehicleMake || null, vehicleModel: input.vehicleModel || null,
             vehicleEngine: input.vehicleEngine || null, vehicleYear: input.vehicleYear ?? null,
+            vin: input.vin || null,
+            registrationPhotoSharedAt: registrationPhotoShared ? new Date() : null,
             condition: input.condition, quantity: input.quantity, minBudgetMinor, maxBudgetMinor,
             governorateId, location: input.location || null, deliveryMethod: input.deliveryMethod || null,
             description: input.description,
@@ -223,13 +237,14 @@ export function createRequestRouter(config: AppConfig, dependencies: { authStore
         });
         const full = await tx.marketplaceRequest.findUnique({
           where: { id: createdRequest.id, clientId },
-          include: { category: { select: { id: true, name: true } }, images: { select: { id: true, originalName: true, mimeType: true, sizeBytes: true } }, _count: { select: { offers: true } } },
+          include: { category: { select: { id: true, name: true } }, images: { select: { id: true, kind: true, originalName: true, mimeType: true, sizeBytes: true } }, _count: { select: { offers: true } } },
         });
         return { conflict: false as const, record: full, created: true as const };
       }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }));
       if ('invalidCategory' in created) { sendError(response, 400, 'INVALID_CATEGORY', 'Select an active category.'); return; }
       if ('invalidGovernorate' in created) { sendError(response, 400, 'INVALID_GOVERNORATE', 'Select an active governorate.'); return; }
       if ('invalidPhotos' in created) { sendError(response, 400, 'INVALID_PHOTOS', 'One or more photos are unavailable.'); return; }
+      if ('invalidRegistrationPhoto' in created) { sendError(response, 400, 'REGISTRATION_PHOTO_CONSENT_REQUIRED', 'Share consent is required before attaching a vehicle registration photo.'); return; }
       if (created.conflict) { sendError(response, 409, 'IDEMPOTENCY_CONFLICT', 'This idempotency key was already used for a different request.'); return; }
       if (!created.record) { sendError(response, 409, 'REQUEST_UNAVAILABLE', 'The request could not be created.'); return; }
       response.status('created' in created ? 201 : 200).json({ data: serializeRequest(created.record) });
@@ -241,7 +256,7 @@ export function createRequestRouter(config: AppConfig, dependencies: { authStore
           if (existing?.requestHash === requestHash && responseData?.requestId) {
             const prior = await prisma.marketplaceRequest.findUnique({
               where: { id: responseData.requestId, clientId },
-              include: { category: { select: { id: true, name: true } }, images: { select: { id: true, originalName: true, mimeType: true, sizeBytes: true } }, _count: { select: { offers: true } } },
+              include: { category: { select: { id: true, name: true } }, images: { select: { id: true, kind: true, originalName: true, mimeType: true, sizeBytes: true } }, _count: { select: { offers: true } } },
             });
             if (prior) { response.status(200).json({ data: serializeRequest(prior) }); return; }
           }
@@ -262,7 +277,7 @@ export function createRequestRouter(config: AppConfig, dependencies: { authStore
         where: { id: requestId, clientId: request.auth!.userId },
         include: {
           category: { select: { id: true, name: true } },
-          images: { select: { id: true, originalName: true, mimeType: true, sizeBytes: true } },
+          images: { select: { id: true, kind: true, originalName: true, mimeType: true, sizeBytes: true } },
           _count: { select: { offers: true } },
           offers: {
             orderBy: { createdAt: 'desc' },
@@ -315,6 +330,7 @@ export function createRequestRouter(config: AppConfig, dependencies: { authStore
           ...(input.vehicleModel !== undefined ? { vehicleModel: input.vehicleModel } : {}),
           ...(input.vehicleEngine !== undefined ? { vehicleEngine: input.vehicleEngine } : {}),
           ...(input.vehicleYear !== undefined ? { vehicleYear: input.vehicleYear } : {}),
+          ...(input.vin !== undefined ? { vin: input.vin } : {}),
           ...(input.condition !== undefined ? { condition: input.condition } : {}),
           ...(input.quantity !== undefined ? { quantity: input.quantity } : {}),
           ...(input.description !== undefined ? { description: input.description } : {}),

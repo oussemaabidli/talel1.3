@@ -2,6 +2,8 @@
 
 **Audit date:** 2026-10-16. **Basis:** source inspection at main HEAD 5431061 plus the Phase 1 verification record in docs/TECHNICAL_AUDIT_REMEDIATION.md. This is not a claim that browser journeys or database workflows were manually executed in this phase.
 
+**Current-state update (2026-12-15):** Client–Seller messaging described in this historical audit has since been removed from the Client/Seller portals and Server1.1. Client–Host support messaging remains.
+
 ## Evidence and verification boundary
 
 - Source paths and API implementation were inspected across Client, Seller, Admin and seller/server.

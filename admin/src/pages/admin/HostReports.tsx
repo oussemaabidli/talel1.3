@@ -49,7 +49,7 @@ export const HostReports: React.FC = () => {
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-16">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="tds-page-banner flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-extrabold text-navy-900">Platform Analytics & Intelligence</h1>
           <p className="text-sm text-text-secondary">
@@ -62,9 +62,8 @@ export const HostReports: React.FC = () => {
             <button
               key={d}
               onClick={() => setDateFilter(d)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold uppercase transition-colors ${
-                dateFilter === d ? 'bg-white shadow text-navy-900' : 'text-text-secondary hover:text-navy-900'
-              }`}
+              aria-pressed={dateFilter === d}
+              className={`tds-page-banner__filter ${dateFilter === d ? 'is-active' : ''}`}
             >
               {d}
             </button>

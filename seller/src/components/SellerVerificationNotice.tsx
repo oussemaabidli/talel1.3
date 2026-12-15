@@ -7,7 +7,7 @@ export const SellerVerificationNotice: React.FC<{ className?: string }> = ({ cla
       <ShieldCheck size={18} className="mt-0.5 shrink-0 text-amber-700" />
       <div>
         <p className="font-semibold">Seller verification required</p>
-        <p className="mt-1 text-amber-900">You can browse the seller workspace while your account is under review. Submitting offers, messaging clients, and updating client orders unlock after verification.</p>
+        <p className="mt-1 text-amber-900">You can browse the seller workspace while your account is under review. Submitting offers and updating client orders unlock after verification.</p>
       </div>
     </div>
   </div>

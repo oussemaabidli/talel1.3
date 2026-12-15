@@ -43,7 +43,7 @@ export const HostSettings: React.FC = () => {
       <div>
         <h1 className="text-2xl font-extrabold text-navy-900">Platform Settings & Policies</h1>
         <p className="text-sm text-text-secondary">
-          Commission, escrow, currency, and email-alert values are policy settings only. Contact-detail restrictions are enforced by the messaging API; payment and notification integrations are not connected.
+          Commission, escrow, currency, and email-alert values are policy settings only. Payment and notification integrations are not connected.
         </p>
       </div>
 

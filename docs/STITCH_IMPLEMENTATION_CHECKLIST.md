@@ -20,7 +20,6 @@
 | `/client/offers/:id` | Client — Offer Details; Client — Offer Details (Mobile) | [ ] | [ ] | [ ] |
 | `/client/orders` | Client — Orders; Client — Orders (Mobile) | [ ] | [ ] | [ ] |
 | `/client/orders/:id` | Client — Order Details; Client — Order Details (Mobile) | [ ] | [ ] | [ ] |
-| `/client/messages` | Client — Messages; Client — Messages (Mobile) | [ ] | [ ] | [ ] |
 | `/client/notifications` | Client — Notifications; Client — Notifications (Mobile) | [ ] | [ ] | [ ] |
 | `/client/profile` | Client — Profile & Garage; Client — Profile & Garage (Mobile) | [ ] | [ ] | [ ] |
 | `/client/support` | Client — Talel Support; Client — Talel Support (Mobile) | [ ] | [ ] | [ ] |
@@ -40,7 +39,6 @@
 | `/seller/orders/:id` | Seller — Order Details; Seller — Order Details (Mobile) | [ ] | [ ] | [ ] |
 | `/seller/inventory` | Seller — Inventory Management; Seller — Inventory Management (Mobile) | [ ] | [ ] | [ ] |
 | `/seller/sales` | Seller — Sales & Revenue Reports; Seller — Sales & Revenue Reports (Mobile) | [ ] | [ ] | [ ] |
-| `/seller/messages` | Seller — Customer Messages; Seller — Customer Messages (Mobile) | [ ] | [ ] | [ ] |
 | `/seller/notifications` | Seller — Supplier Notifications; Seller — Supplier Notifications (Mobile) | [ ] | [ ] | [ ] |
 | `/seller/profile` | Seller — Shop Profile & Settings; Seller — Shop Profile & Settings (Mobile) | [ ] | [ ] | [ ] |
 

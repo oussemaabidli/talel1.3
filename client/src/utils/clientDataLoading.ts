@@ -1,10 +1,10 @@
-export type ClientResource = 'requests' | 'offers' | 'orders' | 'notifications' | 'conversations';
+export type ClientResource = 'requests' | 'offers' | 'orders' | 'notifications';
 export type ClientResourceStatus = 'idle' | 'loading' | 'ready' | 'error';
 
 export const isClientResourcePending = (status: ClientResourceStatus) => status === 'idle' || status === 'loading';
 
 export function clientResourcesForPath(pathname: string): ClientResource[] {
-  if (pathname === '/client/search' || pathname === '/client/search/') return ['requests', 'offers', 'orders', 'notifications', 'conversations'];
+  if (pathname === '/client/search' || pathname === '/client/search/') return ['requests', 'offers', 'orders', 'notifications'];
   if (pathname === '/client/dashboard') return ['requests', 'offers', 'orders', 'notifications'];
   if (pathname === '/client/requests/new') return ['requests'];
   if (/^\/client\/requests\/[^/]+\/?$/.test(pathname)) return ['requests', 'offers'];
@@ -12,9 +12,8 @@ export function clientResourcesForPath(pathname: string): ClientResource[] {
   if (pathname === '/client/profile' || pathname === '/client/profile/') return ['requests', 'orders'];
   if (/^\/client\/offers\/[^/]+\/?$/.test(pathname)) return ['requests', 'offers'];
   if (pathname === '/client/offers' || pathname === '/client/offers/') return ['requests', 'offers'];
-  if (/^\/client\/orders\/[^/]+\/?$/.test(pathname)) return ['orders', 'conversations'];
+  if (/^\/client\/orders\/[^/]+\/?$/.test(pathname)) return ['orders'];
   if (pathname === '/client/orders' || pathname === '/client/orders/') return ['orders'];
-  if (pathname === '/client/messages') return ['conversations'];
   if (pathname === '/client/notifications') return ['notifications'];
   return [];
 }
@@ -85,9 +84,10 @@ export function createClientResourceLoader(dependencies: ResourceLoaderDependenc
           dependencies.onAuthenticationFailure();
           return;
         }
-        const message = error instanceof Error && error.message
-          ? error.message
-          : `Could not load ${resource}. Check your connection and retry.`;
+        const rawMessage = error instanceof Error && error.message ? error.message : '';
+        const message = /unexpected error occurred|failed to fetch|networkerror|load failed/i.test(rawMessage)
+          ? `Could not load ${resource}. The marketplace service may be unavailable. Check your connection and retry.`
+          : rawMessage || `Could not load ${resource}. Check your connection and retry.`;
         dependencies.setStatus(resource, 'error', message);
       } finally {
         inFlight.delete(key);

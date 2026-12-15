@@ -11,7 +11,7 @@ async function fetchClientResource(resource: ClientResource) {
   if (resource === 'requests') {
     const rows = await clientApiRoutes.requests();
     if (!Array.isArray(rows)) throw new Error('The requests service returned an invalid response.');
-    return rows.map((r: any) => ({ ...r, clientId, category: typeof r.category === 'string' ? r.category : r.category?.name ?? '', clientName, vehicle: { id: r.id, brand: r.vehicleMake ?? '', model: r.vehicleModel ?? '', year: r.vehicleYear ?? 0, engine: r.vehicleEngine ?? '' }, referenceNumber: r.oemReference, status: String(r.status).toLowerCase(), minBudget: normalizeTndAmount(r.minBudget), maxBudget: normalizeTndAmount(r.maxBudget), offersCount: r._count?.offers ?? 0, images: (r.images ?? []).map((image: { id: string }) => image.id) }));
+    return rows.map((r: any) => ({ ...r, clientId, category: typeof r.category === 'string' ? r.category : r.category?.name ?? '', clientName, vehicle: { id: r.id, brand: r.vehicleMake ?? '', model: r.vehicleModel ?? '', year: r.vehicleYear ?? 0, engine: r.vehicleEngine ?? '', vin: r.vin ?? '' }, referenceNumber: r.oemReference, status: String(r.status).toLowerCase(), minBudget: normalizeTndAmount(r.minBudget), maxBudget: normalizeTndAmount(r.maxBudget), offersCount: r._count?.offers ?? 0, requestImages: (r.images ?? []).map((image: { id: string; kind?: 'PART_PHOTO' | 'REGISTRATION_PHOTO'; originalName?: string }) => ({ id: image.id, kind: image.kind ?? 'PART_PHOTO', originalName: image.originalName ?? 'Request image' })), images: (r.images ?? []).map((image: { id: string }) => image.id) }));
   }
   if (resource === 'offers') {
     const rows = await clientApiRoutes.offers();
@@ -28,15 +28,7 @@ async function fetchClientResource(resource: ClientResource) {
     if (!Array.isArray(rows)) throw new Error('The notifications service returned an invalid response.');
     return rows.map((n: any) => ({ ...n, isRead: !!n.readAt }));
   }
-  const rows = await clientApiRoutes.conversations();
-  if (!Array.isArray(rows)) throw new Error('The conversations service returned an invalid response.');
-  return rows.map((c: any) => {
-    const rawMessages = c.messages ?? [];
-    const participants = c.participants.map((p: any) => ({ id: p.user.id, name: p.user.clientProfile?.name ?? p.user.profile?.shopName ?? p.user.profile?.name ?? 'Talel member', role: String(p.user.role).toLowerCase(), avatar: '' }));
-    const contextType = (c.orderId ? 'order' : 'request') as 'order'|'request';
-    const messages = rawMessages.map((m: any) => { const sender = participants.find((p: any) => p.id === m.senderId); return { id: m.id, contextType, contextId: c.orderId ?? c.requestId ?? c.id, contextLabel: c.request?.partName ?? `Order ${c.orderId ?? ''}`, senderId: m.senderId, senderName: sender?.name ?? 'Talel member', senderRole: sender?.role ?? 'seller', senderAvatar: '', content: m.body, timestamp: m.createdAt, isRead: true }; });
-    return { id: c.id, contextType, contextId: c.orderId ?? c.requestId ?? c.id, contextLabel: c.request?.partName ?? `Order ${c.orderId ?? ''}`, participants, messages, lastMessage: messages.at(-1)?.content ?? '', lastMessageTime: messages.at(-1)?.timestamp ?? c.createdAt, unreadCount: 0 };
-  });
+  throw new Error(`Unsupported Client resource: ${resource}`);
 }
 
 function applyClientResource(resource: ClientResource, value: unknown) {
@@ -45,7 +37,7 @@ function applyClientResource(resource: ClientResource, value: unknown) {
   else if (resource === 'offers') useStore.getState().hydrateClientData({ offers: value as any });
   else if (resource === 'orders') useStore.getState().hydrateClientData({ orders: value as any });
   else if (resource === 'notifications') useStore.getState().hydrateClientData({ clientNotifications: value as any });
-  else useStore.getState().hydrateClientData({ conversations: value as any });
+  else throw new Error(`Unsupported Client resource: ${resource}`);
 }
 
 export const clientResourceLoader = createClientResourceLoader({

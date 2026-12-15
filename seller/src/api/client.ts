@@ -53,6 +53,16 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
 
 export const api = {
   get: <T>(path: string) => apiRequest<T>(path),
+  getBlob: async (path: string) => {
+    let response: Response;
+    try { response = await fetch(`${API_BASE_URL}${path}`, { credentials: 'include' }); }
+    catch { throw new ApiError(0, 'Talel server is unavailable. Please try again later.'); }
+    if (!response.ok) {
+      const payload = await response.json().catch(() => ({}));
+      throw new ApiError(response.status, payload?.error?.message || 'The image could not be loaded.', payload?.error?.code);
+    }
+    return response.blob();
+  },
   post: <T>(path: string, body?: unknown) => apiRequest<T>(path, { method: 'POST', ...(body === undefined ? {} : { body: JSON.stringify(body) }) }),
   put: <T>(path: string, body: unknown) => apiRequest<T>(path, { method: 'PUT', body: JSON.stringify(body) }),
   patch: <T>(path: string, body: unknown) => apiRequest<T>(path, { method: 'PATCH', body: JSON.stringify(body) }),

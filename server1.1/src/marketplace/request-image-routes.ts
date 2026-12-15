@@ -18,6 +18,7 @@ function cleanName(value: string) { return value.normalize('NFKC').split(/[\\/]/
 export function createRequestImageRouter(config: AppConfig, dependencies: { authStore?: AuthStore; prisma?: PrismaClient; storage?: PrivateDocumentStorage } = {}) {
   const router = Router();
   const clientOnly = requireRole(config, 'CLIENT', { ...(dependencies.authStore ? { store: dependencies.authStore } : {}) });
+  const sellerOnly = requireRole(config, 'SELLER', { verifiedSeller: true, ...(dependencies.authStore ? { store: dependencies.authStore } : {}) });
   const db = () => dependencies.prisma ?? (config.DATABASE_URL ? getPrismaClient(config.DATABASE_URL) : null);
   const storage = () => dependencies.storage ?? createLocalPrivateDocumentStorage(config.REQUEST_IMAGE_STORAGE_DIR);
   const uploadBody = raw({ type: [...IMAGE_TYPES], limit: IMAGE_MAX_BYTES });
@@ -28,6 +29,8 @@ export function createRequestImageRouter(config: AppConfig, dependencies: { auth
     if (!Buffer.isBuffer(request.body) || request.body.length === 0) { fail(response, 400, 'INVALID_IMAGE', 'Provide a non-empty image.'); return; }
     if (request.body.length > IMAGE_MAX_BYTES) { fail(response, 413, 'IMAGE_TOO_LARGE', 'Images must be 5 MiB or smaller.'); return; }
     if (sniffDocumentMime(request.body) !== declared) { fail(response, 415, 'UNSUPPORTED_IMAGE_TYPE', 'The image content does not match its declared type.'); return; }
+    const kind = request.get('x-request-image-kind') ?? 'PART_PHOTO';
+    if (kind !== 'PART_PHOTO' && kind !== 'REGISTRATION_PHOTO') { fail(response, 400, 'INVALID_IMAGE_KIND', 'Choose a part photo or vehicle registration photo.'); return; }
     const prisma = db();
     if (!prisma) { fail(response, 503, 'DATABASE_NOT_CONFIGURED', 'Request images are temporarily unavailable.'); return; }
     let stored: { storageKey: string; sha256: string } | undefined;
@@ -38,7 +41,7 @@ export function createRequestImageRouter(config: AppConfig, dependencies: { auth
       const image = await prisma.$transaction(async (tx) => {
         const existing = await tx.requestImage.count({ where: { clientId: userId, requestId: null } });
         if (existing >= UPLOAD_LIMIT) return null;
-        return tx.requestImage.create({ data: { clientId: userId, originalName, storageKey: stored!.storageKey, mimeType: declared, sizeBytes: request.body.length, sha256: stored!.sha256 }, select: { id: true, originalName: true, mimeType: true, sizeBytes: true } });
+        return tx.requestImage.create({ data: { clientId: userId, kind, originalName, storageKey: stored!.storageKey, mimeType: declared, sizeBytes: request.body.length, sha256: stored!.sha256 }, select: { id: true, kind: true, originalName: true, mimeType: true, sizeBytes: true } });
       }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
       if (!image) { await storage().remove(stored.storageKey); fail(response, 409, 'IMAGE_UPLOAD_LIMIT', 'Remove an unused image before uploading another.'); return; }
       response.status(201).json({ data: { ...image, size: image.sizeBytes } });
@@ -69,6 +72,29 @@ export function createRequestImageRouter(config: AppConfig, dependencies: { auth
       const requestId = param(request, 'requestId'); const imageId = param(request, 'imageId'); const userId = request.auth!.userId;
       const image = await prisma.requestImage.findFirst({ where: { id: imageId, clientId: userId, requestId, request: { clientId: userId } }, select: { storageKey: true, sha256: true, mimeType: true, sizeBytes: true } });
       if (!image || !IMAGE_TYPES.includes(image.mimeType as typeof IMAGE_TYPES[number])) { fail(response, 404, 'IMAGE_NOT_FOUND', 'Image was not found.'); return; }
+      const bytes = await storage().read(image.storageKey);
+      if (bytes.length !== image.sizeBytes || createHash('sha256').update(bytes).digest('hex') !== image.sha256 || sniffDocumentMime(bytes) !== image.mimeType) { fail(response, 410, 'IMAGE_UNAVAILABLE', 'The stored image is unavailable.'); return; }
+      response.setHeader('Cache-Control', 'private, no-store'); response.setHeader('X-Content-Type-Options', 'nosniff'); response.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+      response.type(image.mimeType).status(200).send(bytes);
+    } catch (caught) { next(caught); }
+  });
+
+  router.get('/seller/requests/:requestId/images/:imageId', sellerOnly, async (request, response, next) => {
+    const prisma = db();
+    if (!prisma) { fail(response, 503, 'DATABASE_NOT_CONFIGURED', 'Request images are temporarily unavailable.'); return; }
+    try {
+      const requestId = param(request, 'requestId'); const imageId = param(request, 'imageId'); const sellerId = request.auth!.userId;
+      const image = await prisma.requestImage.findFirst({
+        where: {
+          id: imageId,
+          requestId,
+          request: { id: requestId, clientId: { not: sellerId }, status: { in: ['PUBLISHED', 'OFFERS_RECEIVED'] } },
+        },
+        select: { kind: true, storageKey: true, sha256: true, mimeType: true, sizeBytes: true, request: { select: { registrationPhotoSharedAt: true } } },
+      });
+      if (!image || !image.request || (image.kind === 'REGISTRATION_PHOTO' && !image.request.registrationPhotoSharedAt) || !IMAGE_TYPES.includes(image.mimeType as typeof IMAGE_TYPES[number])) {
+        fail(response, 404, 'IMAGE_NOT_FOUND', 'Image was not found.'); return;
+      }
       const bytes = await storage().read(image.storageKey);
       if (bytes.length !== image.sizeBytes || createHash('sha256').update(bytes).digest('hex') !== image.sha256 || sniffDocumentMime(bytes) !== image.mimeType) { fail(response, 410, 'IMAGE_UNAVAILABLE', 'The stored image is unavailable.'); return; }
       response.setHeader('Cache-Control', 'private, no-store'); response.setHeader('X-Content-Type-Options', 'nosniff'); response.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");

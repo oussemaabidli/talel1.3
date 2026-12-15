@@ -14,7 +14,7 @@ export function GlobalSearch() {
   const [value, setValue] = useState('');
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
-  const { requests, offers, orders, conversations, clientNotifications } = useStore();
+  const { requests, offers, orders, clientNotifications } = useStore();
   const normalized = value.trim().toLocaleLowerCase();
 
   const suggestions = useMemo<SearchItem[]>(() => {
@@ -26,12 +26,10 @@ export function GlobalSearch() {
       .slice(0, 2).forEach((item) => results.push({ kind: 'Offer', title: item.partName, detail: item.sellerShop, to: `/client/offers/${encodeURIComponent(item.id)}`, id: item.id }));
     orders.filter((item) => matches(normalized, [item.id, item.partName, item.sellerShop, item.sellerName]))
       .slice(0, 2).forEach((item) => results.push({ kind: 'Order', title: item.partName, detail: `Order ${item.id}`, to: `/client/orders/${encodeURIComponent(item.id)}`, id: item.id }));
-    conversations.filter((item) => matches(normalized, [item.contextLabel, item.lastMessage, ...item.messages.map((message) => message.content)]))
-      .slice(0, 2).forEach((item) => results.push({ kind: 'Message', title: item.contextLabel, detail: item.lastMessage, to: `/client/messages?conversationId=${encodeURIComponent(item.id)}`, id: item.id }));
     clientNotifications.filter((item) => matches(normalized, [item.title, item.message]))
       .slice(0, 2).forEach((item) => results.push({ kind: 'Notification', title: item.title, detail: item.message, to: '/client/notifications', id: item.id }));
     return results.slice(0, 7);
-  }, [clientNotifications, conversations, normalized, offers, orders, requests]);
+  }, [clientNotifications, normalized, offers, orders, requests]);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -43,7 +41,7 @@ export function GlobalSearch() {
 
   return (
     <form className="tds-global-search relative w-full" role="search" onSubmit={submit}>
-      <label className="sr-only" htmlFor="client-global-search">Search requests, offers, orders, messages, and notifications</label>
+      <label className="sr-only" htmlFor="client-global-search">Search requests, offers, orders, and notifications</label>
       <Search size={17} aria-hidden="true" className="tds-global-search__icon absolute left-3 top-1/2 -translate-y-1/2 text-text-tertiary" />
       <input
         id="client-global-search"

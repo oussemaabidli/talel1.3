@@ -5,7 +5,7 @@
 **Method:** Source inventory and inspection, browser checks against local Client and central Auth screens, existing Client Node tests, and non-emitting TypeScript checks.  
 **Change policy:** Read-only investigation. This report is the only file created for the audit. Existing workspace edits were preserved.
 
-**Current-state update (2026-12-14):** The order fulfillment timeline, status mutations, and order cancellation described in this historical snapshot have since been removed from the Client app, APIs, and database schema. Orders now show accepted-offer records and linked conversations.
+**Current-state update (2026-12-15):** The order fulfillment timeline, status mutations, and order cancellation described in this historical snapshot have since been removed. Client–Seller messaging has also been removed from both portals and Server1.1 APIs. Orders show accepted-offer records only; Client–Host support conversations remain available.
 
 ## 1. Executive Summary
 

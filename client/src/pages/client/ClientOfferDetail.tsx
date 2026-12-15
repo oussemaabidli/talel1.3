@@ -3,13 +3,13 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useStore } from '../../store/useStore';
 import { clientApiRoutes } from '../../api/client';
 import { getClientSessionSnapshot, invalidateClientResource, isClientSessionCurrent, markClientResourceChanged } from '../../utils/clientDataRuntime';
-import { StatusBadge, Rating, VerifiedBadge, Avatar, ConfirmModal, Modal } from '../../components/ui';
+import { StatusBadge, Rating, VerifiedBadge, Avatar, ConfirmModal } from '../../components/ui';
 import { formatCurrency, formatDate } from '../../utils/helpers';
 import { isClientResourcePending } from '../../utils/clientDataLoading';
 import { retryClientResource } from '../../utils/clientDataRuntime';
 import {
-  ChevronLeft, CheckCircle2, XCircle, MessageSquare, ShieldCheck,
-  Truck, Clock, Tag, Box, Car, AlertCircle, HelpCircle, Send
+  ChevronLeft, CheckCircle2, XCircle, ShieldCheck,
+  Truck, Clock, Tag, Box, Car, AlertCircle, HelpCircle
 } from 'lucide-react';
 
 export const ClientOfferDetail: React.FC = () => {
@@ -19,8 +19,6 @@ export const ClientOfferDetail: React.FC = () => {
 
   const [isAcceptModalOpen, setIsAcceptModalOpen] = useState(false);
   const [isRejectModalOpen, setIsRejectModalOpen] = useState(false);
-  const [isMessageModalOpen, setIsMessageModalOpen] = useState(false);
-  const [messageText, setMessageText] = useState('');
 
   const offer = offers.find((o) => o.id === id);
   const parentRequest = requests.find((r) => r.id === offer?.requestId);
@@ -54,15 +52,6 @@ export const ClientOfferDetail: React.FC = () => {
     catch (e) { addToast('error', e instanceof Error ? e.message : 'Could not reject this offer.'); setIsRejectModalOpen(false); }
   };
 
-  const handleSendMessage = async () => {
-    if (!messageText.trim()) return;
-    try {
-      const conversation = await clientApiRoutes.offerConversation(offer.id);
-      await clientApiRoutes.sendMessage(conversation.id, messageText.trim());
-      addToast('success', 'Message sent to seller.'); setMessageText(''); setIsMessageModalOpen(false); window.location.assign('/client/messages');
-    } catch (e) { addToast('error', e instanceof Error ? e.message : 'Message could not be sent.'); }
-  };
-
   const totalAmount = offer.price * offer.quantity + offer.deliveryCost;
   const offerExpired = offer.expiresAt ? new Date(offer.expiresAt).getTime() <= Date.now() : false;
   const requestCanSelectOffer = ['published', 'offers_received'].includes(requestStatus ?? '');
@@ -71,10 +60,10 @@ export const ClientOfferDetail: React.FC = () => {
   return (
     <div className="max-w-4xl mx-auto space-y-6 pb-16">
       {/* Header */}
-      <div>
+      <div className="tds-page-banner">
         <button
           onClick={() => navigate('/client/offers')}
-          className="text-xs font-semibold text-text-secondary hover:text-navy-900 flex items-center gap-1 mb-2 transition-colors"
+          className="tds-page-banner__back text-xs font-semibold flex items-center gap-1 mb-2 transition-colors"
         >
           <ChevronLeft size={16} /> Back to Offers
         </button>
@@ -111,12 +100,6 @@ export const ClientOfferDetail: React.FC = () => {
               </div>
             </div>
 
-            <button
-              onClick={() => setIsMessageModalOpen(true)}
-              className="px-3.5 py-2 border border-border rounded-xl text-xs font-semibold text-navy-900 hover:bg-surface-secondary flex items-center gap-2 self-start sm:self-auto transition-colors"
-            >
-              <MessageSquare size={15} className="text-accent" /> Message about Part
-            </button>
           </div>
 
           {/* Part Specifications */}
@@ -213,7 +196,7 @@ export const ClientOfferDetail: React.FC = () => {
                   onClick={() => setIsAcceptModalOpen(true)}
                   className="w-full btn-primary py-3 rounded-xl font-bold flex items-center justify-center gap-2 shadow"
                 >
-                  <CheckCircle2 size={18} /> Select Offer & Start Discussion
+                  <CheckCircle2 size={18} /> Accept Offer
                 </button>}
 
                 {requestCanSelectOffer && <button
@@ -263,33 +246,6 @@ export const ClientOfferDetail: React.FC = () => {
         variant="danger"
       />
 
-      {/* Contextual Messaging Modal */}
-      <Modal
-        isOpen={isMessageModalOpen}
-        onClose={() => setIsMessageModalOpen(false)}
-        title={`Inquire about Offer #${offer.id}`}
-      >
-        <div className="space-y-4">
-          <p className="text-xs text-text-secondary">
-            Send a contextual technical inquiry to <span className="font-bold text-navy-900">{offer.sellerShop}</span> regarding part compatibility or delivery schedule.
-          </p>
-          <textarea
-            rows={4}
-            value={messageText}
-            onChange={(e) => setMessageText(e.target.value)}
-            placeholder="e.g. Can you confirm if this matches the 2.5L engine specification?"
-            className="input-field resize-none text-xs"
-          />
-          <div className="flex justify-end gap-2">
-            <button onClick={() => setIsMessageModalOpen(false)} className="btn-secondary text-xs">
-              Cancel
-            </button>
-            <button onClick={handleSendMessage} className="btn-accent text-xs flex items-center gap-1.5">
-              <Send size={14} /> Send Inquiry
-            </button>
-          </div>
-        </div>
-      </Modal>
     </div>
   );
 };

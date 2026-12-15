@@ -55,10 +55,10 @@ export const AdminLayout: React.FC = () => {
       <header className="tds-site-header">
         <div className="tds-site-header__inner">
           <NavLink to="/admin/overview" className="tds-site-brand" aria-label="Talel operations home">TALEL</NavLink>
-          <button onClick={() => setMobileMenuOpen(!mobileMenuOpen)} aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'} aria-expanded={mobileMenuOpen} aria-controls="admin-mobile-navigation" className="tds-site-menu xl:hidden">
+          <button type="button" onClick={() => setMobileMenuOpen(!mobileMenuOpen)} aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'} aria-expanded={mobileMenuOpen} aria-controls="admin-mobile-navigation" className="tds-site-menu sm:hidden">
             {mobileMenuOpen ? <X size={17} /> : <Menu size={17} />}<span>Menu</span>
           </button>
-          <nav aria-label="Admin primary navigation" className="tds-site-nav hidden xl:flex">
+          <nav aria-label="Admin primary navigation" className="tds-site-nav hidden sm:flex">
             <NavLink to="/admin/overview" className={({ isActive }) => `tds-site-nav__link${isActive ? ' is-active' : ''}`}><span className="tds-site-nav__index">01</span>Overview</NavLink>
             <details className={`tds-site-nav__group${location.pathname.startsWith('/admin/users') || location.pathname.startsWith('/admin/clients') || location.pathname.startsWith('/admin/sellers') || location.pathname.startsWith('/admin/account-reviews') ? ' is-active' : ''}`}>
               <summary><span className="tds-site-nav__index">02</span>Accounts<ChevronDown size={12} className="tds-site-nav__chevron" aria-hidden="true" /></summary>
@@ -87,7 +87,7 @@ export const AdminLayout: React.FC = () => {
             </div>
           </div>
         </div>
-        {mobileMenuOpen && <nav id="admin-mobile-navigation" aria-label="Admin navigation" className="tds-site-mobile-nav xl:hidden">
+        {mobileMenuOpen && <nav id="admin-mobile-navigation" aria-label="Admin navigation" className="tds-site-mobile-nav sm:hidden">
           {navItems.map((item, index) => <NavLink key={item.to} to={item.to} onClick={() => setMobileMenuOpen(false)} className={({ isActive }) => `tds-site-mobile-nav__link${isActive ? ' is-active' : ''}`}>
             <span className="tds-site-nav__index">{String(index + 1).padStart(2, '0')}</span>{item.label}
           </NavLink>)}

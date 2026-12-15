@@ -50,7 +50,7 @@ export function createApp(config: AppConfig) {
   });
   app.use(createHealthRouter(config.DATABASE_URL));
   app.use('/api/v1', createRequireTrustedOrigin(config.allowedOrigins), createAuthRouter(config), createCentralAuthRouter(config), createProfileRouter(config), createRequestRouter(config), createOfferRouter(config), createOrderRouter(config), createCommunicationRouter(config), createSellerDocumentRouter(config), createRequestImageRouter(config), createSellerBusinessRouter(config), createAdminRouter(config), createHostCompatRouter(config));
-  // The Client and Seller portals use role-prefixed conversation/notification URLs.
+  // The Client and Seller portals use role-prefixed notification URLs.
   // Keep those contracts while applying an explicit namespace role check.
   app.use('/api/v1/client', requireRole(config, 'CLIENT'), createCommunicationRouter(config));
   app.use('/api/v1/seller', requireRole(config, 'SELLER'), createCommunicationRouter(config));

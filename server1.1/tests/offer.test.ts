@@ -24,6 +24,74 @@ function appAs(role: 'CLIENT' | 'SELLER', userId: string, prisma: object, now?: 
 }
 
 describe('offer acceptance concurrency guard', () => {
+  it('does not expose a Client–Seller conversation creation endpoint', async () => {
+    const target = appAs('CLIENT', 'client_1', {});
+    const response = await request(target.app).post('/api/v1/client/offers/offer_1/conversation')
+      .set('Origin', 'http://localhost:3001').set('Cookie', target.cookie).send({});
+    expect(response.status).toBe(404);
+  });
+
+  it('omits Client VIN and exact delivery address from Seller request list and detail responses', async () => {
+    const privateVin = '1HGCM82633A004352';
+    const row = {
+      id: 'request_1', clientId: 'client_1', partName: 'Brake pad', brand: null,
+      vehicleMake: 'Honda', vehicleModel: 'Accord', vehicleEngine: null, vehicleYear: 2020,
+      oemReference: null, referenceUnavailable: true, condition: 'EITHER', quantity: 1,
+      description: '', location: '12 Example Street, Tunis', deliveryMethod: 'DELIVERY', status: 'IN_PROGRESS',
+      createdAt: new Date('2026-10-29T12:00:00Z'), updatedAt: new Date('2026-10-29T12:00:00Z'),
+      registrationPhotoSharedAt: null, minBudgetMinor: 1000n, maxBudgetMinor: 5000n,
+      vin: privateVin, category: { id: 'cat_1', name: 'Brakes' }, governorate: { name: 'Tunis' },
+      images: [], _count: { offers: 0 },
+    };
+    const findMany = vi.fn(async (_args: any) => [row]);
+    const findFirst = vi.fn(async (_args: any) => row);
+    const target = appAs('SELLER', 'seller_1', {
+      marketplaceRequest: { findMany, findFirst, count: vi.fn(async () => 1) },
+    });
+
+    const list = await request(target.app).get('/api/v1/seller/requests').set('Cookie', target.cookie);
+    const detail = await request(target.app).get('/api/v1/seller/requests/request_1').set('Cookie', target.cookie);
+
+    expect(list.status).toBe(200);
+    expect(detail.status).toBe(200);
+    expect(list.body.data.items[0]).not.toHaveProperty('vin');
+    expect(detail.body.data).not.toHaveProperty('vin');
+    expect(list.body.data.items[0].status).toBe('OFFER_ACCEPTED');
+    expect(detail.body.data.status).toBe('OFFER_ACCEPTED');
+    expect(list.body.data.items[0]).not.toHaveProperty('location');
+    expect(detail.body.data).not.toHaveProperty('location');
+    expect(JSON.stringify(list.body)).not.toContain(privateVin);
+    expect(JSON.stringify(detail.body)).not.toContain(privateVin);
+    expect(JSON.stringify(list.body)).not.toContain('12 Example Street');
+    expect(JSON.stringify(detail.body)).not.toContain('12 Example Street');
+    expect(list.body.data.items[0].governorate).toEqual({ name: 'Tunis' });
+    expect(detail.body.data.governorate).toEqual({ name: 'Tunis' });
+    expect(findMany.mock.calls[0]?.[0]).toMatchObject({ select: expect.not.objectContaining({ vin: true }) });
+    expect(findFirst.mock.calls[0]?.[0]).toMatchObject({ select: expect.not.objectContaining({ vin: true }) });
+    expect(findMany.mock.calls[0]?.[0]).toMatchObject({ select: expect.not.objectContaining({ location: true }) });
+    expect(findFirst.mock.calls[0]?.[0]).toMatchObject({ select: expect.not.objectContaining({ location: true }) });
+  });
+
+  it('omits VIN from request objects nested in Seller offer responses', async () => {
+    const privateVin = '1HGCM82633A004352';
+    const row = {
+      id: 'offer_1', sellerId: 'seller_1', requestId: 'request_1', unitPriceMinor: 1000n,
+      deliveryFeeMinor: 0n, quantity: 1, status: 'PENDING', createdAt: new Date(),
+      request: { id: 'request_1', partName: 'Brake pad', status: 'COMPLETED', clientId: 'client_1', vin: privateVin },
+    };
+    const sellerOfferFindMany = vi.fn(async (_args: any) => [row]);
+    const target = appAs('SELLER', 'seller_1', {
+      $transaction: (callback: (tx: any) => Promise<unknown>) => callback({ offer: { findMany: vi.fn(async () => []) } }),
+      offer: { findMany: sellerOfferFindMany },
+    });
+    const response = await request(target.app).get('/api/v1/seller/offers').set('Cookie', target.cookie);
+    expect(response.status).toBe(200);
+    expect(response.body.data[0].request).not.toHaveProperty('vin');
+    expect(response.body.data[0].request.status).toBe('OFFER_ACCEPTED');
+    expect(JSON.stringify(response.body)).not.toContain(privateVin);
+    expect(sellerOfferFindMany.mock.calls[0]?.[0]).toMatchObject({ include: { request: { select: expect.not.objectContaining({ vin: true }) } } });
+  });
+
   it('returns a conflict and aborts the transaction when the request state loses a race', async () => {
     let transactionRejected = false;
     const updateRequest = vi.fn(async () => ({ count: 0 }));
@@ -138,7 +206,6 @@ describe('offer acceptance concurrency guard', () => {
       offerEvent: { create: vi.fn(async () => ({})) }, requestEvent: { create: vi.fn(async () => ({})) },
       order: { create: vi.fn(async () => ({ id: 'order_1', totalMinor: 11500n, offer: { unitPriceMinor: 10500n, deliveryFeeMinor: 1000n } })) },
       notification: { create: vi.fn(async () => ({})) },
-      conversation: { create: vi.fn(async () => ({})) },
     };
     const target = appAs('CLIENT', 'client_1', { $transaction: (callback: (tx: any) => Promise<unknown>) => callback(tx) }, () => new Date('2026-10-25T12:00:00Z'));
     const response = await request(target.app).post('/api/v1/client/offers/offer_1/accept').set('Origin', 'http://localhost:3001').set('Cookie', target.cookie).send({});
@@ -146,7 +213,6 @@ describe('offer acceptance concurrency guard', () => {
     expect(response.body.data.total).toBe('11.500');
     expect(updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'offer_2', status: 'PENDING' }, data: { status: 'REJECTED' } }));
     expect(tx.offerEvent.create).toHaveBeenCalledTimes(2);
-    expect(tx.conversation.create).toHaveBeenCalledOnce();
     expect(tx.notification.create).toHaveBeenCalledTimes(2);
   });
 

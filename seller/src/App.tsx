@@ -21,7 +21,6 @@ const SellerOrders = lazy(() => import('./pages/seller/SellerOrders'));
 const SellerOrderDetail = lazy(() => import('./pages/seller/SellerOrderDetail'));
 const SellerInventory = lazy(() => import('./pages/seller/SellerInventory'));
 const SellerSales = lazy(() => import('./pages/seller/SellerSales'));
-const SellerMessages = lazy(() => import('./pages/seller/SellerMessages'));
 const SellerNotifications = lazy(() => import('./pages/seller/SellerNotifications'));
 const SellerProfile = lazy(() => import('./pages/seller/SellerProfile'));
 
@@ -109,7 +108,6 @@ const AppRoutes: React.FC = () => {
         <Route path="orders/:id" element={<SellerOrderDetail />} />
         <Route path="inventory" element={<SellerInventory />} />
         <Route path="sales" element={<SellerSales />} />
-        <Route path="messages" element={<SellerMessages />} />
         <Route path="notifications" element={<SellerNotifications />} />
         <Route path="profile" element={<SellerProfile />} />
       </Route>

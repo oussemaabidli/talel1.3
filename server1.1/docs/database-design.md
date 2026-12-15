@@ -9,7 +9,7 @@ This is the independent PostgreSQL schema in `prisma/schema.prisma`; it does not
 - **Seller review:** `SellerDocument` stores private `storageKey`, metadata, hash and review status; it never stores a public file path. `SellerVerificationEvent` records status history and reviewer. Required-document policy remains a service rule and business decision.
 - **Marketplace:** `MarketplaceRequest`, `RequestImage` private metadata, append-only `RequestEvent`, `Offer` and `OfferEvent`, and accepted-offer `Order` records. `RequestImage`’s composite foreign key ensures an attached image’s client matches its request owner. Request/category, request/client, and offer/order composite references preserve the intended relationships.
 - **Inventory:** `InventoryItem` plus append-only `InventoryEvent`. Inventory is independent of offer acceptance: this phase does not reserve or decrement stock.
-- **Communication:** `Conversation`, `ConversationParticipant`, `Message`, `SupportCase`, and `Notification`. Participant rows are unique per conversation/user; support is represented by a support case linked to its conversation and Client.
+- **Communication:** `Conversation`, `ConversationParticipant`, `Message`, `SupportCase`, and `Notification`. New conversations are for Client–Host support only. Historical Client–Seller marketplace conversations remain stored for referential integrity, but have no user-facing APIs or new creation path.
 - **Reliability/audit:** `IdempotencyRecord` unique by user, operation scope and key; `AuditEvent` records important actor/action/entity details. Generic audit entity IDs intentionally do not cascade to business rows.
 
 ## State vocabulary
@@ -33,7 +33,7 @@ The database cannot enforce all cross-row state semantics with ordinary foreign 
 
 1. Normalize email before insert and insert the corresponding role/profile consistently.
 2. Confirm seller role and verification status before commercial actions; role/profile matching is not encoded as a cross-table check.
-3. Claim an open request and pending offer before creating an order, event, conversation and notifications. The unique active-order/request index is a final concurrency guard. A cancelled provisional order allows an alternative offer to proceed without rewriting offer history.
+3. Claim an open request and pending offer before creating an order, events and notifications. The unique active-order/request index is a final concurrency guard. A cancelled provisional order allows an alternative offer to proceed without rewriting offer history.
 4. Validate allowed order/request/offer transitions and update state plus event/audit/notification together, using conditional writes or serializable transactions with bounded conflict handling.
 5. Serialize creation and replay of idempotency records; reject a reused key with a different request hash.
 6. Update inventory stock and append its event together, using a conditional nonnegative stock update. Offer acceptance does not touch inventory until product policy explicitly requires reservations.

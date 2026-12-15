@@ -7,12 +7,12 @@ import { clearedClientProfile, clearedClientState, clientPersistenceOptions } fr
 import type { ClientResource, ClientResourceStatus } from '../utils/clientDataLoading';
 import type {
   UserRole, SparePartRequest, Offer, Order, Transaction,
-  Conversation, Message, Notification, InventoryItem, Category,
+  Notification, InventoryItem, Category,
   ActivityLog, Client, Seller, RequestStatus, OfferStatus
 } from '../types';
 import {
   mockRequests, mockOffers, mockOrders, mockTransactions,
-  mockConversations, mockClientNotifications, mockSellerNotifications,
+  mockClientNotifications, mockSellerNotifications,
   mockInventory, mockCategories, mockActivityLogs,
   mockClient, mockSeller, mockClients, mockSellers
 } from '../data/mockData';
@@ -63,12 +63,6 @@ interface AppState {
   transactions: Transaction[];
   addTransaction: (transaction: Transaction) => void;
 
-  // Conversations & Messages
-  conversations: Conversation[];
-  addMessage: (conversationId: string, message: Message) => void;
-  addConversation: (conversation: Conversation) => void;
-  markConversationRead: (conversationId: string) => void;
-
   // Notifications
   clientNotifications: Notification[];
   sellerNotifications: Notification[];
@@ -97,10 +91,10 @@ interface AppState {
   toasts: Array<{ id: string; type: 'success' | 'error' | 'info'; message: string }>;
   addToast: (type: 'success' | 'error' | 'info', message: string) => void;
   removeToast: (id: string) => void;
-  hydrateClientData: (data: Partial<{ requests: SparePartRequest[]; offers: Offer[]; orders: Order[]; clientNotifications: Notification[]; conversations: Conversation[] }>) => void;
+  hydrateClientData: (data: Partial<{ requests: SparePartRequest[]; offers: Offer[]; orders: Order[]; clientNotifications: Notification[] }>) => void;
 }
 
-const initialClientDataLoadState = { requests: 'idle', offers: 'idle', orders: 'idle', notifications: 'idle', conversations: 'idle' } as const;
+const initialClientDataLoadState = { requests: 'idle', offers: 'idle', orders: 'idle', notifications: 'idle' } as const;
 export const useStore = create<AppState>()(
   persist(
     (set, get) => ({
@@ -111,7 +105,7 @@ export const useStore = create<AppState>()(
       clientDataLoadState: initialClientDataLoadState,
       clientDataLoadErrors: {},
       beginClientDataLoad: () => set({
-        requests: [], offers: [], orders: [], transactions: [], clientNotifications: [], sellerNotifications: [], conversations: [], activityLogs: [], currentClient: clearedClientProfile,
+        requests: [], offers: [], orders: [], transactions: [], clientNotifications: [], sellerNotifications: [], activityLogs: [], currentClient: clearedClientProfile,
         clientSessionGeneration: get().clientSessionGeneration + 1,
         clientDataLoadState: initialClientDataLoadState, clientDataLoadErrors: {},
       }),
@@ -313,33 +307,6 @@ export const useStore = create<AppState>()(
       transactions: mockTransactions,
       addTransaction: (transaction) => set((state) => ({
         transactions: [transaction, ...state.transactions]
-      })),
-
-      // ---------- Conversations ----------
-      conversations: mockConversations,
-      addMessage: (conversationId, message) => set((state) => ({
-        conversations: state.conversations.map(c => {
-          if (c.id !== conversationId) return c;
-          return {
-            ...c,
-            messages: [...c.messages, message],
-            lastMessage: message.content,
-            lastMessageTime: message.timestamp,
-          };
-        })
-      })),
-      addConversation: (conversation) => set((state) => ({
-        conversations: [conversation, ...state.conversations]
-      })),
-      markConversationRead: (conversationId) => set((state) => ({
-        conversations: state.conversations.map(c => {
-          if (c.id !== conversationId) return c;
-          return {
-            ...c,
-            unreadCount: 0,
-            messages: c.messages.map(m => ({ ...m, isRead: true }))
-          };
-        })
       })),
 
       // ---------- Notifications ----------

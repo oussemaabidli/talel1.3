@@ -7,7 +7,7 @@ import { Avatar } from '../components/ui';
 import { GlobalSearch } from '../components/GlobalSearch';
 import { centralAuthApiBase, centralAuthUrl, signOutEverywhere } from '../../../shared/unifiedAuth';
 import {
-  LayoutDashboard, FileText, Tag, Package, MessageSquare,
+  LayoutDashboard, FileText, Tag, Package,
   Bell, User, Search, ChevronDown, LogOut, Menu, X, LifeBuoy
 } from 'lucide-react';
 
@@ -18,20 +18,16 @@ const navItems = [
   { to: '/client/requests', icon: FileText, label: 'Requests' },
   { to: '/client/offers', icon: Tag, label: 'Offers' },
   { to: '/client/orders', icon: Package, label: 'Orders' },
-  { to: '/client/messages', icon: MessageSquare, label: 'Messages' },
   { to: '/client/profile', icon: User, label: 'Garage' },
 ];
 
 export const ClientLayout: React.FC = () => {
-  const { currentClient, clientNotifications, conversations, logout, addToast } = useStore();
+  const { currentClient, clientNotifications, logout, addToast } = useStore();
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const unreadNotifs = clientNotifications.filter(n => !n.isRead).length;
-  const unreadMessages = conversations.filter(c =>
-    c.participants.some(p => p.id === currentClient.id) && c.unreadCount > 0
-  ).length;
 
   const handleLogout = async () => {
     if (signingOut) return;
@@ -50,6 +46,7 @@ export const ClientLayout: React.FC = () => {
         <div className="tds-site-header__inner">
           <NavLink to="/client/dashboard" className="tds-site-brand" aria-label="Talel home">TALEL</NavLink>
           <button
+            type="button"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             className="tds-site-menu sm:hidden"
             aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
@@ -62,7 +59,6 @@ export const ClientLayout: React.FC = () => {
             {navItems.map((item, index) => (
               <NavLink key={item.to} to={item.to} className={({ isActive }) => `tds-site-nav__link${isActive ? ' is-active' : ''}`}>
                 <span className="tds-site-nav__index">{String(index + 1).padStart(2, '0')}</span>{item.label}
-                {item.label === 'Messages' && unreadMessages > 0 && <span className="tds-nav-count">{unreadMessages}</span>}
               </NavLink>
             ))}
           </nav>
@@ -93,8 +89,8 @@ export const ClientLayout: React.FC = () => {
           {navItems.map((item, index) => <NavLink key={item.to} to={item.to} onClick={() => setMobileMenuOpen(false)} className={({ isActive }) => `tds-site-mobile-nav__link${isActive ? ' is-active' : ''}`}>
             <span className="tds-site-nav__index">{String(index + 1).padStart(2, '0')}</span>{item.label}
           </NavLink>)}
-          <NavLink to="/client/notifications" onClick={() => setMobileMenuOpen(false)} className="tds-site-mobile-nav__link"><span className="tds-site-nav__index">07</span>Notifications {unreadNotifs > 0 && <span className="tds-nav-count">{unreadNotifs}</span>}</NavLink>
-          <NavLink to="/client/support" onClick={() => setMobileMenuOpen(false)} className="tds-site-mobile-nav__link"><span className="tds-site-nav__index">08</span>Support</NavLink>
+          <NavLink to="/client/notifications" onClick={() => setMobileMenuOpen(false)} className="tds-site-mobile-nav__link"><span className="tds-site-nav__index">06</span>Notifications {unreadNotifs > 0 && <span className="tds-nav-count">{unreadNotifs}</span>}</NavLink>
+          <NavLink to="/client/support" onClick={() => setMobileMenuOpen(false)} className="tds-site-mobile-nav__link"><span className="tds-site-nav__index">07</span>Support</NavLink>
           <NavLink to="/client/requests/new" onClick={() => setMobileMenuOpen(false)} className="tds-site-cta">New Request +</NavLink>
         </nav>}
       </header>

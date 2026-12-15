@@ -20,10 +20,28 @@ enum PartCondition {
   EITHER
 }
 
+enum RequestImageKind {
+  PART_PHOTO
+  REGISTRATION_PHOTO
+}
+
 enum RequestStatus {
   PUBLISHED
   OFFERS_RECEIVED
   OFFER_ACCEPTED
+  // Kept for historical request/event rows. API serializers map them to OFFER_ACCEPTED.
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum OrderStatus {
+  OFFER_ACCEPTED
+  SELLER_CONFIRMED
+  PREPARING
+  READY
+  DISPATCHED
+  COMPLETED
   CANCELLED
 }
 
@@ -184,6 +202,7 @@ model User {
   offers         Offer[]               @relation("OfferSeller")
   orders         Order[]               @relation("OrderSeller")
   clientOrders   Order[]               @relation("OrderClient")
+  orderActions   OrderEvent[]          @relation("OrderEventActor")
   reviewedDocs   SellerDocument[]      @relation("DocumentReviewer")
   conversations  ConversationParticipant[]
   messages       Message[]
@@ -448,6 +467,7 @@ model NotificationOutbox {
   challenge   AuthChallenge? @relation(fields: [challengeId], references: [id], onDelete: Restrict)
 
   @@index([status, availableAt])
+  @@index([challengeId])
 }
 
 model ClientProfile {
@@ -469,6 +489,7 @@ model ClientVehicle {
   model     String
   year      Int?
   engine    String?
+  vin       String?
   createdAt DateTime     @default(now())
   client    ClientProfile @relation(fields: [clientId], references: [userId], onDelete: Restrict)
 
@@ -605,6 +626,8 @@ model MarketplaceRequest {
   vehicleModel         String?
   vehicleEngine        String?
   vehicleYear          Int?
+  vin                  String?
+  registrationPhotoSharedAt DateTime?
   condition            PartCondition @default(EITHER)
   quantity             Int           @default(1)
   minBudgetMinor       BigInt?
@@ -638,6 +661,7 @@ model RequestImage {
   id           String             @id @default(cuid())
   requestId    String?
   clientId     String
+  kind         RequestImageKind   @default(PART_PHOTO)
   originalName String
   storageKey   String             @unique
   mimeType     String
@@ -716,18 +740,38 @@ model Order {
   sellerId        String
   requestId       String
   offerId         String      @unique
+  status          OrderStatus @default(OFFER_ACCEPTED)
   totalMinor      BigInt
   currency        String      @default("TND")
+  deliveryInfo    String      @default("")
   createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
   client          User        @relation("OrderClient", fields: [clientId], references: [id], onDelete: Restrict)
   seller          User        @relation("OrderSeller", fields: [sellerId], references: [id], onDelete: Restrict)
   request         MarketplaceRequest @relation(fields: [requestId, clientId], references: [id, clientId], onDelete: Restrict)
   offer           Offer       @relation(fields: [offerId, sellerId, requestId], references: [id, sellerId, requestId], onDelete: Restrict)
+  events          OrderEvent[]
   conversations   Conversation[]
 
   @@index([clientId, createdAt])
   @@index([sellerId, createdAt])
+  @@index([clientId, status, createdAt])
+  @@index([sellerId, status, createdAt])
   @@unique([offerId, sellerId, requestId])
+}
+
+model OrderEvent {
+  id        String      @id @default(cuid())
+  orderId   String
+  actorId   String?
+  fromState OrderStatus?
+  toState   OrderStatus
+  note      String?
+  createdAt DateTime    @default(now())
+  order     Order       @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  actor     User?       @relation("OrderEventActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([orderId, createdAt])
 }
 
 model InventoryItem {
@@ -772,7 +816,7 @@ model InventoryEvent {
 
 model Conversation {
   id              String                    @id @default(cuid())
-  type            ConversationType           @default(MARKETPLACE)
+  type            ConversationType           @default(SUPPORT)
   requestId       String?
   orderId         String?
   createdAt       DateTime                   @default(now())

@@ -7,18 +7,24 @@ import { finishClientLogout } from '../src/utils/sessionLogout.ts';
 import { clientResourcesForPath, createClientResourceLoader } from '../src/utils/clientDataLoading.ts';
 import { restoreClientSession } from '../src/utils/sessionRecovery.ts';
 import { createRequestCache } from '../src/api/requestCache.ts';
-import { mergeMessages } from '../src/utils/messageMerge.ts';
 import { createMutationGate } from '../src/utils/mutationGate.ts';
+import { clientApiErrorMessage, CLIENT_API_CONNECTION_ERROR } from '../src/utils/clientApiErrors.ts';
+
+test('Client API failures show safe marketplace availability guidance', () => {
+  assert.equal(clientApiErrorMessage({ error: { code: 'INTERNAL_ERROR', message: 'An unexpected error occurred.' } }, 500, 'Request failed.'), 'The marketplace service is temporarily unavailable. Check your connection and retry in a moment.');
+  assert.equal(clientApiErrorMessage({ error: { message: 'Sign in again.' } }, 401, 'Request failed.'), 'Sign in again.');
+  assert.equal(CLIENT_API_CONNECTION_ERROR, 'Could not reach the marketplace. Check your connection and retry.');
+});
 
 test('logout reset clears private records and migration/persistence discard previous accounts', () => {
   const reset = clearedClientState();
   assert.equal(reset.isAuthenticated, false);
   assert.equal(reset.currentClient.id, '');
   assert.deepEqual(reset.currentClient.savedVehicles, []);
-  for (const key of ['requests', 'offers', 'orders', 'transactions', 'conversations', 'clientNotifications', 'sellerNotifications', 'activityLogs']) {
+  for (const key of ['requests', 'offers', 'orders', 'transactions', 'clientNotifications', 'sellerNotifications', 'activityLogs']) {
     assert.deepEqual(reset[key], [], `${key} should be cleared`);
   }
-  assert.deepEqual(clientPersistenceOptions.migrate({ isAuthenticated: true, conversations: [{ id: 'old' }] }, 0), {});
+  assert.deepEqual(clientPersistenceOptions.migrate({ isAuthenticated: true }, 0), {});
   assert.deepEqual(clientPersistenceOptions.partialize({ isAuthenticated: true, currentClient: { id: 'old' } }), {});
 });
 
@@ -42,7 +48,7 @@ test('offer trust mapping follows the backend sellerProfile and omits unsupporte
 });
 
 test('Client notification links resolve to registered routes and preserve unrelated destinations', () => {
-  assert.equal(clientNotificationDestination('/conversations/convo_123'), '/client/messages?conversationId=convo_123');
+  assert.equal(clientNotificationDestination('/conversations/convo_123'), '/client/notifications');
   assert.equal(clientNotificationDestination('/orders/order_123'), '/client/orders/order_123');
   assert.equal(clientNotificationDestination('/client/support'), '/client/support');
   assert.equal(clientNotificationDestination('/client/offers'), '/client/offers');
@@ -57,11 +63,11 @@ test('route resource selection loads only data used by each screen', () => {
   assert.deepEqual(clientResourcesForPath('/client/requests/request_1'), ['requests', 'offers']);
   assert.deepEqual(clientResourcesForPath('/client/offers'), ['requests', 'offers']);
   assert.deepEqual(clientResourcesForPath('/client/orders'), ['orders']);
-  assert.deepEqual(clientResourcesForPath('/client/orders/order_1'), ['orders', 'conversations']);
-  assert.deepEqual(clientResourcesForPath('/client/messages'), ['conversations']);
+  assert.deepEqual(clientResourcesForPath('/client/orders/order_1'), ['orders']);
+  assert.deepEqual(clientResourcesForPath('/client/messages'), []);
   assert.deepEqual(clientResourcesForPath('/client/notifications'), ['notifications']);
   assert.deepEqual(clientResourcesForPath('/client/profile'), ['requests', 'orders']);
-  assert.deepEqual(clientResourcesForPath('/client/search'), ['requests', 'offers', 'orders', 'notifications', 'conversations']);
+  assert.deepEqual(clientResourcesForPath('/client/search'), ['requests', 'offers', 'orders', 'notifications']);
 });
 
 test('resource loader deduplicates in-flight requests and retains ready data on navigation', async () => {
@@ -116,7 +122,7 @@ test('stale resource results cannot overwrite a newer account session', async ()
     applyResource: () => { applied = true; },
     onAuthenticationFailure: () => assert.fail('Stale results must not expire the new session'),
   });
-  const pending = loader.load('conversations');
+  const pending = loader.load('offers');
   session = { userId: 'new_client', generation: 3 };
   status = 'idle';
   finishFetch([]);
@@ -213,23 +219,6 @@ test('an order-list GET snapshot cannot replace a newer accepted order record', 
   assert.equal(loader.isRevisionCurrent('orders', detailRevision), false);
   assert.equal(order.amountTnd, '125.000');
   assert.equal(session.generation, 4);
-});
-
-test('old message history merges with a successful send once and in timestamp order', async () => {
-  let finishHistory;
-  let messages = [];
-  const historyLoad = new Promise((resolve) => { finishHistory = resolve; });
-  const sent = { id: 'message_2', contextType: 'request', contextId: 'request_1', contextLabel: 'Request', senderId: 'client_1', senderName: 'Client', senderRole: 'client', senderAvatar: '', content: 'new message', timestamp: '2026-01-01T00:00:02.000Z', isRead: true };
-  messages = mergeMessages(messages, [sent]);
-  finishHistory([
-    { ...sent, content: 'new message from server' },
-    { ...sent, id: 'message_1', content: 'older message', timestamp: '2026-01-01T00:00:01.000Z' },
-  ]);
-  const history = await historyLoad;
-  messages = mergeMessages(messages, history);
-  assert.deepEqual(messages.map((message) => message.id), ['message_1', 'message_2']);
-  assert.equal(messages.filter((message) => message.id === 'message_2').length, 1);
-  assert.equal(messages[1].content, 'new message from server');
 });
 
 test('profile and vehicle submissions are serialized instead of overwriting a newer submission', async () => {

@@ -28,7 +28,7 @@ describe('seller inventory and reporting routes', () => {
       sellerProfile: { findUnique: vi.fn(async () => ({ shopName: 'Shop' })) },
       marketplaceRequest: {
         count: vi.fn(async () => 1),
-        findMany: vi.fn(async () => [{ id: 'request_1', partName: 'Rotor', category: { name: 'Brake System' }, minBudgetMinor: 12500n, maxBudgetMinor: 25000n, vehicleMake: 'Peugeot', vehicleModel: '208', vehicleYear: 2021, createdAt: new Date('2026-10-29T12:00:00Z') }]),
+        findMany: vi.fn(async () => [{ id: 'request_1', partName: 'Rotor', category: { name: 'Brake System' }, minBudgetMinor: 12500n, maxBudgetMinor: 25000n, vehicleMake: 'Peugeot', vehicleModel: '208', vehicleYear: 2021, createdAt: new Date('2026-10-29T12:00:00Z'), vin: '1HGCM82633A004352' }]),
       },
       offer: { count: vi.fn(async () => 2) },
       order: {
@@ -42,6 +42,8 @@ describe('seller inventory and reporting routes', () => {
     expect(response.status).toBe(200);
     expect(response.body.data.recentRequests[0]).toMatchObject({ category: 'Brake System', minBudget: '12.500', maxBudget: '25.000' });
     expect(response.body.data.recentRequests[0]).not.toHaveProperty('minBudgetMinor');
+    expect(response.body.data.recentRequests[0]).not.toHaveProperty('vin');
+    expect(JSON.stringify(response.body.data.recentRequests)).not.toContain('1HGCM82633A004352');
   });
 
   it('requires a seller session and lists only active inventory owned by the session seller', async () => {

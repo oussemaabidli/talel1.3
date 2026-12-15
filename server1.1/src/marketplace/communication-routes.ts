@@ -31,68 +31,11 @@ export function createCommunicationRouter(config: AppConfig, dependencies: { aut
   const hostOnly = requireRole(config, 'HOST', { ...(dependencies.authStore ? { store: dependencies.authStore } : {}) });
   const db = () => dependencies.prisma ?? (config.DATABASE_URL ? getPrismaClient(config.DATABASE_URL) : null);
 
-  router.get('/conversations', authenticated, async (request, response, next) => {
-    const prisma = db();
-    if (!prisma) { fail(response, 503, 'DATABASE_NOT_CONFIGURED', 'Conversations are temporarily unavailable.'); return; }
-    const page = request.query.page === undefined ? 1 : Number(request.query.page);
-    const limit = request.query.limit === undefined ? 20 : Number(request.query.limit);
-    if (!Number.isInteger(page) || page < 1 || page > 1_000_000 || !Number.isInteger(limit) || limit < 1 || limit > 100) { fail(response, 400, 'VALIDATION_ERROR', 'Pagination values are invalid.'); return; }
-    try {
-      const where = { participants: { some: { userId: request.auth!.userId } } };
-      const [items, total] = await Promise.all([
-        prisma.conversation.findMany({ where, orderBy: { createdAt: 'desc' }, skip: (page - 1) * limit, take: limit, include: { participants: { select: { userId: true } }, messages: { take: 1, orderBy: { createdAt: 'desc' } } } }),
-        prisma.conversation.count({ where }),
-      ]);
-      const data = request.query.page === undefined ? items : { items, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } };
-      response.status(200).json({ data });
-    } catch (caught) { next(caught); }
-  });
-
-  router.get('/conversations/:conversationId/messages', authenticated, async (request, response, next) => {
-    const prisma = db();
-    if (!prisma) { fail(response, 503, 'DATABASE_NOT_CONFIGURED', 'Messages are temporarily unavailable.'); return; }
-    const conversationId = id(request, 'conversationId');
-    const page = request.query.page === undefined ? 1 : Number(request.query.page);
-    const limit = request.query.limit === undefined ? 50 : Number(request.query.limit);
-    if (!Number.isInteger(page) || page < 1 || !Number.isInteger(limit) || limit < 1 || limit > 100) { fail(response, 400, 'VALIDATION_ERROR', 'Pagination values are invalid.'); return; }
-    try {
-      const conversation = await prisma.conversation.findFirst({ where: { id: conversationId, participants: { some: { userId: request.auth!.userId } } }, select: { id: true } });
-      if (!conversation) { fail(response, 404, 'CONVERSATION_NOT_FOUND', 'Conversation was not found.'); return; }
-      const [items, total] = await Promise.all([
-        prisma.message.findMany({ where: { conversationId }, orderBy: { createdAt: 'asc' }, skip: (page - 1) * limit, take: limit, include: { sender: { select: { id: true, clientProfile: { select: { name: true } }, sellerProfile: { select: { name: true, shopName: true } } } } } }),
-        prisma.message.count({ where: { conversationId } }),
-      ]);
-      const data = request.query.page === undefined ? items : { items, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } };
-      response.status(200).json({ data });
-    } catch (caught) { next(caught); }
-  });
-
-  router.post('/conversations/:conversationId/messages', authenticated, async (request, response, next) => {
-    const parsed = z.object({ body: z.string().trim().min(1).max(5000) }).strict().safeParse(request.body);
-    if (!parsed.success) { fail(response, 400, 'VALIDATION_ERROR', 'Message text is invalid.'); return; }
-    const prisma = db();
-    if (!prisma) { fail(response, 503, 'DATABASE_NOT_CONFIGURED', 'Messages are temporarily unavailable.'); return; }
-    const conversationId = id(request, 'conversationId');
-    try {
-      const created = await prisma.$transaction(async (tx) => {
-        const conversation = await tx.conversation.findFirst({ where: { id: conversationId, participants: { some: { userId: request.auth!.userId } } }, include: { participants: { select: { userId: true } } } });
-        if (!conversation) return null;
-        const message = await tx.message.create({ data: { conversationId, senderId: request.auth!.userId, body: parsed.data.body } });
-        for (const participant of conversation.participants) {
-          if (participant.userId !== request.auth!.userId) await tx.notification.create({ data: { userId: participant.userId, type: 'MESSAGE_RECEIVED', title: 'New message', message: 'You received a new message.', link: `/conversations/${conversationId}` } });
-        }
-        return message;
-      });
-      if (!created) { fail(response, 404, 'CONVERSATION_NOT_FOUND', 'Conversation was not found.'); return; }
-      response.status(201).json({ data: created });
-    } catch (caught) { next(caught); }
-  });
-
   router.get('/notifications', authenticated, async (request, response, next) => {
     const prisma = db();
     if (!prisma) { fail(response, 503, 'DATABASE_NOT_CONFIGURED', 'Notifications are temporarily unavailable.'); return; }
     try {
-      const rows = await prisma.notification.findMany({ where: { userId: request.auth!.userId }, orderBy: { createdAt: 'desc' }, take: 100 });
+      const rows = await prisma.notification.findMany({ where: { userId: request.auth!.userId, type: { not: 'MESSAGE_RECEIVED' } }, orderBy: { createdAt: 'desc' }, take: 100 });
       response.status(200).json({ data: rows.map((row) => ({ ...row, isRead: row.readAt !== null })) });
     } catch (caught) { next(caught); }
   });

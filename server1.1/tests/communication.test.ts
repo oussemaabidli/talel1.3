@@ -18,29 +18,19 @@ function targetFor(userId: string, prisma: object, role: 'CLIENT' | 'HOST' = 'CL
   return { app, cookie: `talel_${role === 'HOST' ? 'admin' : 'client'}_session=${token}` };
 }
 
-describe('conversation and notification routes', () => {
-  it('requires conversation participation before message reads or sends', async () => {
-    const findFirst = vi.fn(async () => null); const create = vi.fn();
-    const target = targetFor('outsider', { conversation: { findFirst }, message: { create }, notification: { create: vi.fn() }, $transaction: (callback: (tx: any) => Promise<unknown>) => callback({ conversation: { findFirst }, message: { create }, notification: { create: vi.fn() } }) });
-    const read = await request(target.app).get('/api/v1/conversations/convo_1/messages').set('Cookie', target.cookie);
-    expect(read.status).toBe(404);
+describe('support and notification routes', () => {
+  it('does not register marketplace conversation or message endpoints', async () => {
+    const conversation = { findMany: vi.fn(), findFirst: vi.fn() };
+    const message = { findMany: vi.fn(), create: vi.fn() };
+    const target = targetFor('client_1', { conversation, message });
+    const list = await request(target.app).get('/api/v1/conversations').set('Cookie', target.cookie);
+    const history = await request(target.app).get('/api/v1/conversations/convo_1/messages').set('Cookie', target.cookie);
     const send = await request(target.app).post('/api/v1/conversations/convo_1/messages').set('Origin', 'http://localhost:3001').set('Cookie', target.cookie).send({ body: 'hello' });
+    expect(list.status).toBe(404);
+    expect(history.status).toBe(404);
     expect(send.status).toBe(404);
-    expect(create).not.toHaveBeenCalled();
-  });
-
-  it('persists a participant message and notifies the other participant', async () => {
-    const createdMessage = { id: 'message_1', conversationId: 'convo_1', senderId: 'client_1', body: 'hello' };
-    const tx = {
-      conversation: { findFirst: vi.fn(async () => ({ id: 'convo_1', participants: [{ userId: 'client_1' }, { userId: 'seller_1' }] })) },
-      message: { create: vi.fn(async () => createdMessage) },
-      notification: { create: vi.fn(async () => ({})) },
-    };
-    const target = targetFor('client_1', { $transaction: (callback: (tx: any) => Promise<unknown>) => callback(tx) });
-    const response = await request(target.app).post('/api/v1/conversations/convo_1/messages').set('Origin', 'http://localhost:3001').set('Cookie', target.cookie).send({ body: ' hello ' });
-    expect(response.status).toBe(201);
-    expect(tx.message.create).toHaveBeenCalledWith({ data: { conversationId: 'convo_1', senderId: 'client_1', body: 'hello' } });
-    expect(tx.notification.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ userId: 'seller_1', type: 'MESSAGE_RECEIVED' }) }));
+    expect(conversation.findMany).not.toHaveBeenCalled();
+    expect(message.create).not.toHaveBeenCalled();
   });
 
   it('marks only the authenticated user notification as read', async () => {
@@ -62,14 +52,6 @@ describe('conversation and notification routes', () => {
       where: { userId: 'client_1', readAt: null },
       data: { readAt: expect.any(Date) },
     });
-  });
-
-  it('rejects empty and oversized message content before transaction work', async () => {
-    const transaction = vi.fn();
-    const target = targetFor('client_1', { $transaction: transaction });
-    const response = await request(target.app).post('/api/v1/conversations/convo_1/messages').set('Origin', 'http://localhost:3001').set('Cookie', target.cookie).send({ body: ' ' });
-    expect(response.status).toBe(400);
-    expect(transaction).not.toHaveBeenCalled();
   });
 
   it('creates one support conversation for the Client and returns it on subsequent reads', async () => {

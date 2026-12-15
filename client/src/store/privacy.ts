@@ -8,7 +8,7 @@ export function clearedClientState() {
     currentRole: 'client' as const,
     isAuthenticated: false,
     currentClient: clearedClientProfile,
-    requests: [], offers: [], orders: [], transactions: [], conversations: [],
+    requests: [], offers: [], orders: [], transactions: [],
     clientNotifications: [], sellerNotifications: [], activityLogs: [],
   };
 }
