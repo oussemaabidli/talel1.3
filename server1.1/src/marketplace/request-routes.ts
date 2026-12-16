@@ -11,6 +11,10 @@ import { publicRequestStatus } from './request-privacy.js';
 
 const requestBudgetInput = z.string().trim().max(22);
 const requestVinInput = z.string().trim().toUpperCase().regex(/^[A-HJ-NPR-Z0-9]{17}$/, 'VIN must contain 17 letters or numbers and cannot include I, O, or Q.');
+const requestDeliveryPhoneInput = z.string().trim().min(8).max(20).regex(/^\+?[0-9()\s.-]+$/).refine((value) => {
+  const digits = value.replace(/\D/g, '').length;
+  return digits >= 8 && digits <= 15;
+}, 'Delivery phone must contain 8 to 15 digits.');
 const MAX_REQUEST_BUDGET_MINOR = 1_000_000_000n;
 function requestBudgetToMinor(value: string | null | undefined): bigint | null | undefined {
   if (value === undefined) return undefined;
@@ -31,10 +35,11 @@ const requestFields = z.object({
   vehicleModel: z.string().trim().max(120).nullable().optional(),
   vehicleEngine: z.string().trim().max(120).nullable().optional(),
   vehicleYear: z.number().int().min(1900).max(2100).nullable().optional(),
-  vin: requestVinInput.nullable().optional(),
+  vin: requestVinInput,
   registrationPhotoShared: z.boolean().default(false),
   governorate: z.string().trim().max(120).nullable().optional(),
   location: z.string().trim().max(300).nullable().optional(),
+  deliveryPhone: requestDeliveryPhoneInput,
   deliveryMethod: z.string().trim().max(80).nullable().optional(),
   condition: z.enum(['NEW', 'USED', 'EITHER']).default('EITHER'),
   quantity: z.number().int().min(1).max(1000).default(1),
@@ -218,10 +223,10 @@ export function createRequestRouter(config: AppConfig, dependencies: { authStore
             referenceUnavailable: input.referenceUnavailable, brand: input.brand || null,
             vehicleMake: input.vehicleMake || null, vehicleModel: input.vehicleModel || null,
             vehicleEngine: input.vehicleEngine || null, vehicleYear: input.vehicleYear ?? null,
-            vin: input.vin || null,
+            vin: input.vin,
             registrationPhotoSharedAt: registrationPhotoShared ? new Date() : null,
             condition: input.condition, quantity: input.quantity, minBudgetMinor, maxBudgetMinor,
-            governorateId, location: input.location || null, deliveryMethod: input.deliveryMethod || null,
+            governorateId, location: input.location || null, deliveryPhone: input.deliveryPhone, deliveryMethod: input.deliveryMethod || null,
             description: input.description,
           },
         });
@@ -335,6 +340,7 @@ export function createRequestRouter(config: AppConfig, dependencies: { authStore
           ...(input.quantity !== undefined ? { quantity: input.quantity } : {}),
           ...(input.description !== undefined ? { description: input.description } : {}),
           ...(input.location !== undefined ? { location: input.location } : {}),
+          ...(input.deliveryPhone !== undefined ? { deliveryPhone: input.deliveryPhone } : {}),
           ...(input.deliveryMethod !== undefined ? { deliveryMethod: input.deliveryMethod } : {}),
           ...(requestedMinBudgetMinor !== undefined ? { minBudgetMinor: requestedMinBudgetMinor } : {}),
           ...(requestedMaxBudgetMinor !== undefined ? { maxBudgetMinor: requestedMaxBudgetMinor } : {}),

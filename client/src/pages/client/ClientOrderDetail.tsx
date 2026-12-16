@@ -26,6 +26,7 @@ export const ClientOrderDetail: React.FC = () => {
       if (!current || session.currentClient.id !== sessionId || session.clientSessionGeneration !== sessionGeneration || !isClientResourceRevisionCurrent('orders', revision)) return;
       updateOrder(id, {
         totalAmount: Number(raw.total ?? raw.totalAmount),
+        deliveryPhone: raw.request?.deliveryPhone ?? '',
       });
     }).catch((error) => {
       if (current) addToast('error', error instanceof Error ? error.message : 'Could not load the latest order details.');
@@ -103,6 +104,7 @@ export const ClientOrderDetail: React.FC = () => {
               <span className="text-text-secondary">Delivery Destination:</span>
               <span className="font-semibold text-navy-900">{order.location} ({order.deliveryMethod})</span>
             </div>
+            {order.deliveryPhone && <div className="flex items-center justify-between text-xs"><span className="text-text-secondary">Delivery phone:</span><a className="font-semibold text-navy-900" href={`tel:${order.deliveryPhone}`}>{order.deliveryPhone}</a></div>}
           </div>
 
           {/* Pricing Summary */}

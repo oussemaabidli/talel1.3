@@ -7,7 +7,7 @@ export type PublicUserRecord = {
   phone: string | null;
   isActive: boolean;
   roles: { role: UserRole }[];
-  clientProfile: { name: string; phone: string | null; address: string | null; city: string | null } | null;
+  clientProfile: { name: string; phone: string | null; address: string | null; city: string | null; vehicles?: Array<{ id: string; make: string; model: string; year: number | null; engine: string | null; vin: string | null }> } | null;
   sellerProfile: {
     name: string;
     shopName: string;
@@ -31,7 +31,7 @@ export interface AuthStore {
 
 const publicUserInclude = {
   roles: { select: { role: true } },
-  clientProfile: { select: { name: true, phone: true, address: true, city: true } },
+  clientProfile: { select: { name: true, phone: true, address: true, city: true, vehicles: { orderBy: { createdAt: 'asc' as const } } } },
   sellerProfile: { select: { name: true, shopName: true, verificationStatus: true, description: true, address: true, city: true, specialties: true } },
 } as const;
 

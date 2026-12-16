@@ -44,6 +44,7 @@ async function makeClosureRequest(role: 'CLIENT' | 'SELLER') {
     authChallenge: { updateMany: stepUpConsume },
     supportCase: { findMany: vi.fn(async () => []) },
     marketplaceRequest: { findMany: vi.fn(async () => []) },
+    offer: { findMany: vi.fn(async () => []) },
     accountClosureRequest: { create: closureCreate },
     user: {
       update: updateIdentity,

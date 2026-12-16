@@ -96,6 +96,7 @@ const AppRoutes: React.FC = () => {
       } />
       <Route path="/register" element={isAuthenticated ? <Navigate to={isSellerVerified ? '/seller/dashboard' : '/seller/status'} replace /> : <CentralAuthRedirect mode="register" />} />
       <Route path="/seller/status" element={<SellerStatusPage />} />
+      <Route path="/seller/profile" element={isAuthenticated ? <SellerLayout><SellerProfile /></SellerLayout> : <CentralAuthRedirect />} />
 
       <Route path="/seller" element={isAuthenticated ? isSellerVerified ? <SellerLayout /> : <Navigate to="/seller/status" replace /> : <CentralAuthRedirect />}>
         <Route index element={<Navigate to="dashboard" />} />
@@ -109,7 +110,6 @@ const AppRoutes: React.FC = () => {
         <Route path="inventory" element={<SellerInventory />} />
         <Route path="sales" element={<SellerSales />} />
         <Route path="notifications" element={<SellerNotifications />} />
-        <Route path="profile" element={<SellerProfile />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/" />} />

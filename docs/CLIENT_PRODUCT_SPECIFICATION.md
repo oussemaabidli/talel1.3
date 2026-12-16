@@ -26,7 +26,7 @@ This document records the 55 Client product decisions agreed during the Talel re
 6. **Garage layout:** Featured primary vehicle with compact cards for additional vehicles.
 7. **Adding a vehicle:** Guided multi-step process.
 8. **Vehicle information:** Support make, model, generation, year, engine, fuel, transmission, and version.
-9. **VIN and registration:** Optional manual entry. Keep these private to the owner and do not expose them to sellers by default.
+9. **VIN and registration:** A saved vehicle may omit its VIN, but every new request requires the client to enter a valid VIN manually, including when choosing a saved vehicle. Registration photos remain optional. Keep VIN private to the owner and do not expose it to sellers by default.
 10. **Primary vehicle:** The client manually selects one primary vehicle and can change it at any time.
 11. **Vehicle selection during requests:** Automatically select the primary vehicle. The client can switch vehicles or add a vehicle without leaving the request wizard or losing progress.
 
@@ -41,7 +41,7 @@ This document records the 55 Client product decisions agreed during the Talel re
 18. **Technical notes:** One optional free-text field for additional technical specifications.
 19. **Photos:** Optional, maximum 5 images, with preview, removal, and drag-and-drop support. Supported formats: JPEG, PNG, WebP. Maximum 5 MB per image.
 20. **Budget:** Optional maximum budget in TND. Respect existing validation limits and make the budget visible to sellers as pricing guidance.
-21. **Delivery:** Home delivery only.
+21. **Delivery:** Home delivery only. Require a delivery phone number, prefill it from the Client profile, and allow request-specific edits. Keep it private from marketplace listings and disclose it only to the Seller whose offer the Client accepts.
 22. **Delivery address:** Use the primary saved address by default. Allow selection or addition of another address during the wizard without losing progress. Allow changing the primary address in Profile settings.
 23. **Urgency:** No urgency field. Sellers communicate estimated delivery time in their offers.
 24. **Review:** Provide a complete, editable request summary before submission.

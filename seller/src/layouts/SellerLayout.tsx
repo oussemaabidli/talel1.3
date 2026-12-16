@@ -6,7 +6,7 @@ import { Avatar } from '../components/ui';
 import { centralAuthApiBase, centralAuthUrl, signOutEverywhere } from '../../../shared/unifiedAuth';
 import {
   LayoutDashboard, FileText, Tag, Package, Box, BarChart3,
-  Bell, Store, ChevronDown, LogOut, Menu, X
+  Bell, Store, ChevronDown, LogOut, Menu, X, ShieldCheck
 } from 'lucide-react';
 
 const authBase = import.meta.env.VITE_AUTH_BASE_URL || 'http://localhost:3004';
@@ -20,14 +20,18 @@ const navItems = [
   { to: '/seller/profile', icon: Store, label: 'Shop' },
 ];
 
-export const SellerLayout: React.FC = () => {
-  const { currentSeller, logout, addToast } = useStore();
+export const SellerLayout: React.FC<React.PropsWithChildren> = ({ children }) => {
+  const { currentSeller, logout, addToast, isSellerVerified } = useStore();
   const navigate = useNavigate();
   const location = useLocation();
   const [unreadNotifs, setUnreadNotifs] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const visibleNavItems = isSellerVerified ? navItems : [
+    { to: '/seller/profile', icon: Store, label: 'Profile' },
+    { to: '/seller/status', icon: ShieldCheck, label: 'Verification' },
+  ];
   useEffect(() => {
     api.get<{ data: unknown[] }>('/seller/notifications?unread=true').then(({ data }) => setUnreadNotifs(data.length)).catch(() => setUnreadNotifs(0));
   }, [location.pathname]);
@@ -54,14 +58,14 @@ export const SellerLayout: React.FC = () => {
             {mobileMenuOpen ? <X size={17} /> : <Menu size={17} />}<span>Menu</span>
           </button>
           <nav aria-label="Seller primary navigation" className="tds-site-nav hidden sm:flex">
-            {navItems.map((item, index) => <NavLink key={item.to} to={item.to} className={({ isActive }) => `tds-site-nav__link${isActive ? ' is-active' : ''}`}>
+            {visibleNavItems.map((item, index) => <NavLink key={item.to} to={item.to} className={({ isActive }) => `tds-site-nav__link${isActive ? ' is-active' : ''}`}>
               <span className="tds-site-nav__index">{String(index + 1).padStart(2, '0')}</span>{item.label}
             </NavLink>)}
           </nav>
           <div className="tds-site-actions">
-            <button type="button" onClick={() => navigate('/seller/notifications')} aria-label={`Notifications${unreadNotifs ? `, ${unreadNotifs} unread` : ''}`} className="tds-site-icon-button relative">
+            {isSellerVerified && <button type="button" onClick={() => navigate('/seller/notifications')} aria-label={`Notifications${unreadNotifs ? `, ${unreadNotifs} unread` : ''}`} className="tds-site-icon-button relative">
               <Bell size={17} aria-hidden="true" />{unreadNotifs > 0 && <span className="tds-notification-count">{unreadNotifs}</span>}
-            </button>
+            </button>}
             <div className="relative">
               <button type="button" onClick={() => setProfileMenuOpen(!profileMenuOpen)} className="tds-site-profile" aria-expanded={profileMenuOpen}>
                 <Avatar name={currentSeller.shopName} size="sm" /><span className="hidden lg:inline max-w-32 truncate">{currentSeller.shopName}</span><ChevronDown size={14} aria-hidden="true" />
@@ -70,25 +74,27 @@ export const SellerLayout: React.FC = () => {
                 <button type="button" className="fixed inset-0 z-40 cursor-default" aria-label="Close shop menu" onClick={() => setProfileMenuOpen(false)} />
                 <div className="tds-site-popover">
                   <NavLink to="/seller/profile" onClick={() => setProfileMenuOpen(false)}><Store size={15} /> Shop profile</NavLink>
-                  <NavLink to="/seller/sales" onClick={() => setProfileMenuOpen(false)}><BarChart3 size={15} /> Sales reports</NavLink>
+                  {isSellerVerified && <NavLink to="/seller/sales" onClick={() => setProfileMenuOpen(false)}><BarChart3 size={15} /> Sales reports</NavLink>}
                   <button type="button" onClick={handleLogout} disabled={signingOut} aria-busy={signingOut}><LogOut size={15} /> {signingOut ? 'Signing out…' : 'Sign out'}</button>
                 </div>
               </>}
             </div>
-            <button type="button" onClick={() => navigate('/seller/requests')} className="tds-site-cta hidden sm:inline-flex">Create Offer +</button>
+            {isSellerVerified && <button type="button" onClick={() => navigate('/seller/requests')} className="tds-site-cta hidden sm:inline-flex">Create Offer +</button>}
           </div>
         </div>
         {mobileMenuOpen && <nav id="seller-mobile-navigation" aria-label="Seller navigation" className="tds-site-mobile-nav sm:hidden">
-          {navItems.map((item, index) => <NavLink key={item.to} to={item.to} onClick={() => setMobileMenuOpen(false)} className={({ isActive }) => `tds-site-mobile-nav__link${isActive ? ' is-active' : ''}`}>
+          {visibleNavItems.map((item, index) => <NavLink key={item.to} to={item.to} onClick={() => setMobileMenuOpen(false)} className={({ isActive }) => `tds-site-mobile-nav__link${isActive ? ' is-active' : ''}`}>
             <span className="tds-site-nav__index">{String(index + 1).padStart(2, '0')}</span>{item.label}
           </NavLink>)}
-          <NavLink to="/seller/notifications" onClick={() => setMobileMenuOpen(false)} className="tds-site-mobile-nav__link">Notifications {unreadNotifs > 0 && <span className="tds-nav-count">{unreadNotifs}</span>}</NavLink>
-          <NavLink to="/seller/sales" onClick={() => setMobileMenuOpen(false)} className="tds-site-mobile-nav__link">Sales reports</NavLink>
-          <NavLink to="/seller/requests" onClick={() => setMobileMenuOpen(false)} className="tds-site-cta">Create Offer +</NavLink>
+          {isSellerVerified && <>
+            <NavLink to="/seller/notifications" onClick={() => setMobileMenuOpen(false)} className="tds-site-mobile-nav__link">Notifications {unreadNotifs > 0 && <span className="tds-nav-count">{unreadNotifs}</span>}</NavLink>
+            <NavLink to="/seller/sales" onClick={() => setMobileMenuOpen(false)} className="tds-site-mobile-nav__link">Sales reports</NavLink>
+            <NavLink to="/seller/requests" onClick={() => setMobileMenuOpen(false)} className="tds-site-cta">Create Offer +</NavLink>
+          </>}
         </nav>}
       </header>
       <main className="tds-workspace__main min-h-[calc(100vh-4rem)]">
-        <div className="page-enter"><Outlet /></div>
+        <div className="page-enter">{children ?? <Outlet />}</div>
       </main>
     </div>
   );

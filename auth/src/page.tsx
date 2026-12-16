@@ -19,6 +19,11 @@ import {
 
 const apiBase = new URL(import.meta.env.VITE_API_BASE_URL || '/api/v1', window.location.origin).toString().replace(/\/$/, '');
 const initialParams = new URLSearchParams(window.location.search);
+const accountActionNotice = initialParams.get('notice') === 'password-changed'
+  ? 'Password changed. Sign in with your new password.'
+  : initialParams.get('notice') === 'account-closed'
+    ? 'Your Talel account has been closed.'
+    : '';
 const requestedContinue = initialParams.get('continue') ?? '';
 function safeContinue(value: string): string {
   try {
@@ -55,7 +60,7 @@ export function AuthPage() {
     initialMode === 'register' && initialHasExplicitRole ? 'form' : 'select-role',
   );
   const [step, setStep] = useState<'credentials' | 'registered' | 'email-verified' | 'forgot' | 'reset' | 'reset-done' | 'appeal-start' | 'appeal-verify' | 'appeal-done' | 'recovery-start' | 'recovery-done' | 'recovery-phone'>('credentials');
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState(accountActionNotice);
   const [busy, setBusy] = useState(false);
   const [challengeId, setChallengeId] = useState('');
   const [phoneChallengeId, setPhoneChallengeId] = useState('');

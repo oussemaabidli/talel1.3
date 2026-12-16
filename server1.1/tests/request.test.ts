@@ -32,7 +32,7 @@ function createTestApp(prisma: object) {
 
 const validBody = {
   partName: 'Brake pad', category: 'Brakes', referenceUnavailable: true,
-  governorate: 'Tunis', location: 'Tunis',
+  governorate: 'Tunis', location: 'Tunis', deliveryPhone: '+216 20 123 456', vin: '1HGCM82633A004352',
   quantity: 1, condition: 'EITHER', minBudget: '1.250', maxBudget: '20.000',
 };
 
@@ -82,7 +82,7 @@ describe('client spare-part request routes', () => {
   it('creates a request with an active category and governorate', async () => {
     const record = {
       id: 'request_1', clientId: client.id, partName: 'Brake pad', condition: 'EITHER', quantity: 1,
-      minBudgetMinor: 1250n, maxBudgetMinor: 20000n, governorateId: 'gov_1', location: 'Tunis', vin: null,
+      minBudgetMinor: 1250n, maxBudgetMinor: 20000n, governorateId: 'gov_1', location: 'Tunis', deliveryPhone: validBody.deliveryPhone, vin: validBody.vin,
       category: { id: 'cat_1', name: 'Brakes' }, images: [], _count: { offers: 0 },
     };
     const tx = {
@@ -100,9 +100,9 @@ describe('client spare-part request routes', () => {
     expect(response.body.data).toMatchObject({ id: 'request_1', governorateId: 'gov_1', location: 'Tunis' });
     expect(response.body.data).toMatchObject({ minBudget: '1.250', maxBudget: '20.000' });
     expect(tx.marketplaceRequest.create).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ minBudgetMinor: 1250n, maxBudgetMinor: 20000n, vin: null }),
+      data: expect.objectContaining({ minBudgetMinor: 1250n, maxBudgetMinor: 20000n, deliveryPhone: validBody.deliveryPhone, vin: validBody.vin }),
     }));
-    expect(response.body.data.vin).toBeNull();
+    expect(response.body.data.vin).toBe(validBody.vin);
     expect(tx.governorate.findFirst).toHaveBeenCalledWith({ where: { isActive: true, OR: [{ name: 'Tunis' }, { nameLatin: 'Tunis' }] }, select: { id: true } });
   });
 
@@ -161,7 +161,7 @@ describe('client spare-part request routes', () => {
     let idempotencyRecord: { requestHash: string; response: { requestId: string }; expiresAt: Date } | null = null;
     const requestRecord = {
       id: 'request_once', clientId: client.id, partName: 'Brake pad', condition: 'EITHER', quantity: 1,
-      minBudgetMinor: 1250n, maxBudgetMinor: 20000n, governorateId: 'gov_1', location: 'Tunis', vin: null,
+      minBudgetMinor: 1250n, maxBudgetMinor: 20000n, governorateId: 'gov_1', location: 'Tunis', deliveryPhone: validBody.deliveryPhone, vin: validBody.vin,
       category: { id: 'cat_1', name: 'Brakes' }, images: [], _count: { offers: 0 },
     };
     const createRequest = vi.fn(async () => ({ id: requestRecord.id }));

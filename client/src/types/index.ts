@@ -102,6 +102,7 @@ export interface SparePartRequest {
   maxBudget: TndAmount;
   deliveryMethod: DeliveryMethod;
   location: string;
+  deliveryPhone?: string;
   governorate?: string;
   cancellationReason?: string;
   status: RequestStatus;
@@ -158,6 +159,7 @@ export interface Order {
   totalAmount: number;
   deliveryMethod: DeliveryMethod;
   location: string;
+  deliveryPhone?: string;
   createdAt: string;
 }
 

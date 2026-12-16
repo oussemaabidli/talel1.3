@@ -145,6 +145,7 @@ export interface Order {
   totalAmount: number;
   deliveryMethod: DeliveryMethod;
   location: string;
+  deliveryPhone?: string;
   createdAt: string;
 }
 

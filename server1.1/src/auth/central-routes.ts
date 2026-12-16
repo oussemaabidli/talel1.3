@@ -1052,10 +1052,31 @@ export function createCentralAuthRouter(config: AppConfig) {
       const result = await prisma.$transaction(async (tx) => {
         const consumed = await tx.authChallenge.updateMany({ where: { id: challenge.id, userId: user.id, purpose: 'SENSITIVE_ACTION', actionScope: 'ACCOUNT_CLOSURE', status: 'SENT', consumedAt: null, expiresAt: { gt: now }, attempts: { lt: 5 } }, data: { status: 'CONSUMED', consumedAt: now, verifiedAt: now } });
         if (!consumed.count) throw new Error('STEP_UP_ALREADY_USED');
-        const openSupport = role === 'CLIENT' ? await tx.supportCase.findMany({ where: { clientId: user.id, status: { in: ['OPEN', 'IN_PROGRESS'] } }, select: { id: true, status: true } }) : [];
-        const activeRequests = role === 'CLIENT' ? await tx.marketplaceRequest.findMany({ where: { clientId: user.id, status: { in: ['PUBLISHED', 'OFFERS_RECEIVED'] } }, select: { id: true, status: true } }) : [];
-        const blockers = [...activeRequests.map((item) => ({ type: 'PENDING_CLIENT_REQUEST', id: item.id, status: item.status })), ...openSupport.map((item) => ({ type: 'UNRESOLVED_SUPPORT', id: item.id, status: item.status }))];
-        const status = role === 'SELLER' ? 'PENDING_HOST_REVIEW' as const : blockers.length ? 'BLOCKED' as const : 'COMPLETED' as const;
+        const [openSupport, activeRequests, activeOffers] = await Promise.all([
+          role === 'CLIENT' ? tx.supportCase.findMany({ where: { clientId: user.id, status: { in: ['OPEN', 'IN_PROGRESS'] } }, select: { id: true, status: true } }) : [],
+          role === 'CLIENT' ? tx.marketplaceRequest.findMany({ where: { clientId: user.id, status: { in: ['PUBLISHED', 'OFFERS_RECEIVED'] } }, select: { id: true, status: true } }) : [],
+          role === 'CLIENT'
+            ? tx.offer.findMany({ where: { request: { is: { clientId: user.id } }, OR: [
+              { status: 'PENDING' },
+              { status: 'ACCEPTED', order: { is: { status: { in: ['OFFER_ACCEPTED', 'SELLER_CONFIRMED', 'PREPARING', 'READY', 'DISPATCHED'] } } } },
+            ] }, select: { id: true, status: true } })
+            : tx.offer.findMany({ where: { sellerId: user.id, OR: [
+              { status: 'PENDING' },
+              { status: 'ACCEPTED', order: { is: { status: { in: ['OFFER_ACCEPTED', 'SELLER_CONFIRMED', 'PREPARING', 'READY', 'DISPATCHED'] } } } },
+            ] }, select: { id: true, status: true } }),
+        ]);
+        const blockers = [
+          ...activeRequests.map((item) => ({ type: 'PENDING_CLIENT_REQUEST', id: item.id, status: item.status })),
+          ...activeOffers.map((item) => ({
+            type: item.status === 'ACCEPTED'
+              ? role === 'CLIENT' ? 'ACTIVE_CLIENT_ORDER' : 'ACTIVE_SELLER_ORDER'
+              : role === 'CLIENT' ? 'PENDING_CLIENT_OFFER' : 'PENDING_SELLER_OFFER',
+            id: item.id,
+            status: item.status,
+          })),
+          ...openSupport.map((item) => ({ type: 'UNRESOLVED_SUPPORT', id: item.id, status: item.status })),
+        ];
+        const status = blockers.length ? 'BLOCKED' as const : role === 'SELLER' ? 'PENDING_HOST_REVIEW' as const : 'COMPLETED' as const;
         const closure = await tx.accountClosureRequest.create({ data: { userId: user.id, status, reason: parsed.data.reason, blockers } });
         if (status === 'COMPLETED') {
           await tx.user.update({ where: { id: user.id }, data: { identityStatus: 'CLOSED', isActive: false, closedAt: now, emailReservedUntil: new Date(now.getTime() + 30 * 86_400_000), phoneReservedUntil: user.phoneNormalized ? new Date(now.getTime() + 30 * 86_400_000) : null } });
@@ -1099,9 +1120,18 @@ export function createCentralAuthRouter(config: AppConfig) {
           return { status: 'REJECTED' as const };
         }
         const user = closure.user;
-        if (user.roles.some(({ role }) => role === 'SELLER') && Array.isArray(closure.blockers) && closure.blockers.length > 0) {
-          const currentBlockers: ClosureBlocker[] = [];
-          if (closureBlockersChanged(closure.blockers, currentBlockers)) {
+        if (user.roles.some(({ role }) => role === 'SELLER')) {
+          const activeOffers = await tx.offer.findMany({ where: { sellerId: user.id, OR: [
+            { status: 'PENDING' },
+            { status: 'ACCEPTED', order: { is: { status: { in: ['OFFER_ACCEPTED', 'SELLER_CONFIRMED', 'PREPARING', 'READY', 'DISPATCHED'] } } } },
+          ] }, select: { id: true, status: true } });
+          const currentBlockers: ClosureBlocker[] = activeOffers.map((item) => ({ type: item.status === 'ACCEPTED' ? 'ACTIVE_SELLER_ORDER' : 'PENDING_SELLER_OFFER', id: item.id, status: item.status }));
+          if (currentBlockers.length) {
+            await tx.accountClosureRequest.update({ where: { id: closure.id }, data: { status: 'BLOCKED', blockers: currentBlockers, reason: parsed.data.reason } });
+            await tx.auditEvent.create({ data: { actorId: request.auth!.userId, action: 'SELLER_CLOSURE_BLOCKED_BY_ACTIVE_OFFERS', entityType: 'AccountClosureRequest', entityId: closure.id, details: { currentBlockers }, ipAddress: request.ip, userAgent: request.get('User-Agent'), correlationId: request.get('X-Correlation-Id') } });
+            return { status: 'BLOCKED' as const, blockers: currentBlockers, reviewRequired: true };
+          }
+          if (Array.isArray(closure.blockers) && closure.blockers.length > 0 && closureBlockersChanged(closure.blockers, currentBlockers)) {
             await tx.accountClosureRequest.update({ where: { id: closure.id }, data: { blockers: currentBlockers } });
             await tx.auditEvent.create({ data: { actorId: request.auth!.userId, action: 'SELLER_CLOSURE_BLOCKERS_REFRESHED', entityType: 'AccountClosureRequest', entityId: closure.id, details: { previousBlockers: closure.blockers, currentBlockers, reason: parsed.data.reason }, ipAddress: request.ip, userAgent: request.get('User-Agent'), correlationId: request.get('X-Correlation-Id') } });
             return { status: 'PENDING_HOST_REVIEW' as const, blockers: currentBlockers, reviewRequired: true };

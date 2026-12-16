@@ -5,7 +5,7 @@ import { clientApiRoutes } from '../../api/client';
 import { getClientSessionSnapshot, isClientSessionCurrent, markClientResourceChanged } from '../../utils/clientDataRuntime';
 import { formatTndBudgetRange, normalizeTndAmount, validateRequestBudgetRange } from '../../../../shared/money.ts';
 import type { Vehicle, PartCondition, DeliveryMethod } from '../../types';
-import { parseOptionalVin } from '../../utils/vehicleVin';
+import { parseOptionalVin, parseRequiredVin } from '../../utils/vehicleVin';
 import { createRequestPhotoLifecycle } from '../../utils/requestPhotoLifecycle';
 import { CheckCircle2, ChevronLeft, Upload, Camera, X, FileText, Check } from 'lucide-react';
 
@@ -52,6 +52,9 @@ export const ClientCreateRequest: React.FC = () => {
   const [maxBudget, setMaxBudget] = useState('');
   const deliveryMethod: DeliveryMethod = 'delivery';
   const [location, setLocation] = useState<string>(currentClient.city || '');
+  const locationTouched = useRef(false);
+  const [deliveryPhone, setDeliveryPhone] = useState(currentClient.phone || '');
+  const deliveryPhoneTouched = useRef(false);
   const [governorate, setGovernorate] = useState('');
   const [governorates, setGovernorates] = useState<string[]>([]);
   const [governoratesLoading, setGovernoratesLoading] = useState(true);
@@ -73,6 +76,24 @@ export const ClientCreateRequest: React.FC = () => {
   }, []);
 
   useEffect(() => { void loadGovernorates(); }, [loadGovernorates]);
+
+  useEffect(() => {
+    let active = true;
+    const session = getClientSessionSnapshot();
+    void clientApiRoutes.getClientProfile().then((profile) => {
+      if (!active || !isClientSessionCurrent(session)) return;
+      updateClient({
+        name: profile.name ?? currentClient.name,
+        phone: profile.phone ?? currentClient.phone,
+        city: profile.city ?? '',
+        address: profile.address ?? '',
+        savedVehicles: profile.vehicles ?? [],
+      });
+      if (!locationTouched.current) setLocation(profile.city ?? '');
+      if (!deliveryPhoneTouched.current) setDeliveryPhone(profile.phone ?? currentClient.phone ?? '');
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -214,9 +235,9 @@ export const ClientCreateRequest: React.FC = () => {
   };
 
   const validateVin = () => {
-    const parsedVin = parseOptionalVin(customVehicle.vin ?? '');
+    const parsedVin = parseRequiredVin(customVehicle.vin ?? '');
     if (!parsedVin.valid) {
-      addToast('error', 'Enter a valid 17-character VIN or leave it blank. Letters I, O, and Q are not used.');
+      addToast('error', 'Enter the 17-character VIN manually. Letters I, O, and Q are not used.');
       return false;
     }
     setCustomVehicle((vehicle) => ({ ...vehicle, vin: parsedVin.value }));
@@ -228,6 +249,9 @@ export const ClientCreateRequest: React.FC = () => {
     if (!partName.trim()) { addToast('error', 'Enter the exact part you need.'); return false; }
     if (!referenceNumber.trim() && !referenceUnavailable) { addToast('error', 'Enter an OEM reference or choose “I don’t have it.”'); return false; }
     if (!location.trim()) { addToast('error', 'Enter your delivery city or address.'); return false; }
+    const deliveryPhoneValue = deliveryPhone.trim();
+    const deliveryPhoneDigits = deliveryPhoneValue.replace(/\D/g, '').length;
+    if (!/^\+?[0-9()\s.-]+$/.test(deliveryPhoneValue) || deliveryPhoneDigits < 8 || deliveryPhoneDigits > 15) { addToast('error', 'Enter a valid delivery phone number with 8 to 15 digits.'); return false; }
     if (!governorates.includes(governorate)) { addToast('error', governoratesError || 'Select a Tunisian governorate.'); return false; }
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { addToast('error', 'Enter a whole-number quantity between 1 and 1,000.'); return false; }
     const budgetValidation = validateRequestBudgetRange('', maxBudget.trim());
@@ -242,23 +266,22 @@ export const ClientCreateRequest: React.FC = () => {
   };
 
   const handlePublish = async () => {
-    const finalVehicle = customVehicle;
-
     if (!validateVehicle()) { scrollToStep(1); return; }
     if (!validateVin()) { scrollToStep(2); return; }
     if (!validateRequestDetails()) { scrollToStep(3); return; }
     const budgetValidation = validateRequestBudgetRange('', maxBudget.trim());
     if (!budgetValidation.valid) { addToast('error', budgetValidation.message); scrollToStep(3); return; }
 
+    const finalVehicle = { ...customVehicle, vin: (customVehicle.vin ?? '').trim().toUpperCase() };
     setIsPublishing(true);
     const session = getClientSessionSnapshot();
     try {
       photoLifecycle.beginSubmission();
-      const requestVin = (finalVehicle.vin ?? '').trim().toUpperCase();
-      const saved = await clientApiRoutes.createRequest({ partName: partName.trim(), category: category.trim(), oemReference: referenceUnavailable ? undefined : referenceNumber.trim(), referenceUnavailable, vehicleMake: finalVehicle.brand.trim(), vehicleModel: finalVehicle.model.trim(), vehicleEngine: finalVehicle.engine.trim() || undefined, vehicleYear: finalVehicle.year || undefined, ...(requestVin ? { vin: requestVin } : {}), registrationPhotoShared: requestPhotos.some((photo) => photo.kind === 'REGISTRATION_PHOTO') && shareRegistrationPhoto, governorate, location: location.trim(), photoIds: requestPhotos.map((photo) => photo.id), condition: condition.toUpperCase(), quantity, description: description.trim(), minBudget: budgetValidation.minBudget, maxBudget: budgetValidation.maxBudget, deliveryMethod }, submissionKey.current);
+      const requestVin = finalVehicle.vin;
+      const saved = await clientApiRoutes.createRequest({ partName: partName.trim(), category: category.trim(), oemReference: referenceUnavailable ? undefined : referenceNumber.trim(), referenceUnavailable, vehicleMake: finalVehicle.brand.trim(), vehicleModel: finalVehicle.model.trim(), vehicleEngine: finalVehicle.engine.trim() || undefined, vehicleYear: finalVehicle.year || undefined, vin: requestVin, registrationPhotoShared: requestPhotos.some((photo) => photo.kind === 'REGISTRATION_PHOTO') && shareRegistrationPhoto, governorate, location: location.trim(), deliveryPhone: deliveryPhone.trim(), photoIds: requestPhotos.map((photo) => photo.id), condition: condition.toUpperCase(), quantity, description: description.trim(), minBudget: budgetValidation.minBudget, maxBudget: budgetValidation.maxBudget, deliveryMethod }, submissionKey.current);
       photoLifecycle.markAttached(requestPhotos.map((photo) => photo.id));
       if (!isClientSessionCurrent(session)) return;
-      addRequest({ id: saved.id, clientId: currentClient.id, clientName: currentClient.name, vehicle: { ...finalVehicle, brand: saved.vehicleMake, model: saved.vehicleModel, engine: saved.vehicleEngine ?? '', year: saved.vehicleYear ?? 0, vin: saved.vin ?? finalVehicle.vin }, vin: saved.vin ?? finalVehicle.vin, category: typeof saved.category === 'string' ? saved.category : saved.category?.name ?? category.trim(), partName: saved.partName, referenceNumber: saved.oemReference, referenceUnavailable: saved.referenceUnavailable, quantity: saved.quantity, condition: String(saved.condition).toLowerCase() as PartCondition, description: saved.description, images: (saved.images ?? []).map((image: { id: string }) => image.id), requestImages: (saved.images ?? []).map((image: { id: string; kind?: 'PART_PHOTO' | 'REGISTRATION_PHOTO'; originalName?: string }) => ({ id: image.id, kind: image.kind ?? 'PART_PHOTO', originalName: image.originalName ?? 'Request image' })), minBudget: normalizeTndAmount(saved.minBudget), maxBudget: normalizeTndAmount(saved.maxBudget), deliveryMethod: (saved.deliveryMethod ?? deliveryMethod) as DeliveryMethod, location: saved.location ?? '', governorate: saved.governorate, status: String(saved.status).toLowerCase() as any, offersCount: saved._count?.offers ?? 0, createdAt: saved.createdAt, updatedAt: saved.updatedAt });
+      addRequest({ id: saved.id, clientId: currentClient.id, clientName: currentClient.name, vehicle: { ...finalVehicle, brand: saved.vehicleMake, model: saved.vehicleModel, engine: saved.vehicleEngine ?? '', year: saved.vehicleYear ?? 0, vin: saved.vin ?? finalVehicle.vin }, vin: saved.vin ?? finalVehicle.vin, category: typeof saved.category === 'string' ? saved.category : saved.category?.name ?? category.trim(), partName: saved.partName, referenceNumber: saved.oemReference, referenceUnavailable: saved.referenceUnavailable, quantity: saved.quantity, condition: String(saved.condition).toLowerCase() as PartCondition, description: saved.description, images: (saved.images ?? []).map((image: { id: string }) => image.id), requestImages: (saved.images ?? []).map((image: { id: string; kind?: 'PART_PHOTO' | 'REGISTRATION_PHOTO'; originalName?: string }) => ({ id: image.id, kind: image.kind ?? 'PART_PHOTO', originalName: image.originalName ?? 'Request image' })), minBudget: normalizeTndAmount(saved.minBudget), maxBudget: normalizeTndAmount(saved.maxBudget), deliveryMethod: (saved.deliveryMethod ?? deliveryMethod) as DeliveryMethod, location: saved.location ?? '', deliveryPhone: saved.deliveryPhone ?? deliveryPhone.trim(), governorate: saved.governorate, status: String(saved.status).toLowerCase() as any, offersCount: saved._count?.offers ?? 0, createdAt: saved.createdAt, updatedAt: saved.updatedAt });
       markClientResourceChanged('requests');
       setPublishedRequestId(String(saved.id));
     } catch (e) { photoLifecycle.submissionFailed(); addToast('error', e instanceof Error ? e.message : 'Request could not be published.'); }
@@ -292,6 +315,7 @@ export const ClientCreateRequest: React.FC = () => {
             <div><span className="block text-xs text-text-secondary">Condition</span><strong className="capitalize">{condition === 'either' ? 'New or used' : condition}</strong></div>
             <div><span className="block text-xs text-text-secondary">Delivery area</span><strong>{location}, {governorate}</strong></div>
             <div><span className="block text-xs text-text-secondary">Budget limit</span><strong>{formatTndBudgetRange(null, maxBudget.trim() || null)}</strong></div>
+            <div><span className="block text-xs text-text-secondary">Delivery phone</span><strong>{deliveryPhone}</strong></div>
           </div>
         </div>
         <div className="flex flex-col justify-center gap-3 sm:flex-row">
@@ -319,7 +343,7 @@ export const ClientCreateRequest: React.FC = () => {
       </div>
 
       <ol aria-label="Request steps" className="grid grid-cols-3 gap-2">
-        {[{ id: 1, label: 'Vehicle' }, { id: 2, label: 'VIN (optional)' }, { id: 3, label: 'Exact part' }].map((item) => (
+        {[{ id: 1, label: 'Vehicle' }, { id: 2, label: 'VIN' }, { id: 3, label: 'Exact part' }].map((item) => (
           <li key={item.id}>
             <button type="button" onClick={() => item.id < step ? scrollToStep(item.id as 1 | 2 | 3) : undefined} aria-current={step === item.id ? 'step' : undefined} className={`w-full rounded-xl border px-3 py-3 text-left transition-colors ${step === item.id ? 'border-accent bg-blue-50 text-navy-900' : item.id < step ? 'border-green-200 bg-green-50 text-green-900' : 'border-border bg-white text-text-secondary'}`}>
               <span className="flex items-center gap-2 text-xs font-bold"><span className="grid h-6 w-6 place-items-center rounded-full border border-current">{item.id < step ? <Check size={13} /> : item.id}</span>{item.label}</span>
@@ -345,7 +369,7 @@ export const ClientCreateRequest: React.FC = () => {
                   <select id="saved-request-vehicle" value={selectedSavedVehicleId} onChange={(event) => {
                     const selected = currentClient.savedVehicles.find((vehicle) => vehicle.id === event.target.value);
                     setSelectedSavedVehicleId(event.target.value);
-                    setCustomVehicle(selected ? { ...selected } : { id: `v-custom-${Date.now()}`, brand: '', model: '', year: 0, engine: '' });
+                    setCustomVehicle(selected ? { ...selected, vin: '' } : { id: `v-custom-${Date.now()}`, brand: '', model: '', year: 0, engine: '', vin: '' });
                   }} className="select-field">
                     <option value="">Use a new vehicle</option>
                     {currentClient.savedVehicles.map((vehicle) => <option key={vehicle.id} value={vehicle.id}>{vehicle.brand} {vehicle.model}{vehicle.year ? ` · ${vehicle.year}` : ''}</option>)}
@@ -379,16 +403,16 @@ export const ClientCreateRequest: React.FC = () => {
         {step === 2 && <section id="request-section-vin" className="card space-y-6 p-5 sm:p-7">
           <div>
             <p className="tds-eyebrow">Step 2 of 3 · {customVehicle.brand} {customVehicle.model}</p>
-            <h2 className="mt-1 text-lg font-bold text-navy-900">Add the vehicle identification number (optional)</h2>
-            <p className="mt-1 text-xs text-text-secondary">A VIN can help suppliers check that the part fits your vehicle. You can continue without one.</p>
+            <h2 className="mt-1 text-lg font-bold text-navy-900">Enter the vehicle identification number</h2>
+            <p className="mt-1 text-xs text-text-secondary">Enter the VIN manually so suppliers can check that the part fits your vehicle.</p>
           </div>
           <div className="max-w-xl">
-            <label className="label" htmlFor="request-vin">Vehicle Identification Number (VIN) <span className="font-normal text-text-secondary">(optional)</span></label>
+            <label className="label" htmlFor="request-vin">Vehicle Identification Number (VIN) <span aria-hidden="true">*</span></label>
             <div className="relative mt-1">
-              <input id="request-vin" type="text" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={17} value={customVehicle.vin ?? ''} onChange={(event) => setCustomVehicle({ ...customVehicle, vin: event.target.value.toUpperCase() })} className="input-field font-mono uppercase tracking-wider" placeholder="17-character VIN (optional)" aria-describedby="request-vin-help" />
+              <input id="request-vin" type="text" required autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={17} value={customVehicle.vin ?? ''} onChange={(event) => setCustomVehicle({ ...customVehicle, vin: event.target.value.toUpperCase() })} className="input-field font-mono uppercase tracking-wider" placeholder="Enter 17-character VIN" aria-describedby="request-vin-help" />
               <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-text-tertiary">{(customVehicle.vin ?? '').length}/17</span>
             </div>
-            <p id="request-vin-help" className="mt-2 text-xs text-text-secondary">Find it on the Carte Grise. Leave blank to skip it. Letters I, O and Q are not used in VINs.</p>
+            <p id="request-vin-help" className="mt-2 text-xs text-text-secondary">Enter the 17 characters shown on the Carte Grise. Letters I, O and Q are not used in VINs.</p>
           </div>
 
           <div className="rounded-xl border border-border bg-surface-secondary p-4">
@@ -607,11 +631,28 @@ export const ClientCreateRequest: React.FC = () => {
                 type="text"
                 placeholder="Enter your city or neighborhood"
                 value={location}
-                onChange={(e) => setLocation(e.target.value)}
+                onChange={(e) => { locationTouched.current = true; setLocation(e.target.value); }}
                 className="input-field"
                 required
               />
               <p className="mt-1 text-xs text-text-secondary">Sellers see your governorate and delivery method. Your exact address stays private.</p>
+            </div>
+            <div>
+              <label className="label" htmlFor="request-delivery-phone">Delivery phone number <span aria-hidden="true">*</span></label>
+              <input
+                id="request-delivery-phone"
+                type="tel"
+                autoComplete="tel"
+                inputMode="tel"
+                maxLength={20}
+                placeholder="e.g. +216 20 123 456"
+                value={deliveryPhone}
+                onChange={(event) => { deliveryPhoneTouched.current = true; setDeliveryPhone(event.target.value); }}
+                className="input-field"
+                required
+                aria-describedby="request-delivery-phone-help"
+              />
+              <p id="request-delivery-phone-help" className="mt-1 text-xs text-text-secondary">Prefilled from your profile. You can change it for this delivery. Only the Seller you select will receive it after you accept their offer.</p>
             </div>
           </div>
         )}

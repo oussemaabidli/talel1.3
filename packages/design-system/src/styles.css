@@ -1428,3 +1428,40 @@ body { font-family: var(--tds-font-sans); }
 @media (max-width: 767px) {
   .tds-workspace .page-enter .tds-page-banner { padding: 1.75rem 1rem; }
 }
+
+.tds-account-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.25rem; }
+.tds-account-actions h3 { margin: 0; color: #101010; font-size: 1rem; font-weight: 700; }
+.tds-account-actions p { margin: .25rem 0 0; color: #525252; font-size: .875rem; }
+.tds-account-actions__buttons { display: flex; flex-wrap: wrap; gap: .65rem; }
+.tds-account-actions__buttons :is(button, a) { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; }
+.tds-account-message { padding: .75rem; border: 1px solid #86EFAC; background: #F0FDF4; color: #166534 !important; }
+.tds-account-form { display: grid; gap: 1rem; }
+.tds-account-form .tds-error { overflow-wrap: anywhere; }
+.tds-account-confirm { display: flex; align-items: flex-start; gap: .65rem; color: #525252; font-size: .875rem; line-height: 1.5; }
+.tds-account-confirm input { margin-top: .2rem; accent-color: #DC2626; }
+.tds-request-account-info { display: grid; gap: .8rem; padding: 1rem; border: 1px solid #D4D4D4; background: #FFFFFF; }
+.tds-request-account-info h3 { margin: .2rem 0 0; color: #101010; font-size: 1rem; font-weight: 700; }
+.tds-request-account-info dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem 1rem; margin: 0; }
+.tds-request-account-info dl > div { min-width: 0; }
+.tds-request-account-info dt { color: #737373; font-family: var(--tds-font-mono); font-size: .62rem; text-transform: uppercase; }
+.tds-request-account-info dd { overflow-wrap: anywhere; margin: .15rem 0 0; color: #101010; font-size: .82rem; font-weight: 600; }
+.tds-request-account-info > p { margin: 0; color: #525252; font-size: .75rem; line-height: 1.5; }
+.tds-request-account-info > p[role="status"] { color: #854D0E; }
+.tds-verification-profile { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.25rem; border: 1px solid #D4D4D4; background: #FFFFFF; }
+.tds-verification-profile h2 { margin: 0; color: #101010; font-size: 1rem; font-weight: 700; }
+.tds-verification-profile p { max-width: 46rem; margin: .4rem 0 0; color: #525252; font-size: .85rem; line-height: 1.55; }
+.tds-verification-profile__reason { color: #991B1B !important; }
+.tds-verification-profile--pending_review,
+.tds-verification-profile--under_review,
+.tds-verification-profile--additional_information_required { border-left: 4px solid #B45309; }
+.tds-verification-profile--rejected,
+.tds-verification-profile--revoked { border-left: 4px solid #B91C1C; }
+.tds-verification-profile--approved,
+.tds-verification-profile--verified { border-left: 4px solid #15803D; }
+
+@media (max-width: 639px) {
+  .tds-account-actions { align-items: stretch; }
+  .tds-account-actions__buttons { display: grid; grid-template-columns: 1fr; }
+  .tds-request-account-info dl { grid-template-columns: minmax(0, 1fr); }
+  .tds-verification-profile > a { width: 100%; justify-content: center; }
+}

@@ -7,7 +7,7 @@ import { formatTndBudgetRange, normalizeTndAmount, validateRequestBudgetRange } 
 import { StatusBadge, Rating, VerifiedBadge, Avatar, EmptyState } from '../../components/ui';
 import { formatDate, formatCurrency } from '../../utils/helpers';
 import { isClientResourcePending } from '../../utils/clientDataLoading';
-import { parseOptionalVin } from '../../utils/vehicleVin';
+import { parseRequiredVin } from '../../utils/vehicleVin';
 import {
   ChevronLeft, Car, Calendar, MapPin, Pencil, X,
   Truck, ArrowRight, Clock, AlertCircle, Box
@@ -60,15 +60,18 @@ export const ClientRequestDetail: React.FC = () => {
     try {
       const hasNoReference = form.get('referenceUnavailable') === 'on';
       const referenceValue = String(form.get('referenceNumber') ?? '').trim();
-      const parsedVin = parseOptionalVin(String(form.get('vin') ?? ''));
+      const parsedVin = parseRequiredVin(String(form.get('vin') ?? ''));
       if (!referenceValue && !hasNoReference) { addToast('error', 'Enter a reference number or choose “I don’t have it.”'); return; }
-      if (!parsedVin.valid) { addToast('error', 'Enter a valid 17-character VIN or leave it blank. Letters I, O, and Q are not used.'); return; }
+      if (!parsedVin.valid) { addToast('error', 'Enter the 17-character VIN manually. Letters I, O, and Q are not used.'); return; }
+      const deliveryPhone = String(form.get('deliveryPhone') ?? '').trim();
+      const deliveryPhoneDigits = deliveryPhone.replace(/\D/g, '').length;
+      if (!/^\+?[0-9()\s.-]+$/.test(deliveryPhone) || deliveryPhoneDigits < 8 || deliveryPhoneDigits > 15) { addToast('error', 'Enter a valid delivery phone number with 8 to 15 digits.'); return; }
       const budgetValidation = validateRequestBudgetRange(String(form.get('minBudget') ?? ''), String(form.get('maxBudget') ?? ''));
       if (!budgetValidation.valid) { addToast('error', budgetValidation.message); return; }
       const session = getClientSessionSnapshot();
-      const saved = await clientApiRoutes.editRequest(request.id, { partName: String(form.get('partName')), category: String(form.get('category')), oemReference: hasNoReference ? null : referenceValue, referenceUnavailable: hasNoReference, vehicleMake: request.vehicle.brand || undefined, vehicleModel: request.vehicle.model || undefined, vehicleYear: request.vehicle.year || undefined, vin: parsedVin.value ?? null, description: String(form.get('description')), minBudget: budgetValidation.minBudget, maxBudget: budgetValidation.maxBudget });
+      const saved = await clientApiRoutes.editRequest(request.id, { partName: String(form.get('partName')), category: String(form.get('category')), oemReference: hasNoReference ? null : referenceValue, referenceUnavailable: hasNoReference, vehicleMake: request.vehicle.brand || undefined, vehicleModel: request.vehicle.model || undefined, vehicleYear: request.vehicle.year || undefined, vin: parsedVin.value, deliveryPhone, description: String(form.get('description')), minBudget: budgetValidation.minBudget, maxBudget: budgetValidation.maxBudget });
       if (!isClientSessionCurrent(session)) return;
-      updateRequest(request.id, { partName: saved.partName, category: saved.category, vin: saved.vin, vehicle: { ...request.vehicle, vin: saved.vin }, referenceNumber: saved.oemReference ?? '', referenceUnavailable: saved.referenceUnavailable, description: saved.description, minBudget: normalizeTndAmount(saved.minBudget), maxBudget: normalizeTndAmount(saved.maxBudget), updatedAt: saved.updatedAt });
+      updateRequest(request.id, { partName: saved.partName, category: saved.category, vin: saved.vin, deliveryPhone: saved.deliveryPhone, vehicle: { ...request.vehicle, vin: saved.vin }, referenceNumber: saved.oemReference ?? '', referenceUnavailable: saved.referenceUnavailable, description: saved.description, minBudget: normalizeTndAmount(saved.minBudget), maxBudget: normalizeTndAmount(saved.maxBudget), updatedAt: saved.updatedAt });
       markClientResourceChanged('requests');
       invalidateClientResource('offers');
       addToast('success', 'Request updated.'); setEditing(false);
@@ -128,7 +131,7 @@ export const ClientRequestDetail: React.FC = () => {
         </div>
       </header>
 
-      {editing && canEdit && <form id="request-edit-form" onSubmit={handleEdit} className="card p-5 grid grid-cols-1 sm:grid-cols-2 gap-4"><label className="label">Part name<input name="partName" required defaultValue={request.partName} className="input-field mt-1" /></label><label className="label">Category<input name="category" required defaultValue={request.category} className="input-field mt-1" /></label><label className="label">Vehicle VIN (optional)<input name="vin" defaultValue={request.vin || request.vehicle.vin || ''} className="input-field mt-1 font-mono uppercase" maxLength={17} autoComplete="off" /></label><div><label className="label">OEM / Reference Number<input name="referenceNumber" defaultValue={request.referenceNumber ?? ''} className="input-field mt-1" maxLength={100} required={!referenceUnavailable} disabled={referenceUnavailable} /></label><label className="mt-2 inline-flex items-center gap-2 text-xs text-text-secondary"><input name="referenceUnavailable" type="checkbox" checked={referenceUnavailable} onChange={(event) => setReferenceUnavailable(event.target.checked)} />I don’t have the reference number</label></div><label className="label">Description<textarea name="description" defaultValue={request.description} className="input-field mt-1" /></label><label className="label">Min budget<input name="minBudget" type="text" inputMode="decimal" maxLength={22} defaultValue={request.minBudget ?? ''} className="input-field mt-1" /></label><label className="label">Max budget<input name="maxBudget" type="text" inputMode="decimal" maxLength={22} defaultValue={request.maxBudget ?? ''} className="input-field mt-1" /></label><div className="sm:col-span-2 flex justify-end"><button disabled={saving} className="btn-primary">{saving?'Saving…':'Save changes'}</button></div></form>}
+      {editing && canEdit && <form id="request-edit-form" onSubmit={handleEdit} className="card p-5 grid grid-cols-1 sm:grid-cols-2 gap-4"><label className="label">Part name<input name="partName" required defaultValue={request.partName} className="input-field mt-1" /></label><label className="label">Category<input name="category" required defaultValue={request.category} className="input-field mt-1" /></label><label className="label">Vehicle VIN<input name="vin" required defaultValue={request.vin || request.vehicle.vin || ''} className="input-field mt-1 font-mono uppercase" maxLength={17} autoComplete="off" /></label><label className="label">Delivery phone number<input name="deliveryPhone" required type="tel" autoComplete="tel" maxLength={20} defaultValue={request.deliveryPhone ?? ''} className="input-field mt-1" /></label><div><label className="label">OEM / Reference Number<input name="referenceNumber" defaultValue={request.referenceNumber ?? ''} className="input-field mt-1" maxLength={100} required={!referenceUnavailable} disabled={referenceUnavailable} /></label><label className="mt-2 inline-flex items-center gap-2 text-xs text-text-secondary"><input name="referenceUnavailable" type="checkbox" checked={referenceUnavailable} onChange={(event) => setReferenceUnavailable(event.target.checked)} />I don’t have the reference number</label></div><label className="label">Description<textarea name="description" defaultValue={request.description} className="input-field mt-1" /></label><label className="label">Min budget<input name="minBudget" type="text" inputMode="decimal" maxLength={22} defaultValue={request.minBudget ?? ''} className="input-field mt-1" /></label><label className="label">Max budget<input name="maxBudget" type="text" inputMode="decimal" maxLength={22} defaultValue={request.maxBudget ?? ''} className="input-field mt-1" /></label><div className="sm:col-span-2 flex justify-end"><button disabled={saving} className="btn-primary">{saving?'Saving…':'Save changes'}</button></div></form>}
 
       <div className="tds-request-detail__overview grid grid-cols-1 lg:grid-cols-12 gap-6">
       {/* Part dossier */}
@@ -179,6 +182,7 @@ export const ClientRequestDetail: React.FC = () => {
               <p className="text-xs text-text-secondary">
                 {[request.governorate, request.location].filter(Boolean).join(' • ')} • Qty: {request.quantity} ({request.deliveryMethod})
               </p>
+              {request.deliveryPhone && <p className="mt-1 text-xs text-text-secondary">Delivery phone: <span className="font-semibold text-text-primary">{request.deliveryPhone}</span></p>}
             </div>
           </div>
         </div>

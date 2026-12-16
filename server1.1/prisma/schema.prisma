@@ -634,6 +634,7 @@ model MarketplaceRequest {
   maxBudgetMinor       BigInt?
   governorateId        String?
   location             String?
+  deliveryPhone        String?
   deliveryMethod       String?
   description          String        @default("")
   status               RequestStatus @default(PUBLISHED)

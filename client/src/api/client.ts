@@ -99,7 +99,8 @@ export const clientAuth = {
 export const clientApiRoutes = {
   requests: () => clientApi<any[]>('/client/requests'),
   request: (id: string) => clientApi<any>(`/client/requests/${encodeURIComponent(id)}`),
-  createRequest: (input: Record<string, unknown> & { minBudget: TndAmount; maxBudget: TndAmount }, idempotencyKey: string) => clientApi<any>('/client/requests', { method: 'POST', body: JSON.stringify(input), headers: { 'Idempotency-Key': idempotencyKey } }),
+  getClientProfile: async () => mapClientProfile(await clientApi<any>('/client/profile')),
+  createRequest: (input: Record<string, unknown> & { vin: string; deliveryPhone: string; minBudget: TndAmount; maxBudget: TndAmount }, idempotencyKey: string) => clientApi<any>('/client/requests', { method: 'POST', body: JSON.stringify(input), headers: { 'Idempotency-Key': idempotencyKey } }),
   uploadRequestPhoto: (file: File, kind: 'PART_PHOTO' | 'REGISTRATION_PHOTO' = 'PART_PHOTO') => clientApi<{ id: string; originalName: string; mimeType: string; size: number; kind: 'PART_PHOTO' | 'REGISTRATION_PHOTO' }>('/client/request-photos', { method: 'POST', body: file, headers: { 'Content-Type': file.type, 'X-File-Name': encodeURIComponent(file.name), 'X-Request-Image-Kind': kind } }),
   deleteRequestPhoto: (id: string) => clientApi<void>(`/client/request-photos/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   requestPhoto: (requestId: string, imageId: string) => clientApiBlob(`/client/requests/${encodeURIComponent(requestId)}/images/${encodeURIComponent(imageId)}`),
@@ -120,4 +121,7 @@ export const clientApiRoutes = {
   notifications: () => clientApi<any[]>('/client/notifications'),
   markRead: (id: string) => clientApi<void>(`/client/notifications/${encodeURIComponent(id)}/read`, { method: 'PATCH' }),
   markAllRead: () => clientApi<any>('/client/notifications/read-all', { method: 'PATCH' }),
+  requestAccountStepUp: (action: 'PASSWORD_CHANGE' | 'ACCOUNT_CLOSURE', password: string) => clientApi<{ challengeId: string }>('/account/step-up/challenge', { method: 'POST', body: JSON.stringify({ action, password }) }),
+  changeAccountPassword: (input: { challengeId: string; code: string; currentPassword: string; newPassword: string }) => clientApi<{ changed: boolean; message: string }>('/account/password/change', { method: 'POST', body: JSON.stringify(input) }),
+  requestAccountClosure: (input: { challengeId: string; code: string; password: string }) => clientApi<{ status: string; blockers?: Array<{ type: string; id: string; status?: string }>; message?: string }>('/account/closure/request', { method: 'POST', body: JSON.stringify(input) }),
 };

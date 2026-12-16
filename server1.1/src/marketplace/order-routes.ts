@@ -45,7 +45,7 @@ export function createOrderRouter(config: AppConfig, dependencies: { authStore?:
       if (!Number.isInteger(page) || page < 1 || page > 1_000_000 || !Number.isInteger(limit) || limit < 1 || limit > 100) { respondError(response, 400, 'VALIDATION_ERROR', 'Pagination values are invalid.'); return; }
       const where = { clientId: request.auth!.userId };
       const [items, total] = await Promise.all([
-        prisma.order.findMany({ where, orderBy: { createdAt: 'desc' }, skip: (page - 1) * limit, take: limit, include: { request: { select: { id: true, partName: true } }, offer: true, seller: { select: { id: true, sellerProfile: { select: { name: true, shopName: true } } } } } }),
+        prisma.order.findMany({ where, orderBy: { createdAt: 'desc' }, skip: (page - 1) * limit, take: limit, include: { request: { select: { id: true, partName: true, location: true, deliveryMethod: true, deliveryPhone: true, governorate: { select: { name: true } } } }, offer: true, seller: { select: { id: true, sellerProfile: { select: { name: true, shopName: true } } } } } }),
         prisma.order.count({ where }),
       ]);
       response.status(200).json({ data: { items: items.map(safeOrder), pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } } });
@@ -57,7 +57,7 @@ export function createOrderRouter(config: AppConfig, dependencies: { authStore?:
     if (!prisma) { respondError(response, 503, 'DATABASE_NOT_CONFIGURED', 'Orders are temporarily unavailable.'); return; }
     const id = Array.isArray(request.params.orderId) ? request.params.orderId[0] ?? '' : request.params.orderId ?? '';
     try {
-      const order = await prisma.order.findFirst({ where: { id, clientId: request.auth!.userId }, include: { request: { select: { id: true, partName: true, quantity: true } }, offer: true, seller: { select: { id: true, sellerProfile: { select: { name: true, shopName: true } } } } } });
+      const order = await prisma.order.findFirst({ where: { id, clientId: request.auth!.userId }, include: { request: { select: { id: true, partName: true, quantity: true, location: true, deliveryMethod: true, deliveryPhone: true, governorate: { select: { name: true } } } }, offer: true, seller: { select: { id: true, sellerProfile: { select: { name: true, shopName: true } } } } } });
       if (!order) { respondError(response, 404, 'ORDER_NOT_FOUND', 'Order was not found.'); return; }
       response.status(200).json({ data: safeOrder(order) });
     } catch (caught) { next(caught); }
@@ -72,7 +72,7 @@ export function createOrderRouter(config: AppConfig, dependencies: { authStore?:
       if (!Number.isInteger(page) || page < 1 || page > 1_000_000 || !Number.isInteger(limit) || limit < 1 || limit > 100) { respondError(response, 400, 'VALIDATION_ERROR', 'Pagination values are invalid.'); return; }
       const where = { sellerId: request.auth!.userId };
       const [items, total] = await Promise.all([
-        prisma.order.findMany({ where, orderBy: { createdAt: 'desc' }, skip: (page - 1) * limit, take: limit, include: { request: { select: { id: true, partName: true } }, offer: true, client: { select: { id: true, clientProfile: { select: { name: true } } } } } }),
+        prisma.order.findMany({ where, orderBy: { createdAt: 'desc' }, skip: (page - 1) * limit, take: limit, include: { request: { select: { id: true, partName: true, location: true, deliveryMethod: true, deliveryPhone: true, governorate: { select: { name: true } } } }, offer: true, client: { select: { id: true, clientProfile: { select: { name: true } } } } } }),
         prisma.order.count({ where }),
       ]);
       response.status(200).json({ data: { items: items.map(safeOrder), pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } } });
@@ -84,7 +84,7 @@ export function createOrderRouter(config: AppConfig, dependencies: { authStore?:
     if (!prisma) { respondError(response, 503, 'DATABASE_NOT_CONFIGURED', 'Orders are temporarily unavailable.'); return; }
     const id = Array.isArray(request.params.orderId) ? request.params.orderId[0] ?? '' : request.params.orderId ?? '';
     try {
-      const order = await prisma.order.findFirst({ where: { id, sellerId: request.auth!.userId }, include: { request: { select: { id: true, partName: true, quantity: true } }, offer: true, client: { select: { id: true, clientProfile: { select: { name: true } } } } } });
+      const order = await prisma.order.findFirst({ where: { id, sellerId: request.auth!.userId }, include: { request: { select: { id: true, partName: true, quantity: true, location: true, deliveryMethod: true, deliveryPhone: true, governorate: { select: { name: true } } } }, offer: true, client: { select: { id: true, clientProfile: { select: { name: true } } } } } });
       if (!order) { respondError(response, 404, 'ORDER_NOT_FOUND', 'Order was not found.'); return; }
       response.status(200).json({ data: safeOrder(order) });
     } catch (caught) { next(caught); }

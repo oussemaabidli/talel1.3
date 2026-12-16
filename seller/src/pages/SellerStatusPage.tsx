@@ -68,6 +68,7 @@ const SellerStatusPage: React.FC = () => {
         <div className="tds-site-header__inner">
           <NavLink to="/seller/status" className="tds-site-brand" aria-label="Talel seller status">TALEL</NavLink>
           <span className="tds-seller-status-context">EDITION TUNIS · SUPPLIER</span>
+          <NavLink to="/seller/profile" className="tds-site-profile">Profile</NavLink>
           <button type="button" onClick={() => void handleLogout()} disabled={signingOut} aria-busy={signingOut} className="tds-site-profile"><LogOut size={15} aria-hidden="true" /> {signingOut ? 'Signing out…' : 'Sign out'}</button>
         </div>
       </header>

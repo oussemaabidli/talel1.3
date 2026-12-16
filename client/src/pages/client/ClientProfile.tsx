@@ -6,13 +6,15 @@ import { getClientSessionSnapshot, isClientSessionCurrent } from '../../utils/cl
 import { Avatar, Modal } from '../../components/ui';
 import { vehicleBrands, vehicleModels } from '../../data/mockData';
 import type { Vehicle } from '../../types';
+import { AccountActions } from '@talel/design-system';
+import { centralAuthUrl } from '../../../../shared/unifiedAuth';
 import {
-  User, Mail, Phone, MapPin, Car, Plus, Trash2,
-  Save, ShieldCheck, BellRing, Check
+  Plus, Trash2,
+  Save
 } from 'lucide-react';
 
 export const ClientProfile: React.FC = () => {
-  const { currentClient, requests, updateClient, addToast } = useStore();
+  const { currentClient, requests, updateClient, addToast, logout } = useStore();
   const mutationGate = useRef(createMutationGate()).current;
   const [isSaving, setIsSaving] = useState(false);
 
@@ -68,6 +70,27 @@ export const ClientProfile: React.FC = () => {
       try { const saved = await clientApiRoutes.profile({ name: currentClient.name, phone: currentClient.phone, city: currentClient.city, address: currentClient.address, vehicles: savedVehicles }); if (!isClientSessionCurrent(session)) return; updateClient({ savedVehicles: saved.vehicles }); setNewVin(''); setIsAddVehicleOpen(false); addToast('success', `${newBrand} ${newModel} added to your garage`); }
       catch (e) { addToast('error', e instanceof Error ? e.message : 'Vehicle could not be saved.'); }
     });
+  };
+
+  const handleSaveVehicles = async () => {
+    const session = getClientSessionSnapshot();
+    await runProfileMutation(async () => {
+      try {
+        const saved = await clientApiRoutes.profile({ vehicles: currentClient.savedVehicles });
+        if (!isClientSessionCurrent(session)) return;
+        updateClient({ savedVehicles: saved.vehicles });
+        addToast('success', 'Saved vehicles are stored in your Talel account.');
+      } catch (e) {
+        addToast('error', e instanceof Error ? e.message : 'Saved vehicles could not be stored.');
+      }
+    });
+  };
+
+  const handleAccountSessionEnded = (message: string) => {
+    logout();
+    const destination = new URL(centralAuthUrl(authBase, { role: 'CLIENT' }));
+    destination.searchParams.set('notice', message.startsWith('Password changed') ? 'password-changed' : 'account-closed');
+    window.location.replace(destination.toString());
   };
 
   const handleDeleteVehicle = async (vehicleId: string) => {
@@ -194,19 +217,18 @@ export const ClientProfile: React.FC = () => {
         </div>
       </form>
 
-      <section className="card flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:justify-between" aria-labelledby="client-security-heading">
-        <div>
-          <h3 id="client-security-heading" className="text-base font-bold text-navy-900">Security and active sessions</h3>
-          <p className="mt-1 text-sm text-text-secondary">Password changes and session controls are managed by Talel Account Security.</p>
-        </div>
-        <a className="btn-secondary inline-flex items-center justify-center gap-2" href={`${authBase.replace(/\/$/, '')}/`}>
-          <ShieldCheck size={16} /> Open security settings
-        </a>
-      </section>
+      <AccountActions
+        api={{
+          requestStepUp: clientApiRoutes.requestAccountStepUp,
+          changePassword: clientApiRoutes.changeAccountPassword,
+          requestClosure: clientApiRoutes.requestAccountClosure,
+        }}
+        onSessionEnded={handleAccountSessionEnded}
+      />
 
       {/* Saved Vehicles Garage */}
       <div className="card p-6 space-y-4">
-        <div className="flex items-center justify-between pb-2 border-b border-border">
+        <div className="flex flex-col gap-3 border-b border-border pb-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h3 className="text-sm font-bold text-navy-900 uppercase tracking-wider">
               My Garage (Saved Vehicles)
@@ -215,14 +237,14 @@ export const ClientProfile: React.FC = () => {
               Easily autofill part requests by selecting your saved vehicles.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => setIsAddVehicleOpen(true)}
-            disabled={isSaving}
-            className="btn-accent text-xs py-2 px-3 flex items-center gap-1.5"
-          >
-            <Plus size={15} /> Add Vehicle
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => void handleSaveVehicles()} disabled={isSaving} className="btn-secondary text-xs py-2 px-3 flex items-center gap-1.5">
+              <Save size={15} /> {isSaving ? 'Saving…' : 'Save vehicles'}
+            </button>
+            <button type="button" onClick={() => setIsAddVehicleOpen(true)} disabled={isSaving} className="btn-accent text-xs py-2 px-3 flex items-center gap-1.5">
+              <Plus size={15} /> Add Vehicle
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

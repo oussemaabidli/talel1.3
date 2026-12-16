@@ -1,5 +1,12 @@
 import "./styles.css";
 
+export { AccountActions } from "./AccountActions.js";
+export type {
+  AccountAction,
+  AccountActionApi,
+  AccountClosureBlocker,
+} from "./AccountActions.js";
+
 export {
   Avatar,
   Button,
