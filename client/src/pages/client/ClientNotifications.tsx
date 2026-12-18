@@ -7,7 +7,7 @@ import { isClientResourcePending } from '../../utils/clientDataLoading';
 import { retryClientResource } from '../../utils/clientDataRuntime';
 import { formatTimeAgo } from '../../utils/helpers';
 import {
-  Bell, Check, CheckCheck, Tag, ArrowRight
+  Bell, Check, CheckCheck, Tag, ArrowRight, ShieldCheck, LogOut
 } from 'lucide-react';
 
 export const ClientNotifications: React.FC = () => {
@@ -27,6 +27,11 @@ export const ClientNotifications: React.FC = () => {
     switch (type) {
       case 'offer_received':
         return <Tag size={16} className="text-purple-600" />;
+      case 'DEVICE_SIGNED_IN':
+        return <ShieldCheck size={16} className="text-blue-600" />;
+      case 'DEVICE_SIGNED_OUT':
+      case 'DEVICE_SESSION_REVOKED':
+        return <LogOut size={16} className="text-amber-600" />;
       default:
         return <Bell size={16} className="text-primary" />;
     }
@@ -39,7 +44,7 @@ export const ClientNotifications: React.FC = () => {
         <div>
           <h1 className="text-2xl font-extrabold text-navy-900">Notification Center</h1>
           <p className="text-sm text-text-secondary">
-            Stay informed about incoming quotes and platform updates.
+            Stay informed about quotes, platform updates, and account sign-in activity.
           </p>
         </div>
 

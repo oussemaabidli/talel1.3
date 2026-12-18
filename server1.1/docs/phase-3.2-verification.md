@@ -61,7 +61,7 @@ npm run db:deploy:test
 npm run test:integration
 ```
 
-`db:deploy:dev` applies the checked-in migration to the new dev database. `db:deploy:test` applies the same migration to the separate new test database; `test:integration` uses only `TEST_DATABASE_URL`, deploys pending migrations, and then runs the integration suite. Expected integration coverage includes normalized email uniqueness, foreign keys, duplicate order prevention, negative inventory and monetary values, idempotency uniqueness, transaction rollback, and client disconnect/reconnect. A successful command is necessary evidence; do not treat missing-URL refusal or offline migration generation as database verification.
+`db:deploy:dev` applies the checked-in migration to the new dev database. `db:deploy:test` applies the same migration to the separate new test database; `test:integration` uses only `TEST_DATABASE_URL`, deploys pending migrations, and then runs the integration suite. Expected integration coverage includes normalized email uniqueness, foreign keys, duplicate order prevention, negative monetary values, idempotency uniqueness, transaction rollback, and client disconnect/reconnect. A successful command is necessary evidence; do not treat missing-URL refusal or offline migration generation as database verification.
 
 After deployment, verify migration history and catalog objects with `psql -h 127.0.0.1 -p 55433 -U <verified-local-role> -d talel_server_1_1_test -W` and these read-only queries:
 

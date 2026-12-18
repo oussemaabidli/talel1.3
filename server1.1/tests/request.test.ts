@@ -199,6 +199,93 @@ describe('client spare-part request routes', () => {
     expect(createIdempotencyRecord).toHaveBeenCalledOnce();
   });
 
+  it('notifies only approved sellers covering the requested make, without exposing Client details, and avoids replay duplicates', async () => {
+    let idempotencyRecord: { requestHash: string; response: { requestId: string }; expiresAt: Date } | null = null;
+    const privateVin = '1HGCM82633A004352';
+    const record = {
+      id: 'request_make', clientId: client.id, partName: 'Brake pad', vehicleMake: 'Peugeot', vehicleModel: '208', vehicleYear: 2022,
+      condition: 'NEW', quantity: 1, vin: privateVin, minBudgetMinor: null, maxBudgetMinor: null,
+      category: { id: 'cat_1', name: 'Brakes' }, images: [], _count: { offers: 0 },
+    };
+    const sellerProfiles = [
+      { userId: 'seller_peugeot', supportedMakes: ['peugeot'], verificationStatus: 'APPROVED' },
+      { userId: 'seller_multi_make', supportedMakes: ['PEUGEOT', 'Renault'], verificationStatus: 'VERIFIED' },
+      { userId: 'seller_renault', supportedMakes: ['Renault'], verificationStatus: 'APPROVED' },
+    ];
+    const sellerQuery = vi.fn(async (_query: TemplateStringsArray, requestedMake: string) => sellerProfiles
+      .filter((profile) => profile.supportedMakes.some((make) => make.trim().toLowerCase() === requestedMake.trim().toLowerCase()) && ['APPROVED', 'VERIFIED'].includes(profile.verificationStatus))
+      .map(({ userId }) => ({ userId })));
+    const createMany = vi.fn(async (_input: { data: Array<Record<string, string>> }) => ({ count: 2 }));
+    const requestCreate = vi.fn(async () => ({ id: record.id }));
+    const tx = {
+      idempotencyRecord: {
+        findUnique: vi.fn(async () => idempotencyRecord),
+        create: vi.fn(async ({ data }: { data: typeof idempotencyRecord }) => { idempotencyRecord = data; return {}; }),
+      },
+      category: { findFirst: vi.fn(async () => ({ id: 'cat_1' })) },
+      governorate: { findFirst: vi.fn(async () => ({ id: 'gov_1' })) },
+      $queryRaw: sellerQuery,
+      notification: { createMany },
+      marketplaceRequest: { create: requestCreate, findUnique: vi.fn(async () => record) },
+      requestEvent: { create: vi.fn(async () => ({})) },
+    };
+    const target = createTestApp({ $transaction: (callback: (tx: any) => Promise<unknown>) => callback(tx) });
+    const submit = () => request(target.app).post('/api/v1/client/requests')
+      .set('Origin', 'http://localhost:3001').set('Cookie', target.cookie).set('Idempotency-Key', 'make-notification-once')
+      .send({ ...validBody, vehicleMake: 'Peugeot', vehicleModel: '208', vin: privateVin });
+
+    const first = await submit();
+    const duplicate = await submit();
+
+    expect(first.status).toBe(201);
+    expect(duplicate.status).toBe(200);
+    expect(sellerQuery).toHaveBeenCalledOnce();
+    expect(sellerQuery.mock.calls[0]?.[0].join(' ')).toContain('lower(btrim(supported.make))');
+    expect(sellerQuery.mock.calls[0]?.[1]).toBe('Peugeot');
+    expect(createMany).toHaveBeenCalledOnce();
+    const notificationData = createMany.mock.calls[0]?.[0].data ?? [];
+    expect(notificationData).toHaveLength(2);
+    expect(notificationData[0]).toMatchObject({ userId: 'seller_peugeot', type: 'NEW_REQUEST', title: 'New Peugeot request', link: '/seller/requests/request_make' });
+    expect(notificationData.map((item) => item.userId)).toEqual(['seller_peugeot', 'seller_multi_make']);
+    expect(notificationData.filter((item) => item.userId === 'seller_multi_make')).toHaveLength(1);
+    expect(JSON.stringify(notificationData)).not.toContain(privateVin);
+    expect(JSON.stringify(notificationData)).not.toContain(client.email);
+    expect(JSON.stringify(notificationData)).not.toContain(client.id);
+    expect(requestCreate).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['a different make', [{ userId: 'seller_renault', supportedMakes: ['Renault'], verificationStatus: 'APPROVED' }]],
+    ['a partial make name', [{ userId: 'seller_partial', supportedMakes: ['Peugeot 208'], verificationStatus: 'APPROVED' }]],
+    ['an unapproved seller', [{ userId: 'seller_pending', supportedMakes: ['Peugeot'], verificationStatus: 'PENDING_VERIFICATION' }]],
+    ['empty make preferences', [{ userId: 'seller_empty', supportedMakes: [], verificationStatus: 'APPROVED' }]],
+    ['no sellers', []],
+  ])('does not create a make notification for %s', async (_scenario, profiles) => {
+    const createMany = vi.fn(async (_input: { data: Array<Record<string, string>> }) => ({ count: 1 }));
+    const sellerQuery = vi.fn(async (_query: TemplateStringsArray, requestedMake: string) => profiles
+      .filter((profile) => profile.supportedMakes.some((make) => make.trim().toLowerCase() === requestedMake.trim().toLowerCase()) && ['APPROVED', 'VERIFIED'].includes(profile.verificationStatus))
+      .map(({ userId }) => ({ userId })));
+    const tx = {
+      idempotencyRecord: { findUnique: vi.fn(async () => null), create: vi.fn(async () => ({})) },
+      category: { findFirst: vi.fn(async () => ({ id: 'cat_1' })) },
+      governorate: { findFirst: vi.fn(async () => ({ id: 'gov_1' })) },
+      $queryRaw: sellerQuery,
+      notification: { createMany },
+      marketplaceRequest: {
+        create: vi.fn(async () => ({ id: 'request_no_match' })),
+        findUnique: vi.fn(async () => ({ id: 'request_no_match', clientId: client.id, partName: validBody.partName, vehicleMake: 'Peugeot', minBudgetMinor: null, maxBudgetMinor: null, category: { id: 'cat_1', name: 'Brakes' }, images: [], _count: { offers: 0 } })),
+      },
+      requestEvent: { create: vi.fn(async () => ({})) },
+    };
+    const target = createTestApp({ $transaction: (callback: (tx: any) => Promise<unknown>) => callback(tx) });
+    const response = await request(target.app).post('/api/v1/client/requests')
+      .set('Origin', 'http://localhost:3001').set('Cookie', target.cookie).set('Idempotency-Key', `make-no-match-${profiles.length}`)
+      .send({ ...validBody, vehicleMake: 'Peugeot' });
+    expect(response.status).toBe(201);
+    expect(sellerQuery).toHaveBeenCalledOnce();
+    expect(createMany).not.toHaveBeenCalled();
+  });
+
   it('rejects a malformed VIN before database work when one is provided', async () => {
     const transaction = vi.fn();
     const target = createTestApp({ $transaction: transaction });

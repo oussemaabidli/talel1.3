@@ -8,6 +8,7 @@ import type { AuthStore } from '../auth/store.js';
 import { getPrismaClient } from '../db/prisma.js';
 import { millimesToTnd, tndToMillimes } from '../domain/money.js';
 import { publicRequestStatus } from './request-privacy.js';
+import { clientOfferLabels } from './offer-privacy.js';
 
 const requestBudgetInput = z.string().trim().max(22);
 const requestVinInput = z.string().trim().toUpperCase().regex(/^[A-HJ-NPR-Z0-9]{17}$/, 'VIN must contain 17 letters or numbers and cannot include I, O, or Q.');
@@ -83,17 +84,20 @@ function serializeRequest<T extends {
   minBudgetMinor: bigint | null;
   maxBudgetMinor: bigint | null;
   status: string;
-  offers?: Array<{ unitPriceMinor: bigint; deliveryFeeMinor: bigint; [key: string]: unknown }>;
+  offers?: Array<{ id: string; requestId: string; createdAt: Date | string; unitPriceMinor: bigint; deliveryFeeMinor: bigint; sellerId?: unknown; seller?: unknown; [key: string]: unknown }>;
 }>(request: T) {
   const { minBudgetMinor, maxBudgetMinor, offers, status, ...rest } = request;
+  const offerLabels = offers ? clientOfferLabels(offers) : [];
   return {
     ...rest,
     status: publicRequestStatus(status),
     minBudget: minBudgetMinor === null ? null : millimesToTnd(minBudgetMinor),
     maxBudget: maxBudgetMinor === null ? null : millimesToTnd(maxBudgetMinor),
-    ...(offers ? { offers: offers.map(({ unitPriceMinor, deliveryFeeMinor, ...offer }) => ({
-      ...offer, price: millimesToTnd(unitPriceMinor), deliveryFee: millimesToTnd(deliveryFeeMinor),
-    })) } : {}),
+    ...(offers ? { offers: offers.map(({ unitPriceMinor, deliveryFeeMinor, sellerId, seller, ...offer }, index) => {
+      void sellerId;
+      void seller;
+      return { ...offer, offerLabel: offerLabels[index] ?? 'Offer', price: millimesToTnd(unitPriceMinor), deliveryFee: millimesToTnd(deliveryFeeMinor) };
+    }) } : {}),
   };
 }
 
@@ -230,6 +234,27 @@ export function createRequestRouter(config: AppConfig, dependencies: { authStore
             description: input.description,
           },
         });
+        if (input.vehicleMake) {
+          const matchingSellers = await tx.$queryRaw<Array<{ userId: string }>>`
+            SELECT profile."userId"
+            FROM "SellerProfile" AS profile
+            WHERE profile."verificationStatus" IN ('APPROVED', 'VERIFIED')
+              AND EXISTS (
+                SELECT 1
+                FROM unnest(profile."supportedMakes") AS supported(make)
+                WHERE lower(btrim(supported.make)) = lower(btrim(${input.vehicleMake}))
+              )
+          `;
+          if (matchingSellers.length) {
+            await tx.notification.createMany({ data: matchingSellers.map(({ userId }) => ({
+              userId,
+              type: 'NEW_REQUEST',
+              title: `New ${input.vehicleMake} request`,
+              message: 'A new spare-part request matches a vehicle make in your seller profile.',
+              link: `/seller/requests/${createdRequest.id}`,
+            })) });
+          }
+        }
         if (input.photoIds.length) {
           const attached = await tx.requestImage.updateMany({
             where: { id: { in: input.photoIds }, clientId, requestId: null }, data: { requestId: createdRequest.id },
@@ -286,7 +311,6 @@ export function createRequestRouter(config: AppConfig, dependencies: { authStore
           _count: { select: { offers: true } },
           offers: {
             orderBy: { createdAt: 'desc' },
-            include: { seller: { select: { id: true, sellerProfile: { select: { name: true, shopName: true, verificationStatus: true } } } } },
           },
         },
       });

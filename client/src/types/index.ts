@@ -14,7 +14,7 @@ export type PartCondition = 'new' | 'used' | 'either';
 
 export type DeliveryMethod = 'delivery' | 'pickup' | 'both';
 
-export type NotificationType = 'offer_received' | 'offer_accepted' | 'offer_rejected' | 'offer_closed' | 'offer_expired' | 'offer_expiring' | 'request_cancelled' | 'request_published' | 'new_request' | 'system';
+export type NotificationType = 'offer_received' | 'offer_accepted' | 'offer_rejected' | 'offer_closed' | 'offer_expired' | 'offer_expiring' | 'request_cancelled' | 'request_published' | 'new_request' | 'system' | 'DEVICE_SIGNED_IN' | 'DEVICE_SIGNED_OUT' | 'DEVICE_SESSION_REVOKED';
 
 // ---------- Core Entities ----------
 export interface User {
@@ -113,6 +113,7 @@ export interface SparePartRequest {
 
 export interface Offer {
   id: string;
+  offerLabel?: string;
   requestId: string;
   sellerId: string;
   sellerName: string;

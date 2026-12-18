@@ -3,8 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { useStore } from '../../store/useStore';
 import { api, ApiError } from '../../api/client';
 import type { Order } from '../../types';
-import { SearchInput } from '../../components/ui';
+import { Pagination, SearchInput } from '../../components/ui';
 import { formatCurrency, formatDate } from '../../utils/helpers';
+import { buildSellerListUrl, pageRange, type PageState } from '../../utils/seller-list';
 import { Package, ArrowRight, ArrowUpDown } from 'lucide-react';
 
 export const SellerOrders: React.FC = () => {
@@ -12,42 +13,30 @@ export const SellerOrders: React.FC = () => {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [search, setSearch] = useState('');
+  const [sortBy, setSortBy] = useState<'newest' | 'amount'>('newest');
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState<PageState>({ page: 1, limit: 20, total: 0, totalPages: 0 });
 
   const loadOrders = useCallback(async () => {
     setLoading(true);
     try {
-      const result = await api.get<{ data: { items: Array<Record<string, unknown>>; pagination: { page: number; limit: number; total: number; totalPages: number } } }>('/seller/orders');
+      const url = buildSellerListUrl('/seller/orders', page, 20, { search, sort: sortBy });
+      const result = await api.get<{ data: { items: Array<Record<string, unknown>>; pagination: PageState } }>(url);
+      if (page > Math.max(1, result.data.pagination.totalPages)) { setPage(Math.max(1, result.data.pagination.totalPages)); return; }
       const mapped = result.data.items.map((raw) => {
         const offer = raw.offer as Record<string, unknown>;
         const request = raw.request as Record<string, unknown>;
-        return { id: String(raw.id), requestId: String(raw.requestId), offerId: String(raw.offerId), clientId: '', clientName: 'Marketplace customer', sellerId: '', sellerName: '', sellerShop: '', partName: String(offer.partName), partBrand: String(offer.brand), referenceNumber: String(offer.referenceNumber), condition: String(offer.condition).toLowerCase() as Order['condition'], quantity: Number(offer.quantity), price: Number(offer.price), deliveryCost: Number(offer.deliveryFee), totalAmount: Number(raw.total ?? raw.totalAmount), deliveryMethod: 'unknown' as Order['deliveryMethod'], location: String(request.location || ''), createdAt: String(raw.createdAt) };
+        const client = raw.client as { clientProfile?: { name?: string | null } | null } | undefined;
+        return { id: String(raw.id), requestId: String(raw.requestId), offerId: String(raw.offerId), clientId: '', clientName: client?.clientProfile?.name || 'Marketplace customer', sellerId: '', sellerName: '', sellerShop: '', partName: String(offer.partName), partBrand: String(offer.brand), referenceNumber: String(offer.referenceNumber), condition: String(offer.condition).toLowerCase() as Order['condition'], quantity: Number(offer.quantity), price: Number(offer.price), deliveryCost: Number(offer.deliveryFee), totalAmount: Number(raw.total ?? raw.totalAmount), deliveryMethod: 'unknown' as Order['deliveryMethod'], location: String(request.location || ''), createdAt: String(raw.createdAt) };
       });
-      setOrders(mapped); useStore.setState({ orders: mapped }); setError('');
+      setOrders(mapped); setPagination(result.data.pagination); useStore.setState({ orders: mapped }); setError('');
     } catch (cause) { setError(cause instanceof ApiError ? cause.message : 'Unable to load orders.'); }
     finally { setLoading(false); }
-  }, []);
+  }, [page, search, sortBy]);
   useEffect(() => { void loadOrders(); }, [loadOrders]);
 
-  const [search, setSearch] = useState('');
-  const [sortBy, setSortBy] = useState<'newest' | 'amount'>('newest');
-
-  const myOrders = orders;
-
-  const filteredOrders = myOrders
-    .filter((order) => {
-      if (search) {
-        const q = search.toLowerCase();
-        const matchId = order.id.toLowerCase().includes(q);
-        const matchPart = order.partName.toLowerCase().includes(q);
-        const matchBuyer = order.clientName.toLowerCase().includes(q);
-        return matchId || matchPart || matchBuyer;
-      }
-      return true;
-    })
-    .sort((a, b) => {
-      if (sortBy === 'amount') return b.totalAmount - a.totalAmount;
-      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-    });
+  const range = pageRange(pagination);
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-16">
@@ -68,8 +57,8 @@ export const SellerOrders: React.FC = () => {
         <div className="w-full sm:w-80">
           <SearchInput
             value={search}
-            onChange={setSearch}
-            placeholder="Search Order ID, part, or buyer..."
+            onChange={(value) => { setSearch(value); setPage(1); }}
+            placeholder="Search order ID, part, or brand..."
           />
         </div>
 
@@ -79,7 +68,7 @@ export const SellerOrders: React.FC = () => {
           </span>
           <select
             value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as any)}
+            onChange={(e) => { setSortBy(e.target.value as 'newest' | 'amount'); setPage(1); }}
             className="select-field !py-2 !w-auto text-xs"
           >
             <option value="newest">Most Recent</option>
@@ -91,7 +80,8 @@ export const SellerOrders: React.FC = () => {
 
       {/* Orders List */}
       {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}<button className="ml-3 font-semibold underline" onClick={() => void loadOrders()}>Retry</button></div>}
-      {loading ? <div className="card p-12 text-center text-sm text-text-secondary">Loading orders…</div> : filteredOrders.length === 0 ? (
+      <div className="flex items-center justify-between text-xs text-text-secondary"><span>Showing <strong className="font-bold text-navy-900">{range.first}–{range.last}</strong> of <strong className="font-bold text-navy-900">{pagination.total}</strong> orders</span><span>Page {pagination.page} of {pagination.totalPages || 1}</span></div>
+      {loading ? <div className="card p-12 text-center text-sm text-text-secondary">Loading orders…</div> : orders.length === 0 ? (
         <div className="card py-16 text-center">
           <Package size={36} className="text-slate-300 mx-auto mb-2" />
           <h3 className="text-sm font-bold text-navy-900">No orders found</h3>
@@ -99,7 +89,7 @@ export const SellerOrders: React.FC = () => {
         </div>
       ) : (
         <div className="space-y-3">
-          {filteredOrders.map((order) => (
+          {orders.map((order) => (
             <div
               key={order.id}
               onClick={() => navigate(`/seller/orders/${order.id}`)}
@@ -120,7 +110,7 @@ export const SellerOrders: React.FC = () => {
                   </p>
 
                   <p className="text-xs text-text-secondary mt-0.5">
-                    Customer: <span className="font-semibold text-navy-900">Marketplace customer</span> • Destination: {order.location || 'not specified'} • Qty: {order.quantity}
+                    Customer: <span className="font-semibold text-navy-900">{order.clientName}</span> • Destination: {order.location || 'not specified'} • Qty: {order.quantity}
                   </p>
                 </div>
               </div>
@@ -142,6 +132,7 @@ export const SellerOrders: React.FC = () => {
           ))}
         </div>
       )}
+      {error === '' && <Pagination currentPage={pagination.page} totalPages={pagination.totalPages} onPageChange={setPage} />}
     </div>
   );
 };

@@ -6,6 +6,7 @@ import type { PartCondition, DeliveryMethod, SparePartRequest } from '../../type
 import { api, ApiError } from '../../api/client';
 import { formatCurrency } from '../../utils/helpers';
 import { formatTndBudgetRange, normalizeTndAmount } from '../../../../shared/money.ts';
+import { compatibleOfferConditions, offerCompatibilityErrors } from '../../utils/offer-validation';
 import {
   ChevronLeft, Send, DollarSign, ShieldCheck, Truck,
   Tag, Box, CheckCircle2, AlertCircle, Wrench
@@ -31,6 +32,7 @@ export const SellerCreateOffer: React.FC = () => {
   const [deliveryTime, setDeliveryTime] = useState('');
   const [description, setDescription] = useState('');
   const [busy, setBusy] = useState(false);
+  const [validationErrors, setValidationErrors] = useState<string[]>([]);
 
   useEffect(() => {
     if (!id) return;
@@ -38,6 +40,7 @@ export const SellerCreateOffer: React.FC = () => {
       .then(({ data }) => {
         const mapped: SparePartRequest = { id: data.id, clientId: '', clientName: 'Marketplace request', vehicle: { id: '', brand: data.vehicleMake || '', model: data.vehicleModel || '', year: data.vehicleYear || 0, engine: '' }, category: typeof data.category === 'string' ? data.category : data.category.name, partName: data.partName, referenceNumber: data.oemReference || undefined, referenceUnavailable: data.referenceUnavailable, quantity: data.quantity, condition: data.condition.toLowerCase() as SparePartRequest['condition'], description: data.description, images: [], minBudget: normalizeTndAmount(data.minBudget), maxBudget: normalizeTndAmount(data.maxBudget), deliveryMethod: (data.deliveryMethod?.toLowerCase() || 'unknown') as DeliveryMethod, location: data.governorate?.name || '', status: data.status.toLowerCase() as SparePartRequest['status'], offersCount: data._count?.offers ?? 0, createdAt: data.createdAt, updatedAt: data.updatedAt };
         setRequest(mapped); setPartName(mapped.partName); setReferenceNumber(mapped.referenceNumber || ''); setQuantity(mapped.quantity);
+        setCondition(mapped.condition === 'either' ? '' : mapped.condition);
       }).catch((error) => setLoadError(error instanceof ApiError ? error.message : 'Unable to load the marketplace request.')).finally(() => setLoading(false));
   }, [id]);
 
@@ -58,11 +61,17 @@ export const SellerCreateOffer: React.FC = () => {
     e.preventDefault();
     if (!isSellerVerified) return;
 
-    if (!partName.trim() || !condition || price <= 0) {
-      addToast('error', 'Please specify the actual part condition and a valid quote price.');
+    const compatibilityErrors = offerCompatibilityErrors({ requestedQuantity: request.quantity, requestedCondition: request.condition, offeredQuantity: quantity, offeredCondition: condition });
+    if (compatibilityErrors.length) {
+      setValidationErrors(compatibilityErrors);
+      return;
+    }
+    if (!partName.trim() || price <= 0) {
+      setValidationErrors(['Enter a part name and a valid quote price.']);
       return;
     }
 
+    setValidationErrors([]);
     setBusy(true);
     try {
       await api.post('/seller/offers', { requestId: request.id, partName: partName.trim(), brand: partBrand.trim(), referenceNumber: referenceNumber.trim(), condition: condition.toUpperCase(), price, quantity, warranty, deliveryFee: deliveryCost, estimatedDelivery: [availability, deliveryTime].filter(Boolean).join(' · '), description: description.trim() });
@@ -137,14 +146,12 @@ export const SellerCreateOffer: React.FC = () => {
             <label className="label">Condition</label>
             <select
               value={condition}
-              onChange={(e) => setCondition(e.target.value as PartCondition | '')}
+              onChange={(e) => { setCondition(e.target.value as PartCondition | ''); setValidationErrors([]); }}
               className="select-field"
               required
             >
-              <option value="" disabled>Choose actual condition</option>
-              <option value="new">Brand New</option>
-              <option value="used">Used / Tested Working</option>
-              <option value="either">Either (New or Used)</option>
+              <option value="" disabled>Choose a compatible condition</option>
+              {compatibleOfferConditions(request.condition).map((compatibleCondition) => <option key={compatibleCondition} value={compatibleCondition}>{compatibleCondition === 'new' ? 'Brand New' : compatibleCondition === 'used' ? 'Used / Tested Working' : 'Either (New or Used)'}</option>)}
             </select>
           </div>
         </div>
@@ -169,14 +176,8 @@ export const SellerCreateOffer: React.FC = () => {
 
           <div>
             <label className="label">Quantity Offered</label>
-            <input
-              type="number"
-              min="1"
-              max={request?.quantity ?? 100000}
-              value={quantity}
-              onChange={(e) => setQuantity(parseInt(e.target.value) || 1)}
-              className="input-field"
-            />
+            <input type="number" value={quantity} readOnly aria-describedby="offer-quantity-rule" className="input-field bg-slate-50" />
+            <p id="offer-quantity-rule" className="mt-1 text-xs text-text-secondary">The requested quantity must be quoted in full.</p>
           </div>
 
           <div>
@@ -265,6 +266,7 @@ export const SellerCreateOffer: React.FC = () => {
             <Send size={16} /> {busy ? 'Submitting…' : 'Send Offer Now'}
           </button>
         </div>
+        {validationErrors.length > 0 && <ul className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="alert">{validationErrors.map((message) => <li key={message}>{message}</li>)}</ul>}
       </form>
     </div>
   );

@@ -1,11 +1,19 @@
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
 import { Router } from 'express';
+import { z } from 'zod';
 import type { AppConfig } from '../config/env.js';
 import { requireRole } from '../auth/authorize.js';
 import type { AuthStore } from '../auth/store.js';
 import { getPrismaClient } from '../db/prisma.js';
 import { millimesToTnd } from '../domain/money.js';
 import { withoutNestedRequestVin } from './request-privacy.js';
+
+const sellerOrderQuery = z.object({
+  page: z.coerce.number().int().min(1).max(1_000_000).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  search: z.string().trim().max(120).optional(),
+  sort: z.enum(['newest', 'amount']).default('newest'),
+}).strict();
 
 function respondError(response: import('express').Response, status: number, code: string, message: string) {
   response.status(status).json({ error: { code, message } });
@@ -67,12 +75,22 @@ export function createOrderRouter(config: AppConfig, dependencies: { authStore?:
     const prisma = db();
     if (!prisma) { respondError(response, 503, 'DATABASE_NOT_CONFIGURED', 'Orders are temporarily unavailable.'); return; }
     try {
-      const page = request.query.page === undefined ? 1 : Number(request.query.page);
-      const limit = request.query.limit === undefined ? 20 : Number(request.query.limit);
-      if (!Number.isInteger(page) || page < 1 || page > 1_000_000 || !Number.isInteger(limit) || limit < 1 || limit > 100) { respondError(response, 400, 'VALIDATION_ERROR', 'Pagination values are invalid.'); return; }
-      const where = { sellerId: request.auth!.userId };
+      const parsed = sellerOrderQuery.safeParse(request.query);
+      if (!parsed.success) { respondError(response, 400, 'VALIDATION_ERROR', 'Order filters or pagination values are invalid.'); return; }
+      const { page, limit, search, sort } = parsed.data;
+      const where: Prisma.OrderWhereInput = {
+        sellerId: request.auth!.userId,
+        ...(search ? { OR: [
+          { id: { contains: search, mode: 'insensitive' } },
+          { request: { is: { partName: { contains: search, mode: 'insensitive' } } } },
+          { offer: { is: { OR: [
+            { partName: { contains: search, mode: 'insensitive' } },
+            { brand: { contains: search, mode: 'insensitive' } },
+          ] } } },
+        ] } : {}),
+      };
       const [items, total] = await Promise.all([
-        prisma.order.findMany({ where, orderBy: { createdAt: 'desc' }, skip: (page - 1) * limit, take: limit, include: { request: { select: { id: true, partName: true, location: true, deliveryMethod: true, deliveryPhone: true, governorate: { select: { name: true } } } }, offer: true, client: { select: { id: true, clientProfile: { select: { name: true } } } } } }),
+        prisma.order.findMany({ where, orderBy: sort === 'amount' ? [{ totalMinor: 'desc' }, { id: 'desc' }] : [{ createdAt: 'desc' }, { id: 'desc' }], skip: (page - 1) * limit, take: limit, include: { request: { select: { id: true, partName: true, location: true, deliveryMethod: true, deliveryPhone: true, governorate: { select: { name: true } } } }, offer: true, client: { select: { id: true, clientProfile: { select: { name: true } } } } } }),
         prisma.order.count({ where }),
       ]);
       response.status(200).json({ data: { items: items.map(safeOrder), pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } } });

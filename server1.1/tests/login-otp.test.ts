@@ -33,16 +33,16 @@ function app() {
 describe('password-only normal sign-in', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('establishes a central SSO session after the password succeeds without SMS delivery', async () => {
+  it.each(['CLIENT', 'SELLER'] as const)('records a device sign-in for the %s workspace without SMS delivery', async (role) => {
     const user = {
-      id: 'seller_1',
+      id: `${role.toLowerCase()}_1`,
       isActive: true,
       identityStatus: 'ACTIVE',
       emailVerifiedAt: new Date(),
       phoneVerifiedAt: null,
       phoneNormalized: null,
       credential: { passwordHash: await hashPassword(password) },
-      roles: [{ role: 'SELLER' }],
+      roles: [{ role }],
     };
     prismaMock.user.findFirst.mockResolvedValue(user);
     const ssoCreate = vi.fn().mockResolvedValue({ id: 'sso_1' });
@@ -65,7 +65,7 @@ describe('password-only normal sign-in', () => {
       .send({ identifier: 'seller@example.test', password });
 
     expect(response.status).toBe(200);
-    expect(response.body.data).toEqual({ authenticated: true, roles: ['SELLER'] });
+    expect(response.body.data).toEqual({ authenticated: true, roles: [role] });
     const setCookie = response.headers['set-cookie'];
     const cookies: string[] = Array.isArray(setCookie) ? setCookie : setCookie ? [setCookie] : [];
     const ssoCookie = cookies.find((cookie: string) => cookie.startsWith('talel_sso=')) ?? '';
@@ -76,7 +76,7 @@ describe('password-only normal sign-in', () => {
     expect(cookies.some((cookie: string) => cookie.startsWith('talel_device='))).toBe(true);
     expect(ssoCreate).toHaveBeenCalledOnce();
     expect(ssoCreate.mock.calls[0]?.[0].data).toMatchObject({
-      userId: 'seller_1',
+      userId: user.id,
       tokenHash: hashOpaqueToken(token),
       deviceId: 'device_1',
     });
@@ -87,6 +87,14 @@ describe('password-only normal sign-in', () => {
     expect(tx.auditEvent.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ action: 'LOGIN_SUCCEEDED', details: { result: 'SUCCESS' } }),
     }));
+    const workspace = role === 'CLIENT' ? 'Client' : 'Seller';
+    expect(tx.notification.create).toHaveBeenCalledWith({ data: {
+      userId: user.id,
+      type: 'DEVICE_SIGNED_IN',
+      title: 'New sign-in detected',
+      message: `Your account signed in to the ${workspace} interface on a device. If this was not you, update your password.`,
+      link: role === 'CLIENT' ? '/client/profile' : '/seller/profile',
+    } });
   });
 
   it('rejects the retired login OTP endpoint', async () => {

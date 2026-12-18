@@ -7,6 +7,7 @@ import { formatTndBudgetRange, normalizeTndAmount, validateRequestBudgetRange } 
 import type { Vehicle, PartCondition, DeliveryMethod } from '../../types';
 import { parseOptionalVin, parseRequiredVin } from '../../utils/vehicleVin';
 import { createRequestPhotoLifecycle } from '../../utils/requestPhotoLifecycle';
+import { vehicleMakes } from '../../../../shared/vehicleMakes.ts';
 import { CheckCircle2, ChevronLeft, Upload, Camera, X, FileText, Check } from 'lucide-react';
 
 export const ClientCreateRequest: React.FC = () => {
@@ -380,7 +381,7 @@ export const ClientCreateRequest: React.FC = () => {
                   <div>
                     <label className="label" htmlFor="vehicle-make">Make <span aria-hidden="true">*</span></label>
                     <input id="vehicle-make" type="text" autoComplete="off" maxLength={80} placeholder="e.g. Peugeot" value={customVehicle.brand} onChange={(e) => { setSelectedSavedVehicleId(''); setCustomVehicle({ ...customVehicle, brand: e.target.value }); }} className="input-field" required aria-required="true" list="request-vehicle-brands" />
-                    <datalist id="request-vehicle-brands">{['Peugeot', 'Renault', 'Volkswagen', 'BMW', 'Mercedes-Benz', 'Citroën', 'Toyota', 'Hyundai', 'Kia', 'Dacia', 'Ford', 'Fiat', 'Opel', 'Nissan', 'Audi'].map((brand) => <option key={brand} value={brand} />)}</datalist>
+                    <datalist id="request-vehicle-brands">{vehicleMakes.map((brand) => <option key={brand} value={brand} />)}</datalist>
                   </div>
                   <div>
                     <label className="label" htmlFor="vehicle-model">Model <span aria-hidden="true">*</span></label>

@@ -19,6 +19,19 @@ function targetFor(userId: string, prisma: object, role: 'CLIENT' | 'HOST' = 'CL
 }
 
 describe('support and notification routes', () => {
+  it('filters the notification feed to unread rows when requested', async () => {
+    const findMany = vi.fn(async () => []);
+    const target = targetFor('client_1', { notification: { findMany } });
+    const response = await request(target.app).get('/api/v1/notifications?unread=true').set('Cookie', target.cookie);
+
+    expect(response.status).toBe(200);
+    expect(response.body.data).toEqual([]);
+    expect(findMany).toHaveBeenCalledWith({
+      where: { userId: 'client_1', type: { not: 'MESSAGE_RECEIVED' }, readAt: null },
+      orderBy: { createdAt: 'desc' }, take: 100,
+    });
+  });
+
   it('does not register marketplace conversation or message endpoints', async () => {
     const conversation = { findMany: vi.fn(), findFirst: vi.fn() };
     const message = { findMany: vi.fn(), create: vi.fn() };

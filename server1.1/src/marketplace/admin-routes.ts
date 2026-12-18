@@ -1,21 +1,19 @@
 import { Prisma, PrismaClient } from '@prisma/client';
-import { Router, type RequestHandler } from 'express';
+import { Router } from 'express';
 import { z } from 'zod';
 import type { AppConfig } from '../config/env.js';
 import { requireRole } from '../auth/authorize.js';
 import type { AuthStore } from '../auth/store.js';
 import { getPrismaClient } from '../db/prisma.js';
-import { requireHostStepUp, type HostStepUpScope } from '../auth/host-step-up.js';
 import { canTransitionSellerVerification, type SellerVerificationState } from '../domain/seller-verification.js';
 
 function fail(response: import('express').Response, status: number, code: string, message: string) { response.status(status).json({ error: { code, message } }); }
 function id(request: import('express').Request, key: string) { const value = request.params[key]; return Array.isArray(value) ? value[0] ?? '' : value ?? ''; }
 
-export function createAdminRouter(config: AppConfig, dependencies: { authStore?: AuthStore; prisma?: PrismaClient; hostStepUp?: Partial<Record<HostStepUpScope, RequestHandler>> } = {}) {
+export function createAdminRouter(config: AppConfig, dependencies: { authStore?: AuthStore; prisma?: PrismaClient } = {}) {
   const router = Router();
   const hostOnly = requireRole(config, 'HOST', { ...(dependencies.authStore ? { store: dependencies.authStore } : {}) });
   const db = () => dependencies.prisma ?? (config.DATABASE_URL ? getPrismaClient(config.DATABASE_URL) : null);
-  const hostStepUp = (scope: HostStepUpScope) => dependencies.hostStepUp?.[scope] ?? requireHostStepUp(config, scope, dependencies.prisma);
   const database = (response: import('express').Response) => {
     const prisma = db();
     if (!prisma) fail(response, 503, 'DATABASE_NOT_CONFIGURED', 'Admin services are temporarily unavailable.');
@@ -44,7 +42,7 @@ export function createAdminRouter(config: AppConfig, dependencies: { authStore?:
     } catch (caught) { next(caught); }
   });
 
-  router.post('/admin/sellers/:sellerId/verification', hostOnly, hostStepUp('SELLER_DECISION'), async (request, response, next) => {
+  router.post('/admin/sellers/:sellerId/verification', hostOnly, async (request, response, next) => {
     const parsed = z.object({ status: z.enum(['UNDER_REVIEW', 'APPROVED', 'VERIFIED', 'REJECTED', 'ADDITIONAL_INFORMATION_REQUIRED', 'REVOKED']), reason: z.string().trim().max(1000).optional() }).strict().safeParse(request.body);
     if (!parsed.success || ['REJECTED', 'ADDITIONAL_INFORMATION_REQUIRED', 'REVOKED'].includes(parsed.data.status) && !parsed.data.reason) { fail(response, 400, 'VALIDATION_ERROR', 'Provide a valid verification decision and its reason.'); return; }
     const prisma = database(response); if (!prisma) return;
@@ -78,7 +76,7 @@ export function createAdminRouter(config: AppConfig, dependencies: { authStore?:
     } catch (caught) { next(caught); }
   });
 
-  router.patch('/admin/seller-documents/:documentId/review', hostOnly, hostStepUp('SELLER_DECISION'), async (request, response, next) => {
+  router.patch('/admin/seller-documents/:documentId/review', hostOnly, async (request, response, next) => {
     const parsed = z.object({ status: z.enum(['APPROVED', 'REJECTED']), rejectionReason: z.string().trim().max(1000).optional() }).strict().safeParse(request.body);
     if (!parsed.success || parsed.data.status === 'REJECTED' && !parsed.data.rejectionReason) { fail(response, 400, 'VALIDATION_ERROR', 'Provide a valid document decision and rejection reason.'); return; }
     const prisma = database(response); if (!prisma) return;
@@ -109,7 +107,7 @@ export function createAdminRouter(config: AppConfig, dependencies: { authStore?:
     } catch (caught) { next(caught); }
   });
 
-  router.patch('/admin/sellers/:sellerId/status', hostOnly, hostStepUp('ACCOUNT_STATUS'), async (request, response, next) => {
+  router.patch('/admin/sellers/:sellerId/status', hostOnly, async (request, response, next) => {
     const parsed = z.object({ isActive: z.boolean(), reason: z.string().trim().min(1).max(1000) }).strict().safeParse(request.body);
     if (!parsed.success) { fail(response, 400, 'VALIDATION_ERROR', 'Seller status is invalid.'); return; }
     const prisma = database(response); if (!prisma) return;

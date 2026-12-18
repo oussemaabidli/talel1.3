@@ -6,7 +6,7 @@ import type { Notification } from '../../types';
 import { formatTimeAgo } from '../../utils/helpers';
 import {
   Bell, Check, CheckCheck, Package,
-  FileText, ArrowRight
+  FileText, ArrowRight, ShieldCheck, LogOut
 } from 'lucide-react';
 
 export const SellerNotifications: React.FC = () => {
@@ -43,9 +43,9 @@ export const SellerNotifications: React.FC = () => {
     <div className="max-w-4xl mx-auto space-y-6 pb-16">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold text-navy-900">Supplier Notifications</h1>
+          <h1 className="text-2xl font-extrabold text-navy-900">Seller Notifications</h1>
           <p className="text-sm text-text-secondary">
-            Alerts for incoming matching requests, offer acceptances, and order deadlines.
+            Updates about requests matching your selected vehicle makes, offers, orders, and account sign-in activity.
           </p>
         </div>
 
@@ -78,7 +78,11 @@ export const SellerNotifications: React.FC = () => {
               >
                 <div className="flex items-start gap-3.5 flex-1 min-w-0">
                   <div className="w-9 h-9 rounded-xl bg-surface-tertiary flex items-center justify-center shrink-0 mt-0.5">
-                    {n.type === 'offer_accepted' ? (
+                    {n.type === 'DEVICE_SIGNED_IN' ? (
+                      <ShieldCheck size={16} className="text-blue-600" />
+                    ) : n.type === 'DEVICE_SIGNED_OUT' || n.type === 'DEVICE_SESSION_REVOKED' ? (
+                      <LogOut size={16} className="text-amber-600" />
+                    ) : n.type.toUpperCase() === 'OFFER_ACCEPTED' ? (
                       <Package size={16} className="text-primary" />
                     ) : (
                       <FileText size={16} className="text-accent" />

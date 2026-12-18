@@ -1,6 +1,5 @@
 import { useStore } from '../store/useStore';
 import { clientApiRoutes, clearClientApiGetCache } from '../api/client';
-import { mapOfferSellerTrust } from './offerSellerTrust';
 import { createClientResourceLoader, type ClientResource } from './clientDataLoading';
 import { normalizeTndAmount } from '../../../shared/money.ts';
 
@@ -16,7 +15,7 @@ async function fetchClientResource(resource: ClientResource) {
   if (resource === 'offers') {
     const rows = await clientApiRoutes.offers();
     if (!Array.isArray(rows)) throw new Error('The offers service returned an invalid response.');
-    return rows.map((o: any) => ({ ...o, sellerName: o.seller?.sellerProfile?.name ?? o.seller?.profile?.name ?? 'Seller', sellerShop: o.seller?.sellerProfile?.shopName ?? o.seller?.profile?.shopName ?? 'Seller', ...mapOfferSellerTrust(o.seller?.sellerProfile), sellerAvatar: '', partBrand: o.brand ?? '', referenceNumber: o.referenceNumber ?? '', condition: String(o.condition).toLowerCase(), price: Number(o.price), deliveryCost: Number(o.deliveryFee ?? 0), deliveryTime: o.estimatedDelivery ?? '', availability: 'Available', deliveryMethod: 'delivery', images: [], expiresAt: o.expiresAt ?? '', status: String(o.status).toLowerCase(), request: o.request ? { ...o.request, status: String(o.request.status).toLowerCase(), vehicle: { brand: o.request.vehicleMake ?? '', model: o.request.vehicleModel ?? '', year: o.request.vehicleYear ?? 0, engine: o.request.vehicleEngine ?? '' } } : undefined }));
+    return rows.map((o: any) => ({ ...o, sellerName: o.offerLabel ?? 'Offer', sellerShop: o.offerLabel ?? 'Offer', sellerAvatar: '', partBrand: o.brand ?? '', referenceNumber: o.referenceNumber ?? '', condition: String(o.condition).toLowerCase(), price: Number(o.price), deliveryCost: Number(o.deliveryFee ?? 0), deliveryTime: o.estimatedDelivery ?? '', availability: 'Available', deliveryMethod: 'delivery', images: [], expiresAt: o.expiresAt ?? '', status: String(o.status).toLowerCase(), request: o.request ? { ...o.request, status: String(o.request.status).toLowerCase(), vehicle: { brand: o.request.vehicleMake ?? '', model: o.request.vehicleModel ?? '', year: o.request.vehicleYear ?? 0, engine: o.request.vehicleEngine ?? '' } } : undefined }));
   }
   if (resource === 'orders') {
     const rows = await clientApiRoutes.orders();

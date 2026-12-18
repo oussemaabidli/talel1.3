@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useStore } from '../../store/useStore';
-import { StatusBadge, SearchInput, Rating, VerifiedBadge, Avatar, Tabs, Modal } from '../../components/ui';
+import { StatusBadge, SearchInput, Avatar, Tabs, Modal } from '../../components/ui';
 import { formatCurrency, formatDate } from '../../utils/helpers';
 import type { Offer } from '../../types';
 import { isClientResourcePending } from '../../utils/clientDataLoading';
 import { retryClientResource } from '../../utils/clientDataRuntime';
+import { clientOfferLabel } from '../../utils/clientOfferLabel';
 import {
   Tag, Filter, ArrowUpDown, ArrowRight, ShieldCheck,
   Truck, CheckCircle, Scale, X, AlertCircle
@@ -43,9 +44,8 @@ export const ClientOffers: React.FC = () => {
       if (search) {
         const query = search.toLowerCase();
         const matchPart = o.partName.toLowerCase().includes(query);
-        const matchShop = o.sellerShop.toLowerCase().includes(query);
         const matchBrand = o.partBrand.toLowerCase().includes(query);
-        return matchPart || matchShop || matchBrand;
+        return matchPart || matchBrand;
       }
       return true;
     })
@@ -155,13 +155,9 @@ export const ClientOffers: React.FC = () => {
                   {/* Seller Header */}
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-2.5">
-                      <Avatar name={offer.sellerShop} size="sm" />
+                      <Avatar name={clientOfferLabel(offer, myOffers)} size="sm" />
                       <div>
-                        <div className="flex items-center gap-1">
-                          <p className="text-xs font-bold text-navy-900">{offer.sellerShop}</p>
-                          {offer.sellerVerified && <VerifiedBadge />}
-                        </div>
-                        {offer.sellerRating !== undefined && offer.sellerReviews !== undefined && <Rating rating={offer.sellerRating} reviews={offer.sellerReviews} size={11} />}
+                        <p className="text-xs font-bold text-navy-900">{clientOfferLabel(offer, myOffers)}</p>
                       </div>
                     </div>
                     <StatusBadge status={offer.status} />
@@ -248,7 +244,7 @@ export const ClientOffers: React.FC = () => {
                 {comparingOffers.map((o) => (
                   <th key={o.id} className="py-3 px-3 min-w-[200px] text-navy-900 font-bold">
                     <div className="flex items-center justify-between">
-                      <span>{o.sellerShop}</span>
+                      <span>{clientOfferLabel(o, myOffers)}</span>
                       <button onClick={() => toggleCompare(o)} className="text-text-tertiary hover:text-red-500">
                         <X size={14} />
                       </button>

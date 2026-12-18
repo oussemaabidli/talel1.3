@@ -63,12 +63,14 @@ function mockLogoutTransaction(appCount = 2, ssoCount = 1) {
   const appUpdate = vi.fn().mockResolvedValue({ count: appCount });
   const ssoUpdate = vi.fn().mockResolvedValue({ count: ssoCount });
   const auditCreate = vi.fn().mockResolvedValue({ id: 'audit_1' });
+  const notificationCreate = vi.fn().mockResolvedValue({ id: 'notification_1' });
   prismaMock.$transaction.mockImplementation(async (callback: (tx: unknown) => Promise<unknown>) => callback({
     session: { updateMany: appUpdate },
     ssoSession: { updateMany: ssoUpdate },
     auditEvent: { create: auditCreate },
+    notification: { create: notificationCreate },
   }));
-  return { appUpdate, ssoUpdate, auditCreate };
+  return { appUpdate, ssoUpdate, auditCreate, notificationCreate };
 }
 
 function sellerAuthorizationQuery() {
@@ -89,7 +91,7 @@ describe('central SSO logout and workspace authorization', () => {
 
   it('revokes the active Client identity and its central and workspace sessions', async () => {
     prismaMock.session.findFirst.mockResolvedValue({ userId: 'client_user' });
-    const { appUpdate, ssoUpdate, auditCreate } = mockLogoutTransaction();
+    const { appUpdate, ssoUpdate, auditCreate, notificationCreate } = mockLogoutTransaction();
     const response = await request(app())
       .post('/api/v1/sso/logout?application=CLIENT')
       .set('Cookie', `talel_client_session=${clientToken}; talel_seller_session=${sellerToken}`);
@@ -102,6 +104,25 @@ describe('central SSO logout and workspace authorization', () => {
     expect(appUpdate).toHaveBeenCalledWith({ where: { userId: 'client_user', revokedAt: null }, data: { revokedAt: expect.any(Date) } });
     expect(ssoUpdate).toHaveBeenCalledWith({ where: { userId: 'client_user', revokedAt: null }, data: { revokedAt: expect.any(Date) } });
     expect(auditCreate).toHaveBeenCalledOnce();
+    expect(notificationCreate).toHaveBeenCalledWith({ data: {
+      userId: 'client_user', type: 'DEVICE_SIGNED_OUT', title: 'Device signed out',
+      message: 'You signed out from the Client interface. All active sessions for this account were ended.',
+      link: '/client/profile',
+    } });
+  });
+
+  it('records a Seller device sign-out in the Seller notification feed', async () => {
+    prismaMock.session.findFirst.mockResolvedValue({ userId: 'seller_user' });
+    const { notificationCreate } = mockLogoutTransaction();
+    const response = await request(app()).post('/api/v1/sso/logout?application=SELLER')
+      .set('Cookie', `talel_seller_session=${sellerToken}`);
+
+    expect(response.status).toBe(204);
+    expect(notificationCreate).toHaveBeenCalledWith({ data: {
+      userId: 'seller_user', type: 'DEVICE_SIGNED_OUT', title: 'Device signed out',
+      message: 'You signed out from the Seller interface. All active sessions for this account were ended.',
+      link: '/seller/profile',
+    } });
   });
 
   it('returns 401 from central session lookup after Client logout', async () => {

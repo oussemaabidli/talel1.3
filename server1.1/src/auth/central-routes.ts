@@ -12,7 +12,6 @@ import { createRateLimiter } from './rate-limit.js';
 import { requireAnyRole } from './authorize.js';
 import { PrismaAuthStore } from './store.js';
 import { clearAllAuthenticationCookies, readApplicationSessionToken } from './session.js';
-import { requireHostStepUp, type HostStepUpScope } from './host-step-up.js';
 import { hostEmergencySigningMessage, verifyHostEmergencySignatures } from './host-emergency.js';
 import { closureBlockersChanged, type ClosureBlocker } from './closure.js';
 
@@ -24,8 +23,7 @@ const emailCodeVerifyInput = z.object({ challengeId: z.string().min(1).max(64), 
 const accountEmailVerifyInput = z.union([emailVerifyInput, emailCodeVerifyInput]);
 const passwordResetRequestInput = z.object({ email: z.string().trim().email().max(254) }).strict();
 const passwordResetInput = z.object({ token: z.string().min(32).max(128), password: z.string().min(12).max(128) }).strict();
-const hostStepUpScope = z.enum(['ACCOUNT_STATUS', 'SELLER_DECISION', 'ACCOUNT_CLOSURE', 'ACCOUNT_APPEAL', 'PHONE_RECOVERY']);
-const stepUpInput = z.object({ action: z.enum(['PASSWORD_CHANGE', 'ACCOUNT_CLOSURE', 'CONTACT_CHANGE', 'HOST_ADMIN']), scope: hostStepUpScope.optional(), password: z.string().min(1).max(128) }).strict().refine((value) => value.action !== 'HOST_ADMIN' || Boolean(value.scope));
+const stepUpInput = z.object({ action: z.enum(['PASSWORD_CHANGE', 'ACCOUNT_CLOSURE', 'CONTACT_CHANGE']), password: z.string().min(1).max(128) }).strict();
 const passwordChangeInput = z.object({ challengeId: z.string().min(1), code: z.string().regex(/^\d{6}$/), currentPassword: z.string().min(1).max(128), newPassword: z.string().min(12).max(128) }).strict();
 const contactChangeInput = z.object({ challengeId: z.string().min(1), code: z.string().regex(/^\d{6}$/), password: z.string().min(1).max(128), email: z.string().trim().email().max(254).optional(), phone: z.string().trim().min(8).max(20).optional() }).strict().refine((value) => Boolean(value.email) !== Boolean(value.phone));
 const phoneContactVerifyInput = z.object({ challengeId: z.string().min(1), code: z.string().regex(/^\d{6}$/) }).strict();
@@ -174,7 +172,6 @@ export function createCentralAuthRouter(config: AppConfig) {
   };
   const hostOnly = requireAnyRole(config, ['HOST']);
   const anyWorkspaceRole = requireAnyRole(config, ['CLIENT', 'SELLER', 'HOST']);
-  const hostStepUp = (scope: HostStepUpScope) => requireHostStepUp(config, scope);
   const stepUpUserLimiter = createRateLimiter(5, 60 * 60_000, (request) => request.auth?.userId ?? request.ip ?? 'unknown');
   const phoneVerificationUserLimiter = createRateLimiter(5, 60 * 60_000, (request) => request.auth?.userId ?? request.ip ?? 'unknown');
 
@@ -679,12 +676,23 @@ export function createCentralAuthRouter(config: AppConfig) {
           await tx.device.update({ where: { id: evicted.id }, data: { revokedAt: now } });
           await tx.ssoSession.updateMany({ where: { deviceId: evicted.id, revokedAt: null }, data: { revokedAt: now } });
           await tx.session.updateMany({ where: { deviceId: evicted.id, revokedAt: null }, data: { revokedAt: now } });
-          await tx.notification.create({ data: { userId: user.id, type: 'DEVICE_SESSION_REVOKED', title: 'A device session was signed out', message: 'Your least recently used device session was revoked after a new sign-in.', link: '/account/security' } });
+          await tx.notification.create({ data: { userId: user.id, type: 'DEVICE_SESSION_REVOKED', title: 'A device session was signed out', message: 'Your least recently used device session was ended after a new sign-in.', link: roles[0] === 'CLIENT' ? '/client/profile' : roles[0] === 'SELLER' ? '/seller/profile' : null } });
           await tx.auditEvent.create({ data: { actorId: user.id, action: 'DEVICE_SESSION_EVICTED', entityType: 'Device', entityId: evicted.id } });
         }
         const sso = await tx.ssoSession.create({ data: { userId: user.id, tokenHash: hashOpaqueToken(token), expiresAt, absoluteExpiresAt, deviceId: device.id }, select: { id: true } });
         await tx.auditEvent.create({ data: { actorId: user.id, action: 'LOGIN_SUCCEEDED', entityType: 'AuthenticationAttempt', entityId: user.id, details: { result: 'SUCCESS' }, ipAddress: request.ip, userAgent: request.get('User-Agent'), correlationId: request.get('X-Correlation-Id') } });
         await tx.auditEvent.create({ data: { actorId: user.id, action: 'SSO_SESSION_CREATED', entityType: 'SsoSession', entityId: sso.id, ipAddress: request.ip, userAgent: request.get('User-Agent'), correlationId: request.get('X-Correlation-Id') } });
+        if (roles[0] === 'CLIENT' || roles[0] === 'SELLER') {
+          const workspace = roles[0] === 'CLIENT' ? 'Client' : 'Seller';
+          const profileLink = roles[0] === 'CLIENT' ? '/client/profile' : '/seller/profile';
+          await tx.notification.create({ data: {
+            userId: user.id,
+            type: 'DEVICE_SIGNED_IN',
+            title: 'New sign-in detected',
+            message: `Your account signed in to the ${workspace} interface on a device. If this was not you, update your password.`,
+            link: profileLink,
+          } });
+        }
       }, { isolationLevel: 'Serializable' });
       response.cookie('talel_device', deviceToken, { httpOnly: true, secure: config.NODE_ENV === 'production', sameSite: 'lax', path: '/api/v1', maxAge: config.SESSION_ABSOLUTE_DAYS * 86_400_000 });
       setSsoCookie(response, token, config);
@@ -817,9 +825,8 @@ export function createCentralAuthRouter(config: AppConfig) {
     try {
       const user = await prisma.user.findUnique({ where: { id: request.auth!.userId }, include: { credential: true, roles: true } });
       if (!user || !user.credential || !user.phoneVerifiedAt || !user.phoneNormalized || !await verifyPassword(parsed.data.password, user.credential.passwordHash)) { fail(response, 401, 'REAUTHENTICATION_FAILED', 'Password reauthentication failed.'); return; }
-      if (parsed.data.action === 'HOST_ADMIN' && (user.roles.length !== 1 || user.roles[0]?.role !== 'HOST')) { fail(response, 403, 'ROLE_REQUIRED', 'Host access is required for this verification.'); return; }
       const now = new Date(); const challengeId = createOpaqueToken().slice(0, 24); const code = createOtp();
-      const actionScope = parsed.data.action === 'HOST_ADMIN' ? `HOST_ADMIN:${parsed.data.scope}` : parsed.data.action;
+      const actionScope = parsed.data.action;
       await prisma.$transaction(async (tx) => {
         await tx.authChallenge.create({ data: { id: challengeId, userId: user.id, purpose: 'SENSITIVE_ACTION', actionScope, status: 'CREATED', identifier: user.phoneNormalized!, codeHash: hashOtp(challengeId, code, config.AUTH_CHALLENGE_SECRET!), expiresAt: new Date(now.getTime() + 5 * 60_000), resendWindowStartedAt: now } });
         await queueNotification(tx, config, 'sms', user.phoneNormalized!, 'SENSITIVE_ACTION', { code }, `step-up:${challengeId}`, challengeId);
@@ -1104,7 +1111,7 @@ export function createCentralAuthRouter(config: AppConfig) {
     } catch { fail(response, 503, 'AUTH_UNAVAILABLE', 'Closure requests are unavailable.'); }
   });
 
-  router.post('/host/account-closures/:requestId/review', hostOnly, hostStepUp('ACCOUNT_CLOSURE'), async (request, response) => {
+  router.post('/host/account-closures/:requestId/review', hostOnly, async (request, response) => {
     const parsed = z.object({ decision: z.enum(['APPROVE', 'REJECT']), reason: z.string().trim().min(1).max(1000) }).strict().safeParse(request.body);
     const prisma = db(); if (!parsed.success) { fail(response, 400, 'VALIDATION_ERROR', 'A closure decision and reason are required.'); return; }
     if (!prisma) { fail(response, 503, 'AUTH_UNAVAILABLE', 'Closure review is unavailable.'); return; }
@@ -1140,7 +1147,6 @@ export function createCentralAuthRouter(config: AppConfig) {
         await tx.user.update({ where: { id: user.id }, data: { identityStatus: 'CLOSED', isActive: false, closedAt: now, emailReservedUntil: new Date(now.getTime() + 30 * 86_400_000), phoneReservedUntil: user.phoneNormalized ? new Date(now.getTime() + 30 * 86_400_000) : null } });
         await tx.session.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: now } });
         await tx.ssoSession.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: now } });
-        await tx.inventoryItem.updateMany({ where: { sellerId: user.id, status: 'ACTIVE' }, data: { status: 'ARCHIVED' } });
         await tx.accountClosureRequest.update({ where: { id: closure.id }, data: { status: 'COMPLETED', reason: parsed.data.reason, reviewerId: request.auth!.userId, reviewedAt: now, completedAt: now } });
         await tx.notification.create({ data: { userId: user.id, type: 'ACCOUNT_CLOSED', title: 'Business closure completed', message: 'Host completed the Seller business closure request.', link: null } });
         if (user.emailVerifiedAt && deliveryReady(config, 'email').configured && config.NOTIFICATION_ENCRYPTION_KEY) await queueNotification(tx, config, 'email', user.emailNormalized, 'ACCOUNT_CLOSED', { occurredAt: now.toISOString() }, `seller-account-closed:${closure.id}`);
@@ -1158,11 +1164,11 @@ export function createCentralAuthRouter(config: AppConfig) {
     catch { fail(response, 503, 'AUTH_UNAVAILABLE', 'Recovery requests are unavailable.'); }
   });
 
-  router.post('/host/phone-recoveries/:requestId/review', hostOnly, hostStepUp('PHONE_RECOVERY'), async (request, response) => {
+  router.post('/host/phone-recoveries/:requestId/review', hostOnly, async (request, response) => {
     const parsed = z.object({ decision: z.enum(['APPROVE', 'ADDITIONAL_INFORMATION_REQUIRED', 'REJECT']), reason: z.string().trim().min(1).max(1000) }).strict().safeParse(request.body);
     const prisma = db(); if (!parsed.success) { fail(response, 400, 'VALIDATION_ERROR', 'A recovery decision and reason are required.'); return; }
     if (!prisma) { fail(response, 503, 'AUTH_UNAVAILABLE', 'Recovery review is unavailable.'); return; }
-    if (parsed.data.decision === 'APPROVE' && (!config.AUTH_CHALLENGE_SECRET || !config.NOTIFICATION_ENCRYPTION_KEY || !deliveryReady(config, 'sms').configured || !deliveryReady(config, 'email').configured)) { fail(response, 503, 'DELIVERY_UNAVAILABLE', 'Email and SMS must be configured before approving phone recovery.'); return; }
+    if (parsed.data.decision === 'APPROVE' && (!config.AUTH_CHALLENGE_SECRET || !config.NOTIFICATION_ENCRYPTION_KEY)) { fail(response, 503, 'AUTH_UNAVAILABLE', 'Phone recovery is temporarily unavailable.'); return; }
     const requestId = Array.isArray(request.params.requestId) ? request.params.requestId[0] : request.params.requestId;
     try {
       const now = new Date();
@@ -1243,7 +1249,7 @@ export function createCentralAuthRouter(config: AppConfig) {
     } catch { fail(response, 400, 'APPEAL_VERIFICATION_INVALID', 'The verification request is invalid or expired.'); }
   });
 
-  router.post('/host/account-appeals/:appealId/review', hostOnly, hostStepUp('ACCOUNT_APPEAL'), async (request, response) => {
+  router.post('/host/account-appeals/:appealId/review', hostOnly, async (request, response) => {
     const parsed = z.object({ decision: z.enum(['APPROVED', 'REJECTED']), reason: z.string().trim().min(1).max(1000) }).strict().safeParse(request.body);
     const prisma = db(); if (!parsed.success) { fail(response, 400, 'VALIDATION_ERROR', 'An appeal decision and reason are required.'); return; }
     if (!prisma) { fail(response, 503, 'AUTH_UNAVAILABLE', 'Appeal review is unavailable.'); return; }
@@ -1329,6 +1335,16 @@ export function createCentralAuthRouter(config: AppConfig) {
               correlationId: request.get('X-Correlation-Id'),
             },
           });
+          if (count > 0 && (application === 'CLIENT' || application === 'SELLER')) {
+            const workspace = application === 'CLIENT' ? 'Client' : 'Seller';
+            await tx.notification.create({ data: {
+              userId,
+              type: 'DEVICE_SIGNED_OUT',
+              title: 'Device signed out',
+              message: `You signed out from the ${workspace} interface. All active sessions for this account were ended.`,
+              link: application === 'CLIENT' ? '/client/profile' : '/seller/profile',
+            } });
+          }
         });
       } catch {
         fail(response, 503, 'AUTH_UNAVAILABLE', 'Sign-out is temporarily unavailable.');

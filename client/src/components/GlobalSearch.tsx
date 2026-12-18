@@ -2,6 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import { useStore } from '../store/useStore';
+import { clientOfferLabel } from '../utils/clientOfferLabel';
 
 type SearchItem = { kind: string; title: string; detail: string; to: string; id: string };
 
@@ -22,8 +23,8 @@ export function GlobalSearch() {
     const results: SearchItem[] = [];
     requests.filter((item) => matches(normalized, [item.id, item.partName, item.category, item.vehicle.brand, item.vehicle.model]))
       .slice(0, 3).forEach((item) => results.push({ kind: 'Request', title: item.partName, detail: `Request ${item.id}`, to: `/client/requests/${encodeURIComponent(item.id)}`, id: item.id }));
-    offers.filter((item) => matches(normalized, [item.id, item.partName, item.partBrand, item.sellerShop, item.sellerName]))
-      .slice(0, 2).forEach((item) => results.push({ kind: 'Offer', title: item.partName, detail: item.sellerShop, to: `/client/offers/${encodeURIComponent(item.id)}`, id: item.id }));
+    offers.filter((item) => matches(normalized, [item.id, item.partName, item.partBrand]))
+      .slice(0, 2).forEach((item) => results.push({ kind: 'Offer', title: item.partName, detail: clientOfferLabel(item, offers), to: `/client/offers/${encodeURIComponent(item.id)}`, id: item.id }));
     orders.filter((item) => matches(normalized, [item.id, item.partName, item.sellerShop, item.sellerName]))
       .slice(0, 2).forEach((item) => results.push({ kind: 'Order', title: item.partName, detail: `Order ${item.id}`, to: `/client/orders/${encodeURIComponent(item.id)}`, id: item.id }));
     clientNotifications.filter((item) => matches(normalized, [item.title, item.message]))

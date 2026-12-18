@@ -7,7 +7,7 @@
     "node": ">=20.19.0 <25"
   },
   "scripts": {
-    "dev": "tsx watch src/main.ts",
+    "dev": "node scripts/ensure-prisma-client.mjs && tsx watch src/main.ts",
     "build": "prisma generate && tsc -p tsconfig.build.json",
     "start": "node dist/main.js",
     "test": "vitest run",

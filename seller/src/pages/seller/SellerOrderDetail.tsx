@@ -23,7 +23,8 @@ export const SellerOrderDetail: React.FC = () => {
         const raw = orderResult.data;
         const offer = raw.offer as Record<string, unknown>;
         const request = raw.request as Record<string, unknown>;
-        const mapped: Order = { id: String(raw.id), requestId: String(raw.requestId), offerId: String(raw.offerId), clientId: '', clientName: 'Marketplace customer', sellerId: '', sellerName: '', sellerShop: '', partName: String(offer.partName), partBrand: String(offer.brand), referenceNumber: String(offer.referenceNumber), condition: String(offer.condition).toLowerCase() as Order['condition'], quantity: Number(offer.quantity), price: Number(offer.price), deliveryCost: Number(offer.deliveryFee), totalAmount: Number(raw.total ?? raw.totalAmount), deliveryMethod: String(request.deliveryMethod || 'unknown') as Order['deliveryMethod'], location: String(request.location || ''), deliveryPhone: String(request.deliveryPhone || ''), createdAt: String(raw.createdAt) };
+        const client = raw.client as { clientProfile?: { name?: string | null } | null } | undefined;
+        const mapped: Order = { id: String(raw.id), requestId: String(raw.requestId), offerId: String(raw.offerId), clientId: '', clientName: client?.clientProfile?.name || 'Marketplace customer', sellerId: '', sellerName: '', sellerShop: '', partName: String(offer.partName), partBrand: String(offer.brand), referenceNumber: String(offer.referenceNumber), condition: String(offer.condition).toLowerCase() as Order['condition'], quantity: Number(offer.quantity), price: Number(offer.price), deliveryCost: Number(offer.deliveryFee), totalAmount: Number(raw.total ?? raw.totalAmount), deliveryMethod: String(request.deliveryMethod || 'unknown') as Order['deliveryMethod'], location: String(request.location || ''), deliveryPhone: String(request.deliveryPhone || ''), createdAt: String(raw.createdAt) };
         setOrder(mapped); useStore.setState((state) => ({ orders: [mapped, ...state.orders.filter((item) => item.id !== mapped.id)] })); setLoadError('');
       }).catch((error) => {
         setOrder(null);
@@ -79,7 +80,7 @@ export const SellerOrderDetail: React.FC = () => {
             <div className="grid grid-cols-2 gap-4 text-xs">
               <div>
                 <span className="text-text-tertiary">Customer</span>
-                <p className="font-bold text-navy-900 mt-0.5">Marketplace customer</p>
+                <p className="font-bold text-navy-900 mt-0.5">{order.clientName}</p>
               </div>
               <div>
                 <span className="text-text-tertiary">Destination City</span>

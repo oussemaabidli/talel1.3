@@ -8,6 +8,7 @@ import type { AuthStore } from '../auth/store.js';
 import { getPrismaClient } from '../db/prisma.js';
 import { millimesToTnd, tndToMillimes } from '../domain/money.js';
 import { publicRequestStatus, withoutNestedRequestVin } from './request-privacy.js';
+import { clientOfferLabels } from './offer-privacy.js';
 
 const offerInput = z.object({
   requestId: z.string().trim().min(1).max(80),
@@ -34,6 +35,22 @@ const offerUpdateInput = z.object({
   estimatedDelivery: z.string().trim().max(120).optional(),
   description: z.string().trim().max(5000).optional(),
 }).strict().refine((value) => Object.keys(value).length > 0, 'At least one offer field is required.');
+const sellerRequestQuery = z.object({
+  page: z.coerce.number().int().min(1).max(1_000_000).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  search: z.string().trim().max(120).optional(),
+  category: z.string().trim().min(1).max(160).optional(),
+  vehicleMake: z.string().trim().min(1).max(120).optional(),
+  condition: z.enum(['NEW', 'USED']).optional(),
+}).strict();
+const sellerOffersQuery = z.object({
+  page: z.coerce.number().int().min(1).max(1_000_000).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  search: z.string().trim().max(120).optional(),
+  status: z.enum(['PENDING', 'ACCEPTED', 'REJECTED', 'WITHDRAWN', 'EXPIRED']).optional(),
+  sort: z.enum(['newest', 'price']).default('newest'),
+  requestId: z.string().trim().min(1).max(80).optional(),
+}).strict();
 
 function error(response: import('express').Response, status: number, code: string, message: string) {
   response.status(status).json({ error: { code, message } });
@@ -45,8 +62,16 @@ function offerDto<T extends { unitPriceMinor: bigint; deliveryFeeMinor: bigint }
   return { ...rest, price: millimesToTnd(unitPriceMinor), deliveryFee: millimesToTnd(deliveryFeeMinor) };
 }
 
+function clientOfferDto<T extends { unitPriceMinor: bigint; deliveryFeeMinor: bigint; sellerId?: unknown; seller?: unknown }>(offer: T, offerLabel: string) {
+  const safeOffer = withoutNestedRequestVin(offer);
+  const { unitPriceMinor, deliveryFeeMinor, sellerId, seller, ...publicOffer } = safeOffer;
+  void sellerId;
+  void seller;
+  return { ...publicOffer, offerLabel, price: millimesToTnd(unitPriceMinor), deliveryFee: millimesToTnd(deliveryFeeMinor) };
+}
+
 const sellerRequestSelect = {
-  id: true, partName: true, clientId: true, brand: true, vehicleMake: true, vehicleModel: true,
+  id: true, partName: true, brand: true, vehicleMake: true, vehicleModel: true,
   vehicleEngine: true, vehicleYear: true, oemReference: true, referenceUnavailable: true,
   condition: true, quantity: true, description: true, deliveryMethod: true,
   status: true, createdAt: true, updatedAt: true, registrationPhotoSharedAt: true,
@@ -60,14 +85,16 @@ function sellerRequestDto<T extends {
   minBudgetMinor: bigint | null;
   maxBudgetMinor: bigint | null;
   registrationPhotoSharedAt?: Date | null;
+  clientId?: unknown;
   vin?: unknown;
   location?: unknown;
   status: string;
   images: Array<{ kind: string; [key: string]: unknown }>;
 }>(item: T) {
-  const { vin, location, minBudgetMinor, maxBudgetMinor, registrationPhotoSharedAt, images, status, ...publicRequest } = item;
+  const { vin, location, clientId, minBudgetMinor, maxBudgetMinor, registrationPhotoSharedAt, images, status, ...publicRequest } = item;
   void vin;
   void location;
+  void clientId;
   return {
     ...publicRequest,
     status: publicRequestStatus(status),
@@ -127,25 +154,42 @@ export function createOfferRouter(config: AppConfig, dependencies: { authStore?:
     const prisma = db();
     if (!prisma) { error(response, 503, 'DATABASE_NOT_CONFIGURED', 'Marketplace is temporarily unavailable.'); return; }
     try {
-      const page = request.query.page === undefined ? 1 : Number(request.query.page);
-      const limit = request.query.limit === undefined ? 20 : Number(request.query.limit);
-      if (!Number.isInteger(page) || page < 1 || page > 1_000_000 || !Number.isInteger(limit) || limit < 1 || limit > 100) {
-        error(response, 400, 'VALIDATION_ERROR', 'Pagination values are invalid.'); return;
-      }
+      const parsed = sellerRequestQuery.safeParse(request.query);
+      if (!parsed.success) { error(response, 400, 'VALIDATION_ERROR', 'Request filters or pagination values are invalid.'); return; }
+      const { page, limit, search, category, vehicleMake, condition } = parsed.data;
       const sellerId = request.auth!.userId;
       const where: Prisma.MarketplaceRequestWhereInput = {
         status: { in: ['PUBLISHED', 'OFFERS_RECEIVED'] },
         clientId: { not: sellerId },
         offers: { none: { sellerId, status: 'PENDING' } },
+        ...(category ? { category: { is: { name: { equals: category, mode: 'insensitive' } } } } : {}),
+        ...(vehicleMake ? { vehicleMake: { equals: vehicleMake, mode: 'insensitive' } } : {}),
+        ...(condition ? { condition: { in: [condition, 'EITHER'] } } : {}),
+        ...(search ? { OR: [
+          { partName: { contains: search, mode: 'insensitive' } },
+          { oemReference: { contains: search, mode: 'insensitive' } },
+          { vehicleMake: { contains: search, mode: 'insensitive' } },
+          { vehicleModel: { contains: search, mode: 'insensitive' } },
+          { governorate: { is: { name: { contains: search, mode: 'insensitive' } } } },
+        ] } : {}),
       };
       const [items, total] = await Promise.all([
         prisma.marketplaceRequest.findMany({
-          where, skip: (page - 1) * limit, take: limit, orderBy: { createdAt: 'desc' },
+          where, skip: (page - 1) * limit, take: limit, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           select: sellerRequestSelect,
         }),
         prisma.marketplaceRequest.count({ where }),
       ]);
       response.status(200).json({ data: { items: items.map(sellerRequestDto), pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } } });
+    } catch (caught) { next(caught); }
+  });
+
+  router.get('/seller/request-filter-options', sellerOnly, async (_request, response, next) => {
+    const prisma = db();
+    if (!prisma) { error(response, 503, 'DATABASE_NOT_CONFIGURED', 'Marketplace filters are temporarily unavailable.'); return; }
+    try {
+      const categories = await prisma.category.findMany({ where: { isActive: true }, select: { name: true }, orderBy: { name: 'asc' } });
+      response.status(200).json({ data: { categories: categories.map((category) => category.name) } });
     } catch (caught) { next(caught); }
   });
 
@@ -220,13 +264,32 @@ export function createOfferRouter(config: AppConfig, dependencies: { authStore?:
     if (!prisma) { error(response, 503, 'DATABASE_NOT_CONFIGURED', 'Offers are temporarily unavailable.'); return; }
     try {
       const sellerId = request.auth!.userId;
+      const parsed = sellerOffersQuery.safeParse(request.query);
+      if (!parsed.success) { error(response, 400, 'VALIDATION_ERROR', 'Offer filters or pagination values are invalid.'); return; }
+      const { page, limit, search, status, sort, requestId } = parsed.data;
       await expireOffers(prisma, { sellerId }, now());
-      const rows = await prisma.offer.findMany({
-        where: { sellerId, ...(typeof request.query.requestId === 'string' ? { requestId: request.query.requestId } : {}) },
-        orderBy: { createdAt: 'desc' }, take: 100,
-        include: { request: { select: { id: true, partName: true, status: true, clientId: true } } },
-      });
-      response.status(200).json({ data: rows.map(offerDto) });
+      const where: Prisma.OfferWhereInput = {
+        sellerId,
+        ...(requestId ? { requestId } : {}),
+        ...(status ? { status } : {}),
+        ...(search ? { OR: [
+          { id: { contains: search, mode: 'insensitive' } },
+          { partName: { contains: search, mode: 'insensitive' } },
+          { brand: { contains: search, mode: 'insensitive' } },
+        ] } : {}),
+      };
+      const [rows, total, groupedStatuses] = await Promise.all([
+        prisma.offer.findMany({
+        where,
+        orderBy: sort === 'price' ? [{ unitPriceMinor: 'desc' }, { id: 'desc' }] : [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: (page - 1) * limit, take: limit,
+        include: { request: { select: { id: true, partName: true, status: true, vehicleMake: true, vehicleModel: true } } },
+        }),
+        prisma.offer.count({ where }),
+        prisma.offer.groupBy({ by: ['status'], where: { sellerId, ...(requestId ? { requestId } : {}) }, _count: { _all: true } }),
+      ]);
+      const statusCounts = Object.fromEntries(groupedStatuses.map(({ status: offerStatus, _count }) => [offerStatus, _count._all]));
+      response.status(200).json({ data: rows.map(offerDto), pagination: { page, limit, total, totalPages: Math.ceil(total / limit) }, statusCounts });
     } catch (caught) { next(caught); }
   });
 
@@ -304,11 +367,11 @@ export function createOfferRouter(config: AppConfig, dependencies: { authStore?:
       const rows = await prisma.offer.findMany({
         where: { request: { clientId: request.auth!.userId } }, orderBy: { createdAt: 'desc' }, take: 100,
         include: {
-          seller: { select: { id: true, sellerProfile: { select: { name: true, shopName: true, verificationStatus: true } } } },
           request: { select: { id: true, partName: true, status: true, quantity: true, condition: true } },
         },
       });
-      response.status(200).json({ data: rows.map(offerDto) });
+      const labels = clientOfferLabels(rows);
+      response.status(200).json({ data: rows.map((offer, index) => clientOfferDto(offer, labels[index] ?? 'Offer')) });
     } catch (caught) { next(caught); }
   });
 

@@ -2,7 +2,6 @@ import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { useStore } from './store/useStore';
 import { ToastContainer } from './components/ui';
-import HostStepUpPrompt from './components/HostStepUpPrompt';
 import { AdminLayout } from './layouts/AdminLayout';
 import { HostApiError, hostApi, hydrateHostStore } from './api/host';
 import { API_BASE } from './api/host';
@@ -81,7 +80,6 @@ const App: React.FC = () => {
   return (
     <BrowserRouter>
       <ToastContainer />
-      <HostStepUpPrompt />
       <Suspense fallback={<PageLoader />}>
         {!authReady ? <PageLoader /> : null}
         {authReady && sessionError ? (

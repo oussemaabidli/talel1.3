@@ -3,10 +3,11 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useStore } from '../../store/useStore';
 import { clientApiRoutes } from '../../api/client';
 import { getClientSessionSnapshot, invalidateClientResource, isClientSessionCurrent, markClientResourceChanged } from '../../utils/clientDataRuntime';
-import { StatusBadge, Rating, VerifiedBadge, Avatar, ConfirmModal } from '../../components/ui';
+import { StatusBadge, Avatar, ConfirmModal } from '../../components/ui';
 import { formatCurrency, formatDate } from '../../utils/helpers';
 import { isClientResourcePending } from '../../utils/clientDataLoading';
 import { retryClientResource } from '../../utils/clientDataRuntime';
+import { clientOfferLabel } from '../../utils/clientOfferLabel';
 import {
   ChevronLeft, CheckCircle2, XCircle, ShieldCheck,
   Truck, Clock, Tag, Box, Car, AlertCircle, HelpCircle
@@ -53,6 +54,7 @@ export const ClientOfferDetail: React.FC = () => {
   };
 
   const totalAmount = offer.price * offer.quantity + offer.deliveryCost;
+  const offerLabel = clientOfferLabel(offer, offers);
   const offerExpired = offer.expiresAt ? new Date(offer.expiresAt).getTime() <= Date.now() : false;
   const requestCanSelectOffer = ['published', 'offers_received'].includes(requestStatus ?? '');
   const canSelectOffer = offer.status === 'pending' && !offerExpired && requestCanSelectOffer;
@@ -89,14 +91,9 @@ export const ClientOfferDetail: React.FC = () => {
           {/* Supplier Card */}
           <div className="card p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-3.5">
-              <Avatar name={offer.sellerShop} size="lg" />
+              <Avatar name={offerLabel} size="lg" />
               <div>
-                <div className="flex items-center gap-1.5">
-                  <h2 className="text-base font-bold text-navy-900">{offer.sellerShop}</h2>
-                  {offer.sellerVerified && <VerifiedBadge />}
-                </div>
-                {offer.sellerRating !== undefined && offer.sellerReviews !== undefined && <Rating rating={offer.sellerRating} reviews={offer.sellerReviews} size={14} />}
-                {offer.sellerVerified && <p className="text-xs text-text-secondary mt-1">Verified Marketplace Supplier</p>}
+                <h2 className="text-base font-bold text-navy-900">{offerLabel}</h2>
               </div>
             </div>
 
@@ -230,7 +227,7 @@ export const ClientOfferDetail: React.FC = () => {
         onClose={() => setIsAcceptModalOpen(false)}
         onConfirm={handleConfirmAccept}
         title="Confirm Offer Acceptance"
-        message={`Select this offer from ${offer.sellerShop} for ${formatCurrency(totalAmount)} and create an order record? No payment is processed. Other offers on this request will close.`}
+        message={`Select ${offerLabel} for ${formatCurrency(totalAmount)} and create an order record? No payment is processed. Other offers on this request will close.`}
         confirmText="Select offer"
         variant="primary"
       />

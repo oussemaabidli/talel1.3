@@ -5,13 +5,13 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type {
   UserRole, SparePartRequest, Offer, Order, Transaction,
-  Notification, InventoryItem, Category,
+  Notification, Category,
   ActivityLog, Client, Seller, RequestStatus, OfferStatus
 } from '../types';
 import {
   mockRequests, mockOffers, mockOrders, mockTransactions,
   mockClientNotifications, mockSellerNotifications,
-  mockInventory, mockCategories, mockActivityLogs,
+  mockCategories, mockActivityLogs,
   mockClient, mockSeller, mockClients, mockSellers
 } from '../data/mockData';
 
@@ -64,12 +64,6 @@ interface AppState {
   markNotificationRead: (id: string) => void;
   markAllNotificationsRead: (role: UserRole) => void;
   deleteNotification: (id: string) => void;
-
-  // Inventory
-  inventory: InventoryItem[];
-  addInventoryItem: (item: InventoryItem) => void;
-  updateInventoryItem: (id: string, updates: Partial<InventoryItem>) => void;
-  deleteInventoryItem: (id: string) => void;
 
   // Categories
   categories: Category[];
@@ -308,18 +302,6 @@ export const useStore = create<AppState>()(
       deleteNotification: (id) => set((state) => ({
         clientNotifications: state.clientNotifications.filter(n => n.id !== id),
         sellerNotifications: state.sellerNotifications.filter(n => n.id !== id),
-      })),
-
-      // ---------- Inventory ----------
-      inventory: mockInventory,
-      addInventoryItem: (item) => set((state) => ({
-        inventory: [item, ...state.inventory]
-      })),
-      updateInventoryItem: (id, updates) => set((state) => ({
-        inventory: state.inventory.map(i => i.id === id ? { ...i, ...updates, updatedAt: new Date().toISOString() } : i)
-      })),
-      deleteInventoryItem: (id) => set((state) => ({
-        inventory: state.inventory.filter(i => i.id !== id)
       })),
 
       // ---------- Categories ----------

@@ -2,6 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import { useStore } from '../../store/useStore';
+import { clientOfferLabel } from '../../utils/clientOfferLabel';
 import { retryClientResource } from '../../utils/clientDataRuntime';
 
 type Result = { id: string; label: string; detail: string; to: string };
@@ -27,8 +28,8 @@ export default function ClientSearchResults() {
       },
       {
         title: 'Offers',
-        rows: offers.filter((item) => has(normalized, [item.id, item.partName, item.partBrand, item.sellerShop, item.sellerName]))
-          .map((item) => ({ id: item.id, label: item.partName, detail: `${item.sellerShop} · ${item.status}`, to: `/client/offers/${encodeURIComponent(item.id)}` })),
+        rows: offers.filter((item) => has(normalized, [item.id, item.partName, item.partBrand]))
+          .map((item) => ({ id: item.id, label: item.partName, detail: `${clientOfferLabel(item, offers)} · ${item.status}`, to: `/client/offers/${encodeURIComponent(item.id)}` })),
       },
       {
         title: 'Orders',

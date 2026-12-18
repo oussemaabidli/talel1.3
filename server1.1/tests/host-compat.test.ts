@@ -8,13 +8,12 @@ import { parseConfig } from '../src/config/env.js';
 import { createRequireTrustedOrigin } from '../src/http/middleware/require-origin.js';
 import { createHostCompatRouter } from '../src/marketplace/host-compat-routes.js';
 
-const testHostStepUp = { ACCOUNT_STATUS: (_request: express.Request, _response: express.Response, next: express.NextFunction) => next(), SELLER_DECISION: (_request: express.Request, _response: express.Response, next: express.NextFunction) => next() };
 
 function setup(prisma: object, role: 'HOST' | 'CLIENT' = 'HOST') {
   const config = parseConfig({ NODE_ENV: 'test' }); const token = newSessionToken(); const tokenHash = hashSessionToken(token);
   const user: PublicUserRecord = { id: 'host_1', email: 'host@example.tn', phone: null, isActive: true, roles: [{ role }], clientProfile: null, sellerProfile: null };
   const authStore: AuthStore = { findByEmail: async () => null, createAccount: async () => user, createSession: async () => undefined, findSession: async (hash) => hash === tokenHash ? user : null, revokeSession: async () => undefined };
-  const app = express(); app.use(express.json()); app.use('/api/v1', createRequireTrustedOrigin(config.allowedOrigins), createHostCompatRouter(config, { authStore, prisma: prisma as PrismaClient, hostStepUp: testHostStepUp }));
+  const app = express(); app.use(express.json()); app.use('/api/v1', createRequireTrustedOrigin(config.allowedOrigins), createHostCompatRouter(config, { authStore, prisma: prisma as PrismaClient }));
   return { app, cookie: `talel_${role === 'HOST' ? 'admin' : 'client'}_session=${token}` };
 }
 

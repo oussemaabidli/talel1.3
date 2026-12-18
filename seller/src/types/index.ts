@@ -14,7 +14,7 @@ export type PartCondition = 'new' | 'used' | 'either';
 
 export type DeliveryMethod = 'delivery' | 'pickup' | 'both' | 'unknown';
 
-export type NotificationType = 'offer_received' | 'offer_accepted' | 'offer_rejected' | 'request_published' | 'new_request' | 'system';
+export type NotificationType = 'offer_received' | 'offer_accepted' | 'offer_rejected' | 'request_published' | 'new_request' | 'system' | 'DEVICE_SIGNED_IN' | 'DEVICE_SIGNED_OUT' | 'DEVICE_SESSION_REVOKED';
 
 // ---------- Core Entities ----------
 export interface User {
@@ -71,7 +71,6 @@ export interface Category {
   icon: string;
   description: string;
   isActive: boolean;
-  partCount: number;
 }
 
 export interface SparePartRequest {
@@ -173,25 +172,6 @@ export interface Notification {
   createdAt: string;
 }
 
-export interface InventoryItem {
-  id: string;
-  sellerId: string;
-  partName: string;
-  category: string;
-  brand: string;
-  referenceNumber: string;
-  compatibleVehicles: string[];
-  condition: PartCondition;
-  price: number;
-  quantity: number;
-  warranty: string;
-  images: string[];
-  description: string;
-  isActive: boolean;
-  createdAt: string;
-  updatedAt: string;
-}
-
 export interface ActivityLog {
   id: string;
   userId: string;
@@ -242,18 +222,3 @@ export interface OfferFormData {
   description: string;
   images: string[];
 }
-
-export interface InventoryFormData {
-  partName: string;
-  category: string;
-  brand: string;
-  referenceNumber: string;
-  compatibleVehicles: string[];
-  condition: PartCondition;
-  price: number;
-  quantity: number;
-  warranty: string;
-  images: string[];
-  description: string;
-}
-

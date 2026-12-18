@@ -2,9 +2,10 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useStore } from '../../store/useStore';
 import { api, ApiError } from '../../api/client';
-import { StatusBadge, SearchInput, Tabs } from '../../components/ui';
+import { Pagination, StatusBadge, SearchInput, Tabs } from '../../components/ui';
 import { formatCurrency, formatDate } from '../../utils/helpers';
 import { normalizeTndAmount } from '../../../../shared/money.ts';
+import { buildSellerListUrl, pageRange, type PageState } from '../../utils/seller-list';
 import {
   Tag, Search, ArrowRight, Eye, Clock, CheckCircle2,
   XCircle, ArrowUpDown
@@ -20,21 +21,30 @@ export const SellerOffers: React.FC = () => {
   const [editingOfferId, setEditingOfferId] = useState<string | null>(null);
   const [editPrice, setEditPrice] = useState('');
   const [actionError, setActionError] = useState('');
+  const [search, setSearch] = useState('');
+  const [activeTab, setActiveTab] = useState('all');
+  const [sortBy, setSortBy] = useState<'newest' | 'price'>('newest');
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState<PageState>({ page: 1, limit: 20, total: 0, totalPages: 0 });
+  const [statusCounts, setStatusCounts] = useState<Record<string, number>>({});
 
   const loadOffers = useCallback(async () => {
     setLoading(true);
     try {
-      const result = await api.get<{ data: Array<Record<string, unknown>> }>('/seller/offers');
+      const status = activeTab === 'all' ? undefined : activeTab.toUpperCase();
+      const url = buildSellerListUrl('/seller/offers', page, 20, { search, status, sort: sortBy });
+      const result = await api.get<{ data: Array<Record<string, unknown>>; pagination: PageState; statusCounts: Record<string, number> }>(url);
+      if (page > Math.max(1, result.pagination.totalPages)) { setPage(Math.max(1, result.pagination.totalPages)); return; }
       const requestMap = new Map<string, SparePartRequest>();
       const mapped = result.data.map((raw) => {
         const req = raw.request as Record<string, unknown>;
-        if (req) requestMap.set(String(req.id), { id: String(req.id), clientId: '', clientName: 'Marketplace request', vehicle: { id: '', brand: String(req.vehicleMake || ''), model: String(req.vehicleModel || ''), year: Number(req.vehicleYear || 0), engine: '' }, category: String(req.category), partName: String(req.partName), referenceNumber: req.oemReference ? String(req.oemReference) : undefined, quantity: Number(req.quantity), condition: String(req.condition).toLowerCase() as SparePartRequest['condition'], description: String(req.description), images: [], minBudget: normalizeTndAmount(req.minBudget), maxBudget: normalizeTndAmount(req.maxBudget), deliveryMethod: String(req.deliveryMethod || 'unknown').toLowerCase() as SparePartRequest['deliveryMethod'], location: String(req.location || ''), status: String(req.status).toLowerCase() as SparePartRequest['status'], offersCount: Number((req._count as { offers?: number } | undefined)?.offers || 0), createdAt: String(req.createdAt), updatedAt: String(req.updatedAt) });
+        if (req) requestMap.set(String(req.id), { id: String(req.id), clientId: '', clientName: 'Marketplace request', vehicle: { id: '', brand: String(req.vehicleMake || ''), model: String(req.vehicleModel || ''), year: Number(req.vehicleYear || 0), engine: '' }, category: String(req.category || ''), partName: String(req.partName || ''), referenceNumber: req.oemReference ? String(req.oemReference) : undefined, quantity: Number(req.quantity || 0), condition: String(req.condition || 'EITHER').toLowerCase() as SparePartRequest['condition'], description: String(req.description || ''), images: [], minBudget: normalizeTndAmount(req.minBudget), maxBudget: normalizeTndAmount(req.maxBudget), deliveryMethod: String(req.deliveryMethod || 'unknown').toLowerCase() as SparePartRequest['deliveryMethod'], location: String(req.location || ''), status: String(req.status || 'PUBLISHED').toLowerCase() as SparePartRequest['status'], offersCount: Number((req._count as { offers?: number } | undefined)?.offers || 0), createdAt: String(req.createdAt || ''), updatedAt: String(req.updatedAt || '') });
         return { id: String(raw.id), requestId: String(raw.requestId), sellerId: '', sellerName: '', sellerShop: '', sellerRating: 0, sellerReviews: 0, sellerVerified: true, sellerAvatar: '', partName: String(raw.partName), partBrand: String(raw.brand), referenceNumber: String(raw.referenceNumber), condition: String(raw.condition).toLowerCase() as Offer['condition'], price: Number(raw.price), quantity: Number(raw.quantity), availability: '', warranty: String(raw.warranty), deliveryMethod: 'unknown' as Offer['deliveryMethod'], deliveryCost: Number(raw.deliveryFee), deliveryTime: String(raw.estimatedDelivery), description: String(raw.description), images: [], status: String(raw.status).toLowerCase() as Offer['status'], createdAt: String(raw.createdAt), expiresAt: '' };
       });
-      setOffers(mapped); setRequests([...requestMap.values()]); useStore.setState({ offers: mapped, requests: [...requestMap.values()] }); setError('');
+      setOffers(mapped); setRequests([...requestMap.values()]); setPagination(result.pagination); setStatusCounts(result.statusCounts); useStore.setState({ offers: mapped, requests: [...requestMap.values()] }); setError('');
     } catch (cause) { setError(cause instanceof ApiError ? cause.message : 'Unable to load offers.'); }
     finally { setLoading(false); }
-  }, []);
+  }, [activeTab, page, search, sortBy]);
   useEffect(() => { void loadOffers(); }, [loadOffers]);
 
   const savePrice = async (offerId: string) => {
@@ -63,35 +73,16 @@ export const SellerOffers: React.FC = () => {
     }
   };
 
-  const [search, setSearch] = useState('');
-  const [activeTab, setActiveTab] = useState('all');
-  const [sortBy, setSortBy] = useState<'newest' | 'price'>('newest');
-
-  const myOffers = offers;
-
+  const statusCount = (key: string) => statusCounts[key] ?? 0;
   const tabs = [
-    { id: 'all', label: 'All My Offers', count: myOffers.length },
-    { id: 'pending', label: 'Pending', count: myOffers.filter(o => o.status === 'pending').length },
-    { id: 'accepted', label: 'Accepted', count: myOffers.filter(o => o.status === 'accepted').length },
-    { id: 'rejected', label: 'Rejected', count: myOffers.filter(o => o.status === 'rejected').length },
+    { id: 'all', label: 'All My Offers', count: Object.values(statusCounts).reduce((sum, count) => sum + count, 0) },
+    { id: 'pending', label: 'Pending', count: statusCount('PENDING') },
+    { id: 'accepted', label: 'Accepted', count: statusCount('ACCEPTED') },
+    { id: 'rejected', label: 'Rejected', count: statusCount('REJECTED') },
+    { id: 'withdrawn', label: 'Withdrawn', count: statusCount('WITHDRAWN') },
+    { id: 'expired', label: 'Expired', count: statusCount('EXPIRED') },
   ];
-
-  const filteredOffers = myOffers
-    .filter((o) => {
-      if (activeTab !== 'all' && o.status !== activeTab) return false;
-      if (search) {
-        const q = search.toLowerCase();
-        const matchPart = o.partName.toLowerCase().includes(q);
-        const matchBrand = o.partBrand.toLowerCase().includes(q);
-        const matchId = o.id.toLowerCase().includes(q);
-        return matchPart || matchBrand || matchId;
-      }
-      return true;
-    })
-    .sort((a, b) => {
-      if (sortBy === 'price') return b.price - a.price;
-      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-    });
+  const range = pageRange(pagination);
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-16">
@@ -113,7 +104,7 @@ export const SellerOffers: React.FC = () => {
 
       {/* Tabs */}
       <div className="card p-2">
-        <Tabs tabs={tabs} activeTab={activeTab} onChange={setActiveTab} />
+        <Tabs tabs={tabs} activeTab={activeTab} onChange={(tab) => { setActiveTab(tab); setPage(1); }} />
       </div>
 
       {/* Search & Sort */}
@@ -123,7 +114,7 @@ export const SellerOffers: React.FC = () => {
         <div className="w-full sm:w-80">
           <SearchInput
             value={search}
-            onChange={setSearch}
+            onChange={(value) => { setSearch(value); setPage(1); }}
             placeholder="Search offer ID, part, or brand..."
           />
         </div>
@@ -134,7 +125,7 @@ export const SellerOffers: React.FC = () => {
           </span>
           <select
             value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as any)}
+            onChange={(e) => { setSortBy(e.target.value as 'newest' | 'price'); setPage(1); }}
             className="select-field !py-2 !w-auto text-xs"
           >
             <option value="newest">Most Recent</option>
@@ -147,9 +138,10 @@ export const SellerOffers: React.FC = () => {
       {/* Offers Table */}
       {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}<button className="ml-3 font-semibold underline" onClick={() => void loadOffers()}>Retry</button></div>}
       {actionError && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{actionError}<button className="ml-3 font-semibold underline" onClick={() => setActionError('')}>Dismiss</button></div>}
+      <div className="flex items-center justify-between text-xs text-text-secondary"><span>Showing <strong className="font-bold text-navy-900">{range.first}–{range.last}</strong> of <strong className="font-bold text-navy-900">{pagination.total}</strong> offers</span><span>Page {pagination.page} of {pagination.totalPages || 1}</span></div>
       <section className="card overflow-hidden" aria-labelledby="seller-offers-records">
-        <header className="flex items-end justify-between gap-4 border-b border-border p-5"><div><h2 id="seller-offers-records" className="text-base font-bold text-navy-900">Records &amp; Activity</h2><p className="mt-1 text-xs text-text-secondary">Quotes submitted to buyers and their acceptance status.</p></div><span className="font-mono text-xs text-text-secondary">{filteredOffers.length} OFFERS</span></header>
-        {loading ? <div className="p-12 text-center text-sm text-text-secondary">Loading offers…</div> : filteredOffers.length === 0 ? (
+        <header className="flex items-end justify-between gap-4 border-b border-border p-5"><div><h2 id="seller-offers-records" className="text-base font-bold text-navy-900">Records &amp; Activity</h2><p className="mt-1 text-xs text-text-secondary">Quotes submitted to buyers and their acceptance status.</p></div><span className="font-mono text-xs text-text-secondary">{pagination.total} OFFERS</span></header>
+        {loading ? <div className="p-12 text-center text-sm text-text-secondary">Loading offers…</div> : offers.length === 0 ? (
           <div className="py-16 text-center">
             <Tag size={36} className="text-slate-300 mx-auto mb-2" />
             <h3 className="text-sm font-bold text-navy-900">No offers found</h3>
@@ -168,7 +160,7 @@ export const SellerOffers: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border text-sm">
-                {filteredOffers.map((o) => {
+                {offers.map((o) => {
                   const req = requests.find(r => r.id === o.requestId);
 
                   return (
@@ -223,6 +215,7 @@ export const SellerOffers: React.FC = () => {
           </div>
         )}
       </section>
+      {error === '' && <Pagination currentPage={pagination.page} totalPages={pagination.totalPages} onPageChange={setPage} />}
     </div>
   );
 };

@@ -125,4 +125,18 @@ describe('profile and reference-data routes', () => {
     });
     expect(findUnique).toHaveBeenCalledWith(expect.objectContaining({ include: expect.objectContaining({ user: { select: { email: true, phone: true } } }) }));
   });
+
+  it('saves supported vehicle makes on the seller profile for later matching', async () => {
+    const supportedMakes = ['Peugeot', 'Renault', 'Volkswagen'];
+    const update = vi.fn(async () => ({}));
+    const findUnique = vi.fn(async () => ({ ...sellerUser.sellerProfile, userId: sellerUser.id, supportedMakes }));
+    const transaction = vi.fn(async (callback: (tx: any) => Promise<unknown>) => callback({ sellerProfile: { update, findUnique } }));
+    const target = createSellerTestApp({ $transaction: transaction });
+    const response = await request(target.app).patch('/api/v1/seller/profile')
+      .set('Origin', 'http://localhost:3002').set('Cookie', target.cookie).send({ supportedMakes });
+    expect(response.status).toBe(200);
+    expect(response.body.data.supportedMakes).toEqual(supportedMakes);
+    expect(update).toHaveBeenCalledWith({ where: { userId: sellerUser.id }, data: { supportedMakes } });
+    expect(transaction).toHaveBeenCalledOnce();
+  });
 });

@@ -10,7 +10,6 @@ const trackedUsers: string[] = [];
 const trackedRequests: string[] = [];
 const trackedOffers: string[] = [];
 const trackedOrders: string[] = [];
-const trackedInventory: string[] = [];
 let categoryId = '';
 let prisma: PrismaClient;
 
@@ -45,8 +44,6 @@ describe('PostgreSQL integrity (dedicated server1.1 test database only)', () => 
         await tx.requestEvent.deleteMany({ where: { requestId: { in: trackedRequests } } });
         await tx.requestImage.deleteMany({ where: { requestId: { in: trackedRequests }, clientId: { in: trackedUsers } } });
         await tx.marketplaceRequest.deleteMany({ where: { id: { in: trackedRequests } } });
-        await tx.inventoryEvent.deleteMany({ where: { inventoryItemId: { in: trackedInventory } } });
-        await tx.inventoryItem.deleteMany({ where: { id: { in: trackedInventory } } });
         await tx.idempotencyRecord.deleteMany({ where: { userId: { in: trackedUsers } } });
         await tx.notification.deleteMany({ where: { userId: { in: trackedUsers } } });
         await tx.sellerDocument.deleteMany({ where: { sellerId: { in: trackedUsers } } });
@@ -91,9 +88,8 @@ describe('PostgreSQL integrity (dedicated server1.1 test database only)', () => 
     await expect(prisma.order.create({ data: orderData })).rejects.toMatchObject({ code: 'P2002' });
   });
 
-  it('rejects negative inventory quantities and monetary amounts at the database', async () => {
-    const seller = await createUser('inventory-seller');
-    await expect(prisma.inventoryItem.create({ data: { sellerId: seller.id, partName: 'Invalid stock', sku: `NEG-${suffix}`, brand: 'Test', categoryId, unitPriceMinor: 1n, stockQuantity: -1 } })).rejects.toThrow();
+  it('rejects negative monetary amounts at the database', async () => {
+    const seller = await createUser('money-seller');
     const client = await createUser('money-client');
     const marketplaceRequest = await prisma.marketplaceRequest.create({ data: { clientId: client.id, categoryId, partName: 'Money test' } });
     trackedRequests.push(marketplaceRequest.id);

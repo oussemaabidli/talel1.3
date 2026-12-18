@@ -4,7 +4,8 @@ import { useStore } from '../../store/useStore';
 import { clientApiRoutes } from '../../api/client';
 import { getClientSessionSnapshot, invalidateClientResource, isClientSessionCurrent, markClientResourceChanged, retryClientResource } from '../../utils/clientDataRuntime';
 import { formatTndBudgetRange, normalizeTndAmount, validateRequestBudgetRange } from '../../../../shared/money.ts';
-import { StatusBadge, Rating, VerifiedBadge, Avatar, EmptyState } from '../../components/ui';
+import { StatusBadge, Avatar, EmptyState } from '../../components/ui';
+import { clientOfferLabel } from '../../utils/clientOfferLabel';
 import { formatDate, formatCurrency } from '../../utils/helpers';
 import { isClientResourcePending } from '../../utils/clientDataLoading';
 import { parseRequiredVin } from '../../utils/vehicleVin';
@@ -268,13 +269,9 @@ export const ClientRequestDetail: React.FC = () => {
                   {/* Seller Header */}
                   <div className="flex items-start justify-between gap-3 pb-3 border-b border-border">
                     <div className="flex items-center gap-2.5">
-                      <Avatar name={offer.sellerShop} size="sm" />
+                      <Avatar name={clientOfferLabel(offer, offers)} size="sm" />
                       <div>
-                        <div className="flex items-center gap-1">
-                          <p className="text-xs font-bold text-navy-900">{offer.sellerShop}</p>
-                          {offer.sellerVerified && <VerifiedBadge />}
-                        </div>
-                  {offer.sellerRating !== undefined && offer.sellerReviews !== undefined && <Rating rating={offer.sellerRating} reviews={offer.sellerReviews} size={12} />}
+                        <p className="text-xs font-bold text-navy-900">{clientOfferLabel(offer, offers)}</p>
                       </div>
                     </div>
                     <StatusBadge status={offer.status} />

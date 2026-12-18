@@ -82,7 +82,7 @@ describe('offer acceptance concurrency guard', () => {
     const sellerOfferFindMany = vi.fn(async (_args: any) => [row]);
     const target = appAs('SELLER', 'seller_1', {
       $transaction: (callback: (tx: any) => Promise<unknown>) => callback({ offer: { findMany: vi.fn(async () => []) } }),
-      offer: { findMany: sellerOfferFindMany },
+      offer: { findMany: sellerOfferFindMany, count: vi.fn(async () => 1), groupBy: vi.fn(async () => [{ status: 'PENDING', _count: { _all: 1 } }]) },
     });
     const response = await request(target.app).get('/api/v1/seller/offers').set('Cookie', target.cookie);
     expect(response.status).toBe(200);
@@ -90,6 +90,105 @@ describe('offer acceptance concurrency guard', () => {
     expect(response.body.data[0].request.status).toBe('OFFER_ACCEPTED');
     expect(JSON.stringify(response.body)).not.toContain(privateVin);
     expect(sellerOfferFindMany.mock.calls[0]?.[0]).toMatchObject({ include: { request: { select: expect.not.objectContaining({ vin: true }) } } });
+  });
+
+  it('filters and paginates seller requests using live categories and matching conditions', async () => {
+    const row = {
+      id: 'request_1', clientId: 'client_1', partName: 'Rotor', brand: null, vehicleMake: 'Toyota', vehicleModel: 'Corolla', vehicleEngine: null, vehicleYear: 2021,
+      oemReference: null, referenceUnavailable: true, condition: 'EITHER', quantity: 2, description: '', deliveryMethod: null,
+      status: 'PUBLISHED', createdAt: new Date(), updatedAt: new Date(), registrationPhotoSharedAt: null, minBudgetMinor: null, maxBudgetMinor: null,
+      category: { id: 'category_1', name: 'Brakes' }, governorate: null, images: [], _count: { offers: 0 },
+    };
+    const findMany = vi.fn(async () => [row]);
+    const count = vi.fn(async () => 7);
+    const categoryFindMany = vi.fn(async () => [{ name: 'Brakes' }, { name: 'Body Parts' }]);
+    const target = appAs('SELLER', 'seller_1', { marketplaceRequest: { findMany, count }, category: { findMany: categoryFindMany } });
+
+    const response = await request(target.app).get('/api/v1/seller/requests?page=2&limit=5&search=Toyota&category=Brakes&vehicleMake=Toyota&condition=USED').set('Cookie', target.cookie);
+    const options = await request(target.app).get('/api/v1/seller/request-filter-options').set('Cookie', target.cookie);
+
+    expect(response.status).toBe(200);
+    expect(response.body.data.pagination).toEqual({ page: 2, limit: 5, total: 7, totalPages: 2 });
+    expect(response.body.data.items).toHaveLength(1);
+    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ skip: 5, take: 5, where: expect.objectContaining({
+      category: { is: { name: { equals: 'Brakes', mode: 'insensitive' } } }, vehicleMake: { equals: 'Toyota', mode: 'insensitive' }, condition: { in: ['USED', 'EITHER'] },
+      OR: expect.arrayContaining([expect.objectContaining({ vehicleMake: { contains: 'Toyota', mode: 'insensitive' } })]),
+    }) }));
+    expect(options.status).toBe(200);
+    expect(options.body.data.categories).toEqual(['Brakes', 'Body Parts']);
+    expect(categoryFindMany).toHaveBeenCalledWith({ where: { isActive: true }, select: { name: true }, orderBy: { name: 'asc' } });
+  });
+
+  it('walks request pages without duplicate or missing records when creation times tie', async () => {
+    const ordered = Array.from({ length: 45 }, (_, index) => ({
+      id: `request_${String(index).padStart(2, '0')}`, clientId: 'client_1', partName: `Part ${index}`, brand: null, vehicleMake: 'Toyota', vehicleModel: 'Corolla', vehicleEngine: null, vehicleYear: 2021,
+      oemReference: null, referenceUnavailable: true, condition: 'NEW', quantity: 1, description: '', deliveryMethod: null,
+      status: 'PUBLISHED', createdAt: new Date('2026-12-01T00:00:00.000Z'), updatedAt: new Date('2026-12-01T00:00:00.000Z'), registrationPhotoSharedAt: null, minBudgetMinor: null, maxBudgetMinor: null,
+      category: { id: 'category_1', name: 'Brakes' }, governorate: null, images: [], _count: { offers: 0 },
+    })).reverse();
+    const findMany = vi.fn(async ({ skip = 0, take = 20 }: { skip?: number; take?: number }) => ordered.slice(skip, skip + take));
+    const target = appAs('SELLER', 'seller_1', { marketplaceRequest: { findMany, count: vi.fn(async () => ordered.length) } });
+    const pages = await Promise.all([1, 2, 3].map((page) => request(target.app).get(`/api/v1/seller/requests?page=${page}&limit=20`).set('Cookie', target.cookie)));
+    const ids = pages.flatMap((page) => page.body.data.items.map((item: { id: string }) => item.id));
+    expect(pages.every((page) => page.status === 200)).toBe(true);
+    expect(new Set(ids).size).toBe(45);
+    expect(ids.sort()).toEqual(Array.from({ length: 45 }, (_, index) => `request_${String(index).padStart(2, '0')}`));
+    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] }));
+  });
+
+  it.each([
+    ['quantity below', 'NEW', 1, 'NEW'],
+    ['quantity above', 'NEW', 3, 'NEW'],
+    ['incompatible condition', 'NEW', 2, 'USED'],
+  ])('rejects an offer with %s at the API boundary', async (_label, requestedCondition, offeredQuantity, offeredCondition) => {
+    const create = vi.fn();
+    const tx = {
+      sellerProfile: { findUnique: vi.fn(async () => ({ verificationStatus: 'VERIFIED' })) },
+      marketplaceRequest: { findUnique: vi.fn(async () => ({ id: 'request_1', clientId: 'client_1', status: 'PUBLISHED', quantity: 2, condition: requestedCondition, partName: 'Rotor' })) },
+      offer: { findMany: vi.fn(async () => []), create, updateMany: vi.fn() },
+    };
+    const target = appAs('SELLER', 'seller_1', { $transaction: (callback: (tx: any) => Promise<unknown>) => callback(tx) });
+    const response = await request(target.app).post('/api/v1/seller/offers').set('Origin', 'http://localhost:3001').set('Cookie', target.cookie)
+      .send({ requestId: 'request_1', partName: 'Rotor', condition: offeredCondition, price: '10.000', quantity: offeredQuantity });
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('OFFER_MISMATCH');
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['specific request accepts either offer', 'NEW', 'EITHER'],
+    ['either request accepts a specific offer', 'EITHER', 'USED'],
+  ])('accepts compatible condition semantics when %s', async (_label, requestedCondition, offeredCondition) => {
+    const created = { id: 'offer_1', sellerId: 'seller_1', requestId: 'request_1', partName: 'Rotor', condition: offeredCondition, unitPriceMinor: 10000n, deliveryFeeMinor: 0n, quantity: 2, status: 'PENDING', expiresAt: new Date(), request: { id: 'request_1', partName: 'Rotor', status: 'PUBLISHED' } };
+    const tx = {
+      sellerProfile: { findUnique: vi.fn(async () => ({ verificationStatus: 'VERIFIED' })) },
+      marketplaceRequest: { findUnique: vi.fn(async () => ({ id: 'request_1', clientId: 'client_1', status: 'PUBLISHED', quantity: 2, condition: requestedCondition, partName: 'Rotor' })), updateMany: vi.fn(async () => ({ count: 1 })) },
+      offer: { findMany: vi.fn(async () => []), create: vi.fn(async () => created), updateMany: vi.fn() },
+      offerEvent: { create: vi.fn(async () => ({})) }, notification: { create: vi.fn(async () => ({})) },
+    };
+    const target = appAs('SELLER', 'seller_1', { $transaction: (callback: (tx: any) => Promise<unknown>) => callback(tx) });
+    const response = await request(target.app).post('/api/v1/seller/offers').set('Origin', 'http://localhost:3001').set('Cookie', target.cookie)
+      .send({ requestId: 'request_1', partName: 'Rotor', condition: offeredCondition, price: '10.000', quantity: 2 });
+    expect(response.status).toBe(201);
+    expect(tx.offer.create).toHaveBeenCalledOnce();
+  });
+
+  it('filters and paginates seller offers on the API while returning full status totals', async () => {
+    const findMany = vi.fn(async () => []);
+    const count = vi.fn(async () => 6);
+    const groupBy = vi.fn(async () => [{ status: 'PENDING', _count: { _all: 4 } }, { status: 'ACCEPTED', _count: { _all: 2 } }]);
+    const target = appAs('SELLER', 'seller_1', {
+      $transaction: (callback: (tx: any) => Promise<unknown>) => callback({ offer: { findMany: vi.fn(async () => []) } }),
+      offer: { findMany, count, groupBy },
+    });
+    const response = await request(target.app).get('/api/v1/seller/offers?page=2&limit=3&search=rotor&status=PENDING&sort=price').set('Cookie', target.cookie);
+    expect(response.status).toBe(200);
+    expect(response.body.data).toEqual([]);
+    expect(response.body.pagination).toEqual({ page: 2, limit: 3, total: 6, totalPages: 2 });
+    expect(response.body.statusCounts).toEqual({ PENDING: 4, ACCEPTED: 2 });
+    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ skip: 3, take: 3, orderBy: [{ unitPriceMinor: 'desc' }, { id: 'desc' }], where: expect.objectContaining({ sellerId: 'seller_1', status: 'PENDING' }) }));
+    expect(count).toHaveBeenCalledWith({ where: expect.objectContaining({ status: 'PENDING', sellerId: 'seller_1' }) });
+    expect(groupBy).toHaveBeenCalledWith(expect.objectContaining({ where: { sellerId: 'seller_1' } }));
   });
 
   it('returns a conflict and aborts the transaction when the request state loses a race', async () => {

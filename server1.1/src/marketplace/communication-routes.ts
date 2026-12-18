@@ -35,7 +35,8 @@ export function createCommunicationRouter(config: AppConfig, dependencies: { aut
     const prisma = db();
     if (!prisma) { fail(response, 503, 'DATABASE_NOT_CONFIGURED', 'Notifications are temporarily unavailable.'); return; }
     try {
-      const rows = await prisma.notification.findMany({ where: { userId: request.auth!.userId, type: { not: 'MESSAGE_RECEIVED' } }, orderBy: { createdAt: 'desc' }, take: 100 });
+      const unreadOnly = request.query.unread === 'true';
+      const rows = await prisma.notification.findMany({ where: { userId: request.auth!.userId, type: { not: 'MESSAGE_RECEIVED' }, ...(unreadOnly ? { readAt: null } : {}) }, orderBy: { createdAt: 'desc' }, take: 100 });
       response.status(200).json({ data: rows.map((row) => ({ ...row, isRead: row.readAt !== null })) });
     } catch (caught) { next(caught); }
   });

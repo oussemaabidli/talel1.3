@@ -34,8 +34,6 @@ CREATE UNIQUE INDEX "Offer_one_pending_per_seller_request_key" ON "Offer" ("sell
 ALTER TABLE "Order" ADD CONSTRAINT "Order_total_nonnegative_check" CHECK ("totalMinor" >= 0);
 ALTER TABLE "Order" ADD CONSTRAINT "Order_currency_tnd_check" CHECK ("currency" = 'TND');
 CREATE UNIQUE INDEX "Order_one_active_per_request_key" ON "Order" ("requestId") WHERE "status" <> 'CANCELLED';
-ALTER TABLE "InventoryItem" ADD CONSTRAINT "InventoryItem_quantities_nonnegative_check" CHECK ("stockQuantity" >= 0 AND "minimumStock" >= 0);
-ALTER TABLE "InventoryItem" ADD CONSTRAINT "InventoryItem_price_nonnegative_check" CHECK ("unitPriceMinor" >= 0);
 ALTER TABLE "Conversation" ADD CONSTRAINT "Conversation_context_check" CHECK (
   ("type" = 'SUPPORT' AND "requestId" IS NULL AND "orderId" IS NULL)
   OR ("type" = 'MARKETPLACE' AND ("requestId" IS NOT NULL OR "orderId" IS NOT NULL))

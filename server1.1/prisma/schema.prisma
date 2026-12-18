@@ -91,11 +91,6 @@ enum SupportStatus {
   CLOSED
 }
 
-enum InventoryStatus {
-  ACTIVE
-  ARCHIVED
-}
-
 enum IdentityStatus {
   PENDING_VERIFICATION
   ACTIVE
@@ -210,12 +205,10 @@ model User {
   auditEvents    AuditEvent[]           @relation("AuditActor")
   settingsEdited PlatformSetting[]     @relation("SettingEditor")
   idempotency    IdempotencyRecord[]
-  inventoryItems InventoryItem[]       @relation("InventorySeller")
   supportCases   SupportCase[]
   verificationActions SellerVerificationEvent[]
   requestActions RequestEvent[]
   offerActions   OfferEvent[]
-  inventoryActions InventoryEvent[]
   closureRequests AccountClosureRequest[] @relation("ClosureOwner")
   reviewedClosures AccountClosureRequest[] @relation("ClosureReviewer")
   appeals AccountAppeal[] @relation("AppealOwner")
@@ -592,7 +585,6 @@ model Category {
   updatedAt   DateTime         @updatedAt
   requests    MarketplaceRequest[]
   sellers     SellerCategory[]
-  inventoryItems InventoryItem[]
 
   @@index([isActive, name])
 }
@@ -773,46 +765,6 @@ model OrderEvent {
   actor     User?       @relation("OrderEventActor", fields: [actorId], references: [id], onDelete: Restrict)
 
   @@index([orderId, createdAt])
-}
-
-model InventoryItem {
-  id                 String        @id @default(cuid())
-  sellerId           String
-  partName           String
-  sku                String
-  oemReference       String?
-  brand              String
-  categoryId         String
-  description        String        @default("")
-  compatibleVehicles String[]      @default([])
-  condition          PartCondition @default(NEW)
-  unitPriceMinor     BigInt
-  stockQuantity      Int           @default(0)
-  minimumStock       Int           @default(0)
-  warranty           String        @default("")
-  status             InventoryStatus @default(ACTIVE)
-  createdAt          DateTime      @default(now())
-  updatedAt          DateTime      @updatedAt
-  seller             User          @relation("InventorySeller", fields: [sellerId], references: [id], onDelete: Restrict)
-  category           Category      @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  stockEvents        InventoryEvent[]
-
-  @@unique([sellerId, sku])
-  @@index([sellerId, categoryId, status])
-  @@index([partName, brand, oemReference])
-}
-
-model InventoryEvent {
-  id             String   @id @default(cuid())
-  inventoryItemId String
-  actorId        String?
-  quantityDelta  Int
-  reason         String
-  createdAt      DateTime @default(now())
-  item           InventoryItem @relation(fields: [inventoryItemId], references: [id], onDelete: Restrict)
-  actor          User?    @relation(fields: [actorId], references: [id], onDelete: Restrict)
-
-  @@index([inventoryItemId, createdAt])
 }
 
 model Conversation {

@@ -44,7 +44,7 @@ const sellerProfileSchema = z.object({
   locationType: optionalText(100),
   experienceYears: z.number().int().min(0).max(100).nullable().optional(),
   businessHours: optionalText(500),
-  supportedMakes: z.array(z.string().trim().min(1).max(80)).max(50).optional(),
+  supportedMakes: z.array(z.string().trim().min(1).max(80)).max(200).refine((makes) => new Set(makes).size === makes.length, 'Supported makes must be unique.').optional(),
   specialties: z.array(z.string().trim().min(1).max(120)).max(50).optional(),
   paymentTerms: z.array(z.string().trim().min(1).max(120)).max(30).optional(),
   description: text(5000).optional(),

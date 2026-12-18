@@ -25,8 +25,14 @@ describe('database schema artifacts', () => {
       'CREATE TABLE "Order"',
       'CREATE TABLE "IdempotencyRecord"',
       'Order_one_active_per_request_key',
-      'InventoryItem_quantities_nonnegative_check',
       'Order_total_nonnegative_check',
     ]) expect(sql).toContain(required);
+  });
+
+  it('removes Seller part-stock tables and enum in a forward migration', () => {
+    const migration = readFileSync(resolve(root, 'prisma/migrations/20261217100000_remove_seller_inventory/migration.sql'), 'utf8');
+    expect(migration).toContain('DROP TABLE IF EXISTS "InventoryEvent"');
+    expect(migration).toContain('DROP TABLE IF EXISTS "InventoryItem"');
+    expect(migration).toContain('DROP TYPE IF EXISTS "InventoryStatus"');
   });
 });

@@ -1,11 +1,10 @@
 import { Prisma, PrismaClient, UserRole } from '@prisma/client';
-import { Router, type RequestHandler } from 'express';
+import { Router } from 'express';
 import { z } from 'zod';
 import type { AppConfig } from '../config/env.js';
 import { requireRole } from '../auth/authorize.js';
 import type { AuthStore } from '../auth/store.js';
 import { getPrismaClient } from '../db/prisma.js';
-import { requireHostStepUp, type HostStepUpScope } from '../auth/host-step-up.js';
 import { canTransitionSellerVerification, canonicalSellerVerificationState, type SellerVerificationState } from '../domain/seller-verification.js';
 import { millimesToTnd } from '../domain/money.js';
 import { createHash } from 'node:crypto';
@@ -15,11 +14,10 @@ function fail(response: import('express').Response, status: number, code: string
 function id(request: import('express').Request, key: string) { const value = request.params[key]; return Array.isArray(value) ? value[0] ?? '' : value ?? ''; }
 const pageSchema = z.object({ page: z.coerce.number().int().min(1).max(1_000_000).default(1), limit: z.coerce.number().int().min(1).max(100).default(50) });
 
-export function createHostCompatRouter(config: AppConfig, dependencies: { authStore?: AuthStore; prisma?: PrismaClient; hostStepUp?: Partial<Record<HostStepUpScope, RequestHandler>> } = {}) {
+export function createHostCompatRouter(config: AppConfig, dependencies: { authStore?: AuthStore; prisma?: PrismaClient } = {}) {
   const router = Router();
   const hostOnly = requireRole(config, 'HOST', { ...(dependencies.authStore ? { store: dependencies.authStore } : {}) });
   const db = () => dependencies.prisma ?? (config.DATABASE_URL ? getPrismaClient(config.DATABASE_URL) : null);
-  const hostStepUp = (scope: HostStepUpScope) => dependencies.hostStepUp?.[scope] ?? requireHostStepUp(config, scope, dependencies.prisma);
   const database = (response: import('express').Response) => { const prisma = db(); if (!prisma) fail(response, 503, 'DATABASE_NOT_CONFIGURED', 'Host services are temporarily unavailable.'); return prisma; };
 
   router.get('/host/dashboard', hostOnly, async (_request, response, next) => {
@@ -91,7 +89,7 @@ export function createHostCompatRouter(config: AppConfig, dependencies: { authSt
     } catch (caught) { next(caught); }
   });
 
-  router.patch('/host/users/:userId/status', hostOnly, hostStepUp('ACCOUNT_STATUS'), async (request, response, next) => {
+  router.patch('/host/users/:userId/status', hostOnly, async (request, response, next) => {
     const parsed = z.object({ isActive: z.boolean(), reason: z.string().trim().min(1).max(1000) }).strict().safeParse(request.body); const prisma = database(response); if (!prisma) return;
     if (!parsed.success) { fail(response, 400, 'VALIDATION_ERROR', 'User status is invalid.'); return; }
     const userId = id(request, 'userId');
@@ -128,7 +126,7 @@ export function createHostCompatRouter(config: AppConfig, dependencies: { authSt
     } catch (caught) { next(caught); }
   });
 
-  router.patch('/host/sellers/:sellerId/verification', hostOnly, hostStepUp('SELLER_DECISION'), async (request, response, next) => {
+  router.patch('/host/sellers/:sellerId/verification', hostOnly, async (request, response, next) => {
     const parsed = z.object({ status: z.enum(['under_review', 'approved', 'verified', 'rejected', 'additional_information_required', 'revoked']), rejectionReason: z.string().trim().max(1000).optional() }).strict().safeParse(request.body);
     const prisma = database(response); if (!prisma) return;
     if (!parsed.success || ['rejected', 'additional_information_required', 'revoked'].includes(parsed.data.status) && !parsed.data.rejectionReason) { fail(response, 400, 'VALIDATION_ERROR', 'Provide a valid seller decision and its reason.'); return; }
@@ -185,7 +183,7 @@ export function createHostCompatRouter(config: AppConfig, dependencies: { authSt
     } catch (caught) { next(caught); }
   });
 
-  router.patch('/host/sellers/:sellerId/documents/:documentId/review', hostOnly, hostStepUp('SELLER_DECISION'), async (request, response, next) => {
+  router.patch('/host/sellers/:sellerId/documents/:documentId/review', hostOnly, async (request, response, next) => {
     const parsed = z.object({ status: z.enum(['approved', 'rejected']), rejectionReason: z.string().trim().max(1000).optional() }).strict().safeParse(request.body);
     const prisma = database(response); if (!prisma) return;
     if (!parsed.success || (parsed.data.status === 'rejected' && !parsed.data.rejectionReason)) { fail(response, 400, 'VALIDATION_ERROR', 'Provide a valid document decision and rejection reason.'); return; }
@@ -264,7 +262,7 @@ export function createHostCompatRouter(config: AppConfig, dependencies: { authSt
 
   router.get('/host/categories', hostOnly, async (_request, response, next) => {
     const prisma = database(response); if (!prisma) return;
-    try { const rows = await prisma.category.findMany({ orderBy: { name: 'asc' }, include: { _count: { select: { requests: true, inventoryItems: true } } } }); response.status(200).json({ data: rows.map(({ _count, ...row }) => ({ ...row, partCount: _count.inventoryItems })) }); }
+    try { const rows = await prisma.category.findMany({ orderBy: { name: 'asc' } }); response.status(200).json({ data: rows }); }
     catch (caught) { next(caught); }
   });
 
@@ -279,7 +277,7 @@ export function createHostCompatRouter(config: AppConfig, dependencies: { authSt
         await tx.auditEvent.create({ data: { actorId: request.auth!.userId, action: 'CATEGORY_CREATED', entityType: 'Category', entityId: created.id } });
         return created;
       });
-      response.status(201).json({ data: { ...category, partCount: 0 } });
+      response.status(201).json({ data: category });
     } catch (caught) {
       if (caught instanceof Prisma.PrismaClientKnownRequestError && caught.code === 'P2002') { fail(response, 409, 'CATEGORY_NAME_EXISTS', 'A category with this name already exists.'); return; }
       next(caught);

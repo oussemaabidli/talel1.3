@@ -13,55 +13,14 @@ export class HostApiError extends Error {
   constructor(message: string, status: number) { super(message); this.status = status; }
 }
 
-export type HostStepUpScope = 'ACCOUNT_STATUS' | 'SELLER_DECISION' | 'ACCOUNT_CLOSURE' | 'ACCOUNT_APPEAL' | 'PHONE_RECOVERY';
-export type HostStepUpProof = { code: string; challengeId: string };
-type HostStepUpHandler = (scope: HostStepUpScope, issueChallenge: (password: string) => Promise<string>) => Promise<HostStepUpProof>;
-let hostStepUpHandler: HostStepUpHandler | null = null;
-
-export function registerHostStepUpHandler(handler: HostStepUpHandler) {
-  hostStepUpHandler = handler;
-  return () => { if (hostStepUpHandler === handler) hostStepUpHandler = null; };
-}
-
-async function issueHostStepUpChallenge(scope: HostStepUpScope, password: string) {
-  const response = await fetch(`${API_BASE}/account/step-up/challenge`, {
-    method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action: 'HOST_ADMIN', scope, password }),
-  });
-  const body = await response.json().catch(() => null);
-  if (!response.ok) throw new HostApiError(body?.error?.message ?? 'Host verification could not be started.', response.status);
-  const challengeId = body?.data?.challengeId;
-  if (typeof challengeId !== 'string' || !challengeId) throw new HostApiError('Host verification could not be started.', 502);
-  return challengeId;
-}
-
-async function satisfyHostStepUp(scope: HostStepUpScope): Promise<HostStepUpProof> {
-  if (!hostStepUpHandler) throw new HostApiError('Host verification is unavailable. Reload the Admin workspace and try again.', 428);
-  return hostStepUpHandler(scope, (password) => issueHostStepUpChallenge(scope, password));
-}
-
 export async function hostApi<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (!headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
   const response = await fetch(`${API_BASE}${path}`, { ...init, credentials: 'include', headers });
   if (response.status === 204) return undefined as T;
-  let body = await response.json().catch(() => null);
-  if (response.status === 428 && body?.error?.code === 'STEP_UP_REQUIRED' && isHostStepUpScope(body.error.scope)) {
-    const proof = await satisfyHostStepUp(body.error.scope);
-    headers.set('X-Talel-Step-Up-Challenge', proof.challengeId);
-    headers.set('X-Talel-Step-Up-Code', proof.code);
-    const retried = await fetch(`${API_BASE}${path}`, { ...init, credentials: 'include', headers });
-    if (retried.status === 204) return undefined as T;
-    body = await retried.json().catch(() => null);
-    if (!retried.ok) throw new HostApiError(body?.error?.message ?? 'Host API request failed.', retried.status);
-    return body?.data as T;
-  }
+  const body = await response.json().catch(() => null);
   if (!response.ok) throw new HostApiError(body?.error?.message ?? 'Host API request failed.', response.status);
   return body?.data as T;
-}
-
-function isHostStepUpScope(value: unknown): value is HostStepUpScope {
-  return value === 'ACCOUNT_STATUS' || value === 'SELLER_DECISION' || value === 'ACCOUNT_CLOSURE' || value === 'ACCOUNT_APPEAL' || value === 'PHONE_RECOVERY';
 }
 
 export async function hydrateHostStore() {

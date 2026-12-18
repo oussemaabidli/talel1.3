@@ -16,7 +16,7 @@ const navItems = [
   { to: '/seller/requests', icon: FileText, label: 'Requests' },
   { to: '/seller/offers', icon: Tag, label: 'Offers' },
   { to: '/seller/orders', icon: Package, label: 'Orders' },
-  { to: '/seller/inventory', icon: Box, label: 'Inventory' },
+  { to: '/seller/inventory', icon: Box, label: 'Vehicle Makes' },
   { to: '/seller/profile', icon: Store, label: 'Shop' },
 ];
 
