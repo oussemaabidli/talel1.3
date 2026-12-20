@@ -27,11 +27,7 @@ const stepUpInput = z.object({ action: z.enum(['PASSWORD_CHANGE', 'ACCOUNT_CLOSU
 const passwordChangeInput = z.object({ challengeId: z.string().min(1), code: z.string().regex(/^\d{6}$/), currentPassword: z.string().min(1).max(128), newPassword: z.string().min(12).max(128) }).strict();
 const contactChangeInput = z.object({ challengeId: z.string().min(1), code: z.string().regex(/^\d{6}$/), password: z.string().min(1).max(128), email: z.string().trim().email().max(254).optional(), phone: z.string().trim().min(8).max(20).optional() }).strict().refine((value) => Boolean(value.email) !== Boolean(value.phone));
 const phoneContactVerifyInput = z.object({ challengeId: z.string().min(1), code: z.string().regex(/^\d{6}$/) }).strict();
-const lostPhoneRequestInput = z.object({ email: z.string().trim().email().max(254), password: z.string().min(1).max(128), newPhone: z.string().trim().min(8).max(20), evidenceSummary: z.string().trim().min(20).max(2000) }).strict();
-const lostPhoneCompleteInput = z.object({ token: z.string().min(32).max(128), code: z.string().regex(/^\d{6}$/) }).strict();
 const closureInput = z.object({ challengeId: z.string().min(1), code: z.string().regex(/^\d{6}$/), password: z.string().min(1).max(128), reason: z.string().trim().max(1000).optional() }).strict();
-const appealRequestInput = z.object({ identifier: z.string().trim().min(3).max(254), password: z.string().min(1).max(128) }).strict();
-const appealSubmitInput = z.object({ challengeId: z.string().min(1), code: z.string().regex(/^\d{6}$/), reason: z.string().trim().min(10).max(2000) }).strict();
 const hostEmergencyChallengeInput = z.object({}).strict();
 const hostEmergencyCompleteInput = z.object({
   challengeId: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
@@ -254,7 +250,6 @@ export function createCentralAuthRouter(config: AppConfig) {
         await tx.device.updateMany({ where: { userId: challenge.userId, revokedAt: null }, data: { revokedAt: now } });
         await tx.authChallenge.updateMany({ where: { userId: challenge.userId, status: { in: ['CREATED', 'SENT', 'VERIFIED'] } }, data: { status: 'EXPIRED' } });
         await tx.hostEmergencyChallenge.updateMany({ where: { userId: challenge.userId, id: { not: challenge.id }, status: 'PENDING' }, data: { status: 'EXPIRED' } });
-        await tx.recoveryRequest.updateMany({ where: { userId: challenge.userId, status: { in: ['EMAIL_VERIFICATION_PENDING', 'PENDING_HOST_REVIEW', 'ADDITIONAL_INFORMATION_REQUIRED', 'APPROVED_PHONE_PENDING'] } }, data: { status: 'REJECTED', decision: 'Superseded by project-owner emergency Host recovery', reviewedAt: now } });
         await tx.auditEvent.create({ data: {
           actorId: null, action: 'HOST_EMERGENCY_RECOVERY_COMPLETED', entityType: 'User', entityId: challenge.userId,
           details: { actorType: 'PROJECT_OWNER_2_OF_2', keyIds: ['OWNER_KEY_1', 'OWNER_KEY_2'], challengeId: challenge.id, sessionsAndChallengesRevoked: true },
@@ -960,87 +955,6 @@ export function createCentralAuthRouter(config: AppConfig) {
     } catch { fail(response, 409, 'IDENTIFIER_UNAVAILABLE', 'The new phone could not be activated.'); }
   });
 
-  router.post('/central/recovery/lost-phone/request', ipLimiter, async (request, response) => {
-    const parsed = lostPhoneRequestInput.safeParse(request.body); const prisma = db();
-    if (!parsed.success) { fail(response, 400, 'VALIDATION_ERROR', 'Recovery request details are invalid.'); return; }
-    const accepted = { accepted: true, message: 'If the account can be recovered, an email verification link will be sent.' };
-    if (!prisma || !config.AUTH_CHALLENGE_SECRET || !config.NOTIFICATION_ENCRYPTION_KEY || !deliveryReady(config, 'email').configured) { response.status(202).json({ data: accepted }); return; }
-    try {
-      const newPhone = normalizePhone(parsed.data.newPhone);
-      const user = await prisma.user.findUnique({ where: { emailNormalized: normalizeEmailAddress(parsed.data.email) }, include: { credential: true, roles: true } });
-      if (!newPhone || !user || user.roles.length !== 1 || !['CLIENT', 'SELLER'].includes(user.roles[0]?.role ?? '') || !user.credential || !user.emailVerifiedAt || user.identityStatus !== 'ACTIVE' || !await verifyPassword(parsed.data.password, user.credential.passwordHash)) { response.status(202).json({ data: accepted }); return; }
-      const [phoneOwner, reserved] = await Promise.all([
-        prisma.user.findUnique({ where: { phoneNormalized: newPhone }, select: { id: true } }),
-        prisma.reservedIdentifier.findFirst({ where: { normalized: newPhone, releaseAt: { gt: new Date() } }, select: { id: true } }),
-      ]);
-      if (phoneOwner || reserved || newPhone === user.phoneNormalized) { response.status(202).json({ data: accepted }); return; }
-      const now = new Date(); const requestId = createOpaqueToken().slice(0, 24); const challengeId = createOpaqueToken().slice(0, 24); const token = createOpaqueToken();
-      await prisma.$transaction(async (tx) => {
-        const recovery = await tx.recoveryRequest.create({ data: { id: requestId, userId: user.id, newPhoneNormalized: newPhone, evidenceSummary: parsed.data.evidenceSummary, status: 'EMAIL_VERIFICATION_PENDING' } });
-        await tx.authChallenge.create({ data: { id: challengeId, userId: user.id, recoveryRequestId: recovery.id, purpose: 'SENSITIVE_ACTION', actionScope: 'LOST_PHONE_EMAIL', status: 'CREATED', identifier: user.emailNormalized, tokenHash: hashOpaqueToken(token), expiresAt: new Date(now.getTime() + 30 * 60_000), resendWindowStartedAt: now } });
-        await queueNotification(tx, config, 'email', user.emailNormalized, 'LOST_PHONE_RECOVERY_EMAIL', { url: `${config.AUTH_APP_URL}/verify-recovery?token=${encodeURIComponent(token)}` }, `lost-phone-email:${challengeId}`, challengeId);
-        await tx.auditEvent.create({ data: { actorId: user.id, action: 'LOST_PHONE_RECOVERY_REQUESTED', entityType: 'RecoveryRequest', entityId: recovery.id, ipAddress: request.ip, userAgent: request.get('User-Agent') } });
-      }, { isolationLevel: 'Serializable' });
-      response.status(202).json({ data: accepted });
-    } catch { response.status(202).json({ data: accepted }); }
-  });
-
-  router.post('/central/recovery/lost-phone/verify-email', ipLimiter, async (request, response) => {
-    const parsed = emailVerifyInput.safeParse(request.body); const prisma = db();
-    if (!parsed.success || !prisma) { fail(response, 400, 'RECOVERY_INVALID', 'The recovery link is invalid.'); return; }
-    try {
-      const now = new Date(); const challenge = await prisma.authChallenge.findUnique({ where: { tokenHash: hashOpaqueToken(parsed.data.token) } });
-      if (!challenge || challenge.actionScope !== 'LOST_PHONE_EMAIL' || challenge.purpose !== 'SENSITIVE_ACTION' || challenge.status !== 'SENT' || challenge.expiresAt <= now || !challenge.recoveryRequestId) { fail(response, 400, 'RECOVERY_INVALID', 'The recovery link is invalid or expired.'); return; }
-      await prisma.$transaction(async (tx) => {
-        const consumed = await tx.authChallenge.updateMany({ where: { id: challenge.id, status: 'SENT', consumedAt: null, expiresAt: { gt: now } }, data: { status: 'CONSUMED', consumedAt: now, verifiedAt: now } });
-        if (!consumed.count) throw new Error('RECOVERY_LINK_USED');
-        const recovery = await tx.recoveryRequest.updateMany({ where: { id: challenge.recoveryRequestId!, status: 'EMAIL_VERIFICATION_PENDING' }, data: { status: 'PENDING_HOST_REVIEW', emailVerifiedAt: now } });
-        if (!recovery.count) throw new Error('RECOVERY_NOT_PENDING');
-        await tx.auditEvent.create({ data: { actorId: challenge.userId, action: 'LOST_PHONE_EMAIL_VERIFIED', entityType: 'RecoveryRequest', entityId: challenge.recoveryRequestId! } });
-        const host = await tx.user.findFirst({ where: { roles: { some: { role: 'HOST' } }, identityStatus: 'ACTIVE' }, select: { id: true } });
-        if (host) await tx.notification.create({ data: { userId: host.id, type: 'LOST_PHONE_RECOVERY_REVIEW', title: 'Lost-phone recovery review', message: 'A recovery request has passed email verification and needs manual review.', link: '/admin/account-reviews' } });
-      }, { isolationLevel: 'Serializable' });
-      response.status(200).json({ data: { verified: true, message: 'Email verified. Host review is required before replacing your phone.' } });
-    } catch { fail(response, 409, 'RECOVERY_INVALID', 'The recovery request cannot be verified.'); }
-  });
-
-  router.post('/central/recovery/lost-phone/complete', ipLimiter, async (request, response) => {
-    const parsed = lostPhoneCompleteInput.safeParse(request.body); const prisma = db();
-    if (!parsed.success || !prisma || !config.AUTH_CHALLENGE_SECRET) { fail(response, 400, 'RECOVERY_INVALID', 'The recovery verification is invalid.'); return; }
-    try {
-      const now = new Date(); const link = await prisma.authChallenge.findUnique({ where: { tokenHash: hashOpaqueToken(parsed.data.token) } });
-      if (!link || link.actionScope !== 'LOST_PHONE_LINK' || link.purpose !== 'SENSITIVE_ACTION' || link.status !== 'SENT' || link.expiresAt <= now || !link.recoveryRequestId) { fail(response, 400, 'RECOVERY_INVALID', 'The recovery link is invalid or expired.'); return; }
-      const phoneChallenge = await prisma.authChallenge.findFirst({ where: { recoveryRequestId: link.recoveryRequestId, purpose: 'CONTACT_CHANGE', actionScope: 'LOST_PHONE_RECOVERY', status: 'SENT', expiresAt: { gt: now }, attempts: { lt: 5 } } });
-      if (!phoneChallenge || !phoneChallenge.codeHash || !verifyOtp(phoneChallenge.id, parsed.data.code, phoneChallenge.codeHash, config.AUTH_CHALLENGE_SECRET)) {
-        if (phoneChallenge) await recordChallengeFailure(prisma, phoneChallenge.id);
-        fail(response, 400, 'RECOVERY_INVALID', 'The recovery code is invalid or expired.'); return;
-      }
-      const recovery = await prisma.recoveryRequest.findUnique({ where: { id: link.recoveryRequestId }, include: { user: true } });
-      if (!recovery || recovery.status !== 'APPROVED_PHONE_PENDING' || !recovery.user.phoneNormalized) { fail(response, 400, 'RECOVERY_INVALID', 'The recovery request is not approved.'); return; }
-      const [owner, reserved] = await Promise.all([
-        prisma.user.findUnique({ where: { phoneNormalized: recovery.newPhoneNormalized }, select: { id: true } }),
-        prisma.reservedIdentifier.findFirst({ where: { normalized: recovery.newPhoneNormalized, releaseAt: { gt: now } }, select: { id: true } }),
-      ]);
-      if (owner || reserved) { fail(response, 409, 'IDENTIFIER_UNAVAILABLE', 'The replacement phone cannot be activated.'); return; }
-      await prisma.$transaction(async (tx) => {
-        const valid = await tx.recoveryRequest.updateMany({ where: { id: recovery.id, status: 'APPROVED_PHONE_PENDING' }, data: { status: 'COMPLETED', completedAt: now } });
-        if (!valid.count) throw new Error('RECOVERY_ALREADY_COMPLETED');
-        const linkUsed = await tx.authChallenge.updateMany({ where: { id: link.id, status: 'SENT', consumedAt: null, expiresAt: { gt: now } }, data: { status: 'CONSUMED', consumedAt: now, verifiedAt: now } });
-        const phoneUsed = await tx.authChallenge.updateMany({ where: { id: phoneChallenge.id, status: 'SENT', consumedAt: null, expiresAt: { gt: now }, attempts: { lt: 5 } }, data: { status: 'CONSUMED', consumedAt: now, verifiedAt: now } });
-        if (!linkUsed.count || !phoneUsed.count) throw new Error('RECOVERY_CHALLENGE_USED');
-        await tx.reservedIdentifier.create({ data: { kind: 'PHONE', normalized: recovery.user.phoneNormalized!, ownerId: recovery.userId, releaseAt: new Date(now.getTime() + 30 * 86_400_000) } });
-        await tx.user.update({ where: { id: recovery.userId }, data: { phone: recovery.newPhoneNormalized, phoneNormalized: recovery.newPhoneNormalized, phoneVerifiedAt: now } });
-        await tx.session.updateMany({ where: { userId: recovery.userId, revokedAt: null }, data: { revokedAt: now } });
-        await tx.ssoSession.updateMany({ where: { userId: recovery.userId, revokedAt: null }, data: { revokedAt: now } });
-        await tx.authChallenge.updateMany({ where: { userId: recovery.userId, id: { notIn: [link.id, phoneChallenge.id] }, status: { in: ['CREATED', 'SENT'] } }, data: { status: 'EXPIRED' } });
-        await tx.auditEvent.create({ data: { actorId: recovery.userId, action: 'LOST_PHONE_RECOVERY_COMPLETED', entityType: 'RecoveryRequest', entityId: recovery.id, ipAddress: request.ip, userAgent: request.get('User-Agent') } });
-        await tx.notification.create({ data: { userId: recovery.userId, type: 'PHONE_RECOVERED', title: 'Phone number updated', message: 'Your replacement phone was verified. Sign in again with your password.', link: null } });
-      }, { isolationLevel: 'Serializable' });
-      clearAuthenticationCookies(response, config);
-      response.status(200).json({ data: { recovered: true, message: 'Phone updated. Sign in again with your password.' } });
-    } catch { fail(response, 503, 'AUTH_UNAVAILABLE', 'Phone recovery is temporarily unavailable.'); }
-  });
-
   router.post('/account/closure/request', authenticatedAccount, ipLimiter, async (request, response) => {
     const parsed = closureInput.safeParse(request.body); const prisma = db();
     if (!parsed.success) { fail(response, 400, 'VALIDATION_ERROR', 'The closure request is invalid.'); return; }
@@ -1156,120 +1070,6 @@ export function createCentralAuthRouter(config: AppConfig) {
       if (!result) { fail(response, 404, 'CLOSURE_NOT_FOUND', 'Pending closure request was not found.'); return; }
       response.status(200).json({ data: result });
     } catch { fail(response, 503, 'AUTH_UNAVAILABLE', 'Closure review is unavailable.'); }
-  });
-
-  router.get('/host/phone-recoveries', hostOnly, async (_request, response) => {
-    const prisma = db(); if (!prisma) { fail(response, 503, 'AUTH_UNAVAILABLE', 'Recovery requests are unavailable.'); return; }
-    try { response.status(200).json({ data: await prisma.recoveryRequest.findMany({ where: { status: { in: ['PENDING_HOST_REVIEW', 'ADDITIONAL_INFORMATION_REQUIRED'] } }, orderBy: { createdAt: 'asc' }, take: 100, include: { user: { select: { id: true, email: true, phone: true, clientProfile: { select: { name: true } }, sellerProfile: { select: { name: true, shopName: true } } } } } }) }); }
-    catch { fail(response, 503, 'AUTH_UNAVAILABLE', 'Recovery requests are unavailable.'); }
-  });
-
-  router.post('/host/phone-recoveries/:requestId/review', hostOnly, async (request, response) => {
-    const parsed = z.object({ decision: z.enum(['APPROVE', 'ADDITIONAL_INFORMATION_REQUIRED', 'REJECT']), reason: z.string().trim().min(1).max(1000) }).strict().safeParse(request.body);
-    const prisma = db(); if (!parsed.success) { fail(response, 400, 'VALIDATION_ERROR', 'A recovery decision and reason are required.'); return; }
-    if (!prisma) { fail(response, 503, 'AUTH_UNAVAILABLE', 'Recovery review is unavailable.'); return; }
-    if (parsed.data.decision === 'APPROVE' && (!config.AUTH_CHALLENGE_SECRET || !config.NOTIFICATION_ENCRYPTION_KEY)) { fail(response, 503, 'AUTH_UNAVAILABLE', 'Phone recovery is temporarily unavailable.'); return; }
-    const requestId = Array.isArray(request.params.requestId) ? request.params.requestId[0] : request.params.requestId;
-    try {
-      const now = new Date();
-      const result = await prisma.$transaction(async (tx) => {
-        const recovery = await tx.recoveryRequest.findUnique({ where: { id: requestId }, include: { user: true } });
-        if (!recovery || !['PENDING_HOST_REVIEW', 'ADDITIONAL_INFORMATION_REQUIRED'].includes(recovery.status)) return null;
-        const status = parsed.data.decision === 'APPROVE' ? 'APPROVED_PHONE_PENDING' as const : parsed.data.decision === 'REJECT' ? 'REJECTED' as const : 'ADDITIONAL_INFORMATION_REQUIRED' as const;
-        await tx.recoveryRequest.update({ where: { id: recovery.id }, data: { status, decision: parsed.data.reason, reviewerId: request.auth!.userId, reviewedAt: now } });
-        if (parsed.data.decision === 'APPROVE') {
-          const emailToken = createOpaqueToken(); const emailChallengeId = createOpaqueToken().slice(0, 24); const phoneChallengeId = createOpaqueToken().slice(0, 24); const code = createOtp();
-          await tx.authChallenge.createMany({ data: [
-            { id: emailChallengeId, userId: recovery.userId, recoveryRequestId: recovery.id, purpose: 'SENSITIVE_ACTION', actionScope: 'LOST_PHONE_LINK', status: 'CREATED', identifier: recovery.user.emailNormalized, tokenHash: hashOpaqueToken(emailToken), expiresAt: new Date(now.getTime() + 30 * 60_000), resendWindowStartedAt: now },
-            { id: phoneChallengeId, userId: recovery.userId, recoveryRequestId: recovery.id, purpose: 'CONTACT_CHANGE', actionScope: 'LOST_PHONE_RECOVERY', status: 'CREATED', identifier: recovery.newPhoneNormalized, codeHash: hashOtp(phoneChallengeId, code, config.AUTH_CHALLENGE_SECRET!), expiresAt: new Date(now.getTime() + 5 * 60_000), resendWindowStartedAt: now },
-          ] });
-          await queueNotification(tx, config, 'email', recovery.user.emailNormalized, 'LOST_PHONE_RECOVERY_APPROVED', { url: `${config.AUTH_APP_URL}/recover-phone?token=${encodeURIComponent(emailToken)}` }, `lost-phone-link:${emailChallengeId}`, emailChallengeId);
-          await queueNotification(tx, config, 'sms', recovery.newPhoneNormalized, 'LOST_PHONE_RECOVERY_CODE', { code }, `lost-phone-code:${phoneChallengeId}`, phoneChallengeId);
-        } else {
-          const oldStatus = parsed.data.decision === 'REJECT' ? 'REJECTED' : 'ADDITIONAL_INFORMATION_REQUIRED';
-          await tx.authChallenge.updateMany({ where: { recoveryRequestId: recovery.id, status: { in: ['CREATED', 'SENT'] } }, data: { status: 'EXPIRED' } });
-          if (oldStatus === 'REJECTED' && deliveryReady(config, 'email').configured && config.NOTIFICATION_ENCRYPTION_KEY) await queueNotification(tx, config, 'email', recovery.user.emailNormalized, 'LOST_PHONE_RECOVERY_DECISION', { decision: 'REJECTED', reason: parsed.data.reason }, `lost-phone-rejected:${recovery.id}`);
-        }
-        await tx.auditEvent.create({ data: { actorId: request.auth!.userId, action: `LOST_PHONE_RECOVERY_${parsed.data.decision}`, entityType: 'RecoveryRequest', entityId: recovery.id, details: { reason: parsed.data.reason }, ipAddress: request.ip, userAgent: request.get('User-Agent'), correlationId: request.get('X-Correlation-Id') } });
-        return { status };
-      }, { isolationLevel: 'Serializable' });
-      if (!result) { fail(response, 404, 'RECOVERY_NOT_FOUND', 'Pending recovery request was not found.'); return; }
-      response.status(200).json({ data: result });
-    } catch { fail(response, 503, 'AUTH_UNAVAILABLE', 'Recovery review is unavailable.'); }
-  });
-
-  router.get('/host/account-appeals', hostOnly, async (_request, response) => {
-    const prisma = db(); if (!prisma) { fail(response, 503, 'AUTH_UNAVAILABLE', 'Appeals are unavailable.'); return; }
-    try { response.status(200).json({ data: await prisma.accountAppeal.findMany({ where: { status: { in: ['SUBMITTED', 'UNDER_REVIEW'] } }, orderBy: { submittedAt: 'asc' }, take: 100, select: { id: true, userId: true, reason: true, status: true, submittedAt: true } }) }); }
-    catch { fail(response, 503, 'AUTH_UNAVAILABLE', 'Appeals are unavailable.'); }
-  });
-
-  router.post('/central/appeals/request', ipLimiter, async (request, response) => {
-    const parsed = appealRequestInput.safeParse(request.body); const prisma = db();
-    if (!parsed.success) { fail(response, 400, 'VALIDATION_ERROR', 'Appeal request is invalid.'); return; }
-    if (!prisma || !config.AUTH_CHALLENGE_SECRET || !config.NOTIFICATION_ENCRYPTION_KEY) { response.status(202).json({ data: { accepted: true, challengeId: createOpaqueToken().slice(0, 24) } }); return; }
-    try {
-      const raw = parsed.data.identifier;
-      const phone = normalizePhone(raw);
-      const user = await prisma.user.findFirst({ where: raw.includes('@') ? { emailNormalized: normalizeEmailAddress(raw) } : { phoneNormalized: phone ?? raw }, include: { credential: true } });
-      const code = createOtp(); const challengeId = createOpaqueToken().slice(0, 24); const now = new Date();
-      const eligible = Boolean(user && user.credential && ['SUSPENDED', 'RESTRICTED'].includes(user.identityStatus) && user.phoneVerifiedAt && user.phoneNormalized && await verifyPassword(parsed.data.password, user.credential.passwordHash) && deliveryReady(config, 'sms').configured);
-      await prisma.$transaction(async (tx) => {
-        await tx.authChallenge.create({ data: { id: challengeId, userId: eligible ? user!.id : null, purpose: 'SENSITIVE_ACTION', actionScope: 'ACCOUNT_APPEAL', status: eligible ? 'CREATED' : 'EXPIRED', identifier: eligible ? user!.phoneNormalized! : raw.slice(0, 254), ...(eligible ? { codeHash: hashOtp(challengeId, code, config.AUTH_CHALLENGE_SECRET!) } : {}), expiresAt: new Date(now.getTime() + 5 * 60_000), resendWindowStartedAt: now } });
-        if (eligible) await queueNotification(tx, config, 'sms', user!.phoneNormalized!, 'ACCOUNT_APPEAL', { code }, `account-appeal:${challengeId}`, challengeId);
-      });
-      response.status(202).json({ data: { accepted: true, challengeId } });
-    } catch { response.status(202).json({ data: { accepted: true, challengeId: createOpaqueToken().slice(0, 24) } }); }
-  });
-
-  router.post('/central/appeals', ipLimiter, async (request, response) => {
-    const parsed = appealSubmitInput.safeParse(request.body); const prisma = db();
-    if (!parsed.success) { fail(response, 400, 'VALIDATION_ERROR', 'Appeal details are invalid.'); return; }
-    if (!prisma || !config.AUTH_CHALLENGE_SECRET) { fail(response, 503, 'AUTH_UNAVAILABLE', 'Appeal submission is temporarily unavailable.'); return; }
-    try {
-      const now = new Date();
-      const challenge = await prisma.authChallenge.findUnique({ where: { id: parsed.data.challengeId } });
-      if (!challenge || challenge.purpose !== 'SENSITIVE_ACTION' || challenge.actionScope !== 'ACCOUNT_APPEAL' || challenge.status !== 'SENT' || challenge.expiresAt <= now || challenge.attempts >= 5 || !challenge.userId) { fail(response, 400, 'APPEAL_VERIFICATION_INVALID', 'The verification request is invalid or expired.'); return; }
-      if (!challenge.codeHash || !verifyOtp(challenge.id, parsed.data.code, challenge.codeHash, config.AUTH_CHALLENGE_SECRET)) {
-        await recordChallengeFailure(prisma, challenge.id);
-        fail(response, 400, 'APPEAL_VERIFICATION_INVALID', 'The verification request is invalid or expired.'); return;
-      }
-      const result = await prisma.$transaction(async (tx) => {
-        const user = await tx.user.findUnique({ where: { id: challenge.userId! }, select: { identityStatus: true } });
-        if (!user || !['SUSPENDED', 'RESTRICTED'].includes(user.identityStatus)) throw new Error('APPEAL_NOT_ELIGIBLE');
-        const consumed = await tx.authChallenge.updateMany({ where: { id: challenge.id, purpose: 'SENSITIVE_ACTION', actionScope: 'ACCOUNT_APPEAL', status: 'SENT', consumedAt: null, expiresAt: { gt: now }, attempts: { lt: 5 } }, data: { status: 'CONSUMED', consumedAt: now, verifiedAt: now } });
-        if (!consumed.count) throw new Error('APPEAL_CHALLENGE_USED');
-        const appeal = await tx.accountAppeal.create({ data: { userId: challenge.userId!, reason: parsed.data.reason } });
-        await tx.auditEvent.create({ data: { actorId: challenge.userId, action: 'ACCOUNT_APPEAL_SUBMITTED', entityType: 'AccountAppeal', entityId: appeal.id, ipAddress: request.ip, userAgent: request.get('User-Agent') } });
-        const host = await tx.user.findFirst({ where: { roles: { some: { role: 'HOST' } }, identityStatus: 'ACTIVE' }, select: { id: true } });
-        if (host) await tx.notification.create({ data: { userId: host.id, type: 'ACCOUNT_APPEAL_SUBMITTED', title: 'Account appeal submitted', message: 'An account appeal is waiting for review.', link: '/admin/users' } });
-        return { id: appeal.id, status: appeal.status };
-      }, { isolationLevel: 'Serializable' });
-      response.status(201).json({ data: result });
-    } catch { fail(response, 400, 'APPEAL_VERIFICATION_INVALID', 'The verification request is invalid or expired.'); }
-  });
-
-  router.post('/host/account-appeals/:appealId/review', hostOnly, async (request, response) => {
-    const parsed = z.object({ decision: z.enum(['APPROVED', 'REJECTED']), reason: z.string().trim().min(1).max(1000) }).strict().safeParse(request.body);
-    const prisma = db(); if (!parsed.success) { fail(response, 400, 'VALIDATION_ERROR', 'An appeal decision and reason are required.'); return; }
-    if (!prisma) { fail(response, 503, 'AUTH_UNAVAILABLE', 'Appeal review is unavailable.'); return; }
-    const appealId = Array.isArray(request.params.appealId) ? request.params.appealId[0] : request.params.appealId;
-    try {
-      const result = await prisma.$transaction(async (tx) => {
-        const appeal = await tx.accountAppeal.findUnique({ where: { id: appealId } });
-        if (!appeal || !['SUBMITTED', 'UNDER_REVIEW'].includes(appeal.status)) return null;
-        const now = new Date();
-        await tx.accountAppeal.update({ where: { id: appeal.id }, data: { status: parsed.data.decision, decision: parsed.data.reason, reviewerId: request.auth!.userId, reviewedAt: now } });
-        if (parsed.data.decision === 'APPROVED') await tx.user.updateMany({ where: { id: appeal.userId, identityStatus: { in: ['SUSPENDED', 'RESTRICTED'] } }, data: { identityStatus: 'ACTIVE', isActive: true } });
-        await tx.notification.create({ data: { userId: appeal.userId, type: `ACCOUNT_APPEAL_${parsed.data.decision}`, title: parsed.data.decision === 'APPROVED' ? 'Appeal approved' : 'Appeal rejected', message: parsed.data.reason, link: null } });
-        const appealedUser = await tx.user.findUnique({ where: { id: appeal.userId }, select: { emailNormalized: true, emailVerifiedAt: true } });
-        if (appealedUser?.emailVerifiedAt && deliveryReady(config, 'email').configured && config.NOTIFICATION_ENCRYPTION_KEY) await queueNotification(tx, config, 'email', appealedUser.emailNormalized, `ACCOUNT_APPEAL_${parsed.data.decision}`, { reason: parsed.data.reason }, `account-appeal-decision:${appeal.id}`);
-        await tx.auditEvent.create({ data: { actorId: request.auth!.userId, action: `ACCOUNT_APPEAL_${parsed.data.decision}`, entityType: 'AccountAppeal', entityId: appeal.id, details: { userId: appeal.userId, reason: parsed.data.reason }, ipAddress: request.ip, userAgent: request.get('User-Agent'), correlationId: request.get('X-Correlation-Id') } });
-        return { status: parsed.data.decision };
-      });
-      if (!result) { fail(response, 404, 'APPEAL_NOT_FOUND', 'Pending appeal was not found.'); return; }
-      response.status(200).json({ data: result });
-    } catch { fail(response, 503, 'AUTH_UNAVAILABLE', 'Appeal review is unavailable.'); }
   });
 
   const logout: RequestHandler = async (request, response) => {

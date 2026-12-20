@@ -90,7 +90,6 @@ describe('two-key Host emergency recovery', () => {
       ssoSession: { updateMany: vi.fn(async () => ({ count: 1 })) },
       device: { updateMany: vi.fn(async () => ({ count: 1 })) },
       authChallenge: { updateMany: vi.fn(async () => ({ count: 3 })) },
-      recoveryRequest: { updateMany: vi.fn(async () => ({ count: 0 })) },
       auditEvent: { create: vi.fn(async () => ({})) },
     };
     const prisma = {
@@ -120,7 +119,6 @@ describe('two-key Host emergency recovery', () => {
     expect(tx.ssoSession.updateMany).toHaveBeenCalledOnce();
     expect(tx.device.updateMany).toHaveBeenCalledOnce();
     expect(tx.authChallenge.updateMany).toHaveBeenCalledOnce();
-    expect(tx.recoveryRequest.updateMany).toHaveBeenCalledOnce();
     expect(tx.auditEvent.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ action: 'HOST_EMERGENCY_RECOVERY_COMPLETED', actorId: null, details: expect.objectContaining({ actorType: 'PROJECT_OWNER_2_OF_2' }) }) }));
   });
 

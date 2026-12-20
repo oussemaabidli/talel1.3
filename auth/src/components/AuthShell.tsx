@@ -121,7 +121,7 @@ export function AuthShell({
               {modal === 'terms' &&
                 'Each Talel account carries a single permanent workspace role (Client, Seller, or Host). Seller business verification is reviewed before commercial marketplace actions are enabled.'}
               {modal === 'support' &&
-                'Need help accessing your account? Use Forgot password for email recovery, or use the restricted-account appeal and lost-phone recovery links on the sign-in screen.'}
+                'Need help accessing your account? Use Forgot password for email recovery, or contact Talel support for further assistance.'}
             </p>
             <button type="button" className="btn-primary" onClick={() => setModal(null)}>
               Close

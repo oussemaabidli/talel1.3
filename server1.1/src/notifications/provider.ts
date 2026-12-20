@@ -132,10 +132,6 @@ function renderResendEmail(message: DeliveryMessage): RenderedEmail {
       return payloadString(message.payload, 'code')
         ? code('Verify your new Talel email address', 'Verify your new email address', 'Enter this code in Talel to confirm your new email address. It expires in five minutes.')
         : link('Verify your new Talel email address', 'Verify your new email address', 'Confirm this address to finish changing the email on your Talel account.', 'Verify new email address');
-    case 'LOST_PHONE_RECOVERY_EMAIL':
-      return link('Confirm your Talel recovery request', 'Confirm your recovery request', 'Use this link to verify your identity and continue your account recovery request.', 'Continue recovery');
-    case 'LOST_PHONE_RECOVERY_APPROVED':
-      return link('Complete your Talel account recovery', 'Complete your account recovery', 'Your recovery request was approved. Use this link to complete account recovery.', 'Complete recovery');
     case 'PASSWORD_RESET_COMPLETED':
       return notice('Talel password reset complete', 'Password reset complete', 'The password for your Talel account was reset. If you did not do this, contact Talel support.');
     case 'PASSWORD_CHANGED':
@@ -149,16 +145,6 @@ function renderResendEmail(message: DeliveryMessage): RenderedEmail {
       if (kind !== 'EMAIL' && kind !== 'PHONE') throw new ResendProviderError('RESEND_EMAIL_PAYLOAD_INVALID');
       return notice('Your Talel contact details changed', 'Contact details changed', `The ${kind.toLowerCase()} contact detail on your Talel account was changed. If you did not do this, contact Talel support.`);
     }
-    case 'LOST_PHONE_RECOVERY_DECISION': {
-      const decision = payloadString(message.payload, 'decision');
-      if (decision !== 'REJECTED') throw new ResendProviderError('RESEND_EMAIL_PAYLOAD_INVALID');
-      const reason = payloadString(message.payload, 'reason');
-      return { ...notice('Update on your Talel recovery request', 'Recovery request update', 'Your Talel account recovery request was not approved.'), ...(reason ? { detail: reason } : {}) };
-    }
-    case 'ACCOUNT_APPEAL_APPROVED':
-      return { ...notice('Your Talel account appeal was approved', 'Account appeal approved', 'Your account appeal was approved.'), ...(payloadString(message.payload, 'reason') ? { detail: payloadString(message.payload, 'reason') } : {}) };
-    case 'ACCOUNT_APPEAL_REJECTED':
-      return { ...notice('Update on your Talel account appeal', 'Account appeal update', 'Your account appeal was not approved.'), ...(payloadString(message.payload, 'reason') ? { detail: payloadString(message.payload, 'reason') } : {}) };
     default:
       throw new ResendProviderError('RESEND_EMAIL_TEMPLATE_UNSUPPORTED');
   }

@@ -15,7 +15,7 @@ import {
 const navItems = [
   { to: '/admin/overview', icon: LayoutDashboard, label: 'Overview' },
   { to: '/admin/users', icon: Users, label: 'Users' },
-  { to: '/admin/account-reviews', icon: ShieldAlert, label: 'Account reviews' },
+  { to: '/admin/account-reviews', icon: ShieldAlert, label: 'Account closures' },
   { to: '/admin/clients', icon: UserCheck, label: 'Clients' },
   { to: '/admin/sellers', icon: Store, label: 'Sellers' },
   { to: '/admin/requests', icon: FileText, label: 'Requests' },

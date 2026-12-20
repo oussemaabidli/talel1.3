@@ -74,21 +74,21 @@ describe('notification delivery providers', () => {
     expect(body.html).not.toContain('href=');
   });
 
-  it('escapes HTML in verification links and notification details', async () => {
+  it('escapes HTML in verification links', async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
     const channel = new ResendEmailNotificationChannel('test-only-resend-api-key');
 
     await channel.send({
-      to: 'appeal-user@example.test',
-      template: 'ACCOUNT_APPEAL_REJECTED',
-      payload: { reason: '<script>alert("x")</script> & "reviewed"' },
+      to: 'user@example.test',
+      template: 'PASSWORD_RESET',
+      payload: { url: 'https://auth.example.test/reset?next=token&source=signup' },
     });
 
     const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     const body = JSON.parse(init.body as string) as { html: string };
-    expect(body.html).toContain('&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; &quot;reviewed&quot;');
-    expect(body.html).not.toContain('<script>');
+    expect(body.html).toContain('href="https://auth.example.test/reset?next=token&amp;source=signup"');
+    expect(body.html).not.toContain('href="https://auth.example.test/reset?next=token&source=signup"');
   });
 
   it.each([

@@ -43,8 +43,6 @@ export function startNotificationOutboxWorker(
                   ? challenge.user?.pendingExpiresAt ?? challenge.expiresAt
                   : challenge.purpose === 'PASSWORD_RESET' || challenge.purpose === 'CONTACT_CHANGE' && challenge.actionScope === 'EMAIL'
                     ? challenge.expiresAt
-                    : challenge.purpose === 'SENSITIVE_ACTION' && ['LOST_PHONE_EMAIL', 'LOST_PHONE_LINK'].includes(challenge.actionScope ?? '')
-                      ? challenge.expiresAt
                     : new Date(sentAt.getTime() + 5 * 60_000),
               } });
             }

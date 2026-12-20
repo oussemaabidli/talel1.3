@@ -59,10 +59,9 @@ export function AuthPage() {
   const [registerStage, setRegisterStage] = useState<'select-role' | 'form'>(
     initialMode === 'register' && initialHasExplicitRole ? 'form' : 'select-role',
   );
-  const [step, setStep] = useState<'credentials' | 'registered' | 'email-verified' | 'forgot' | 'reset' | 'reset-done' | 'appeal-start' | 'appeal-verify' | 'appeal-done' | 'recovery-start' | 'recovery-done' | 'recovery-phone'>('credentials');
+  const [step, setStep] = useState<'credentials' | 'registered' | 'email-verified' | 'forgot' | 'reset' | 'reset-done'>('credentials');
   const [message, setMessage] = useState(accountActionNotice);
   const [busy, setBusy] = useState(false);
-  const [challengeId, setChallengeId] = useState('');
   const [phoneChallengeId, setPhoneChallengeId] = useState('');
   const [emailChallengeId, setEmailChallengeId] = useState('');
   const [phoneVerificationAvailable, setPhoneVerificationAvailable] = useState(false);
@@ -94,9 +93,9 @@ export function AuthPage() {
 
   const emailToken = new URLSearchParams(window.location.search).get('token');
   useEffect(() => {
-    if (!emailToken || ['/reset-password', '/recover-phone'].includes(window.location.pathname)) return;
+    if (!emailToken || window.location.pathname === '/reset-password') return;
     const path = window.location.pathname;
-    const endpoint = path === '/verify-contact' ? '/central/contact-change/verify-email' : path === '/verify-recovery' ? '/central/recovery/lost-phone/verify-email' : '/central/verify-email';
+    const endpoint = path === '/verify-contact' ? '/central/contact-change/verify-email' : '/central/verify-email';
     void api(endpoint, { token: emailToken }).then((data) => {
       window.history.replaceState({}, '', '/');
       if (endpoint === '/central/verify-email') {
@@ -104,13 +103,12 @@ export function AuthPage() {
         setPhoneChallengeId(String(data.phoneChallengeId ?? ''));
         setPhoneVerificationAvailable(data.phoneVerificationAvailable === true && Boolean(data.phoneChallengeId));
       }
-      setStep(path === '/verify-recovery' ? 'recovery-done' : 'email-verified');
+      setStep('email-verified');
       setMessage(data?.message ?? (endpoint.includes('contact-change') ? 'Your new email is verified and active.' : 'Your email is verified.'));
     }).catch((error: unknown) => setMessage(error instanceof Error ? error.message : 'Email verification failed.'));
   }, [emailToken]);
 
   useEffect(() => { if (window.location.pathname === '/reset-password' && emailToken) setStep('reset'); }, [emailToken]);
-  useEffect(() => { if (window.location.pathname === '/recover-phone' && emailToken) setStep('recovery-phone'); }, [emailToken]);
   useEffect(() => {
     if (window.location.pathname !== '/' || emailToken) return;
     void api('/central/session', undefined, 'GET').then((data) => {
@@ -280,34 +278,6 @@ export function AuthPage() {
     finally { setBusy(false); }
   }
 
-  async function submitAppeal(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setBusy(true); setMessage('');
-    const form = new FormData(event.currentTarget);
-    try {
-      if (step === 'appeal-start') {
-        const data = await api('/central/appeals/request', { identifier: form.get('identifier'), password: form.get('password') });
-        setChallengeId(data.challengeId); setOtpResetCounter((count) => count + 1); setStep('appeal-verify');
-        setMessage('If the credentials match an eligible restricted account, an SMS verification code will be sent.');
-      } else {
-        await api('/central/appeals', { challengeId, code: form.get('code'), reason: form.get('reason') });
-        setStep('appeal-done'); setMessage('Your appeal was submitted for Host review. Access is not restored automatically.');
-      }
-    } catch (error) { setMessage(error instanceof Error ? error.message : 'The appeal could not be submitted.'); }
-    finally { setBusy(false); }
-  }
-
-  async function requestLostPhone(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setBusy(true); setMessage(''); const form = new FormData(event.currentTarget);
-    try { const data = await api('/central/recovery/lost-phone/request', { email: form.get('email'), password: form.get('password'), newPhone: form.get('newPhone'), evidenceSummary: form.get('evidenceSummary') }); setStep('recovery-done'); setMessage(data.message); }
-    catch (error) { setMessage(error instanceof Error ? error.message : 'Recovery could not be requested.'); }
-    finally { setBusy(false); }
-  }
-  async function completeLostPhone(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setBusy(true); setMessage(''); const form = new FormData(event.currentTarget);
-    try { const data = await api('/central/recovery/lost-phone/complete', { token: emailToken, code: form.get('code') }); setStep('credentials'); setMode('login'); setMessage(data.message); }
-    catch (error) { setMessage(error instanceof Error ? error.message : 'Recovery verification failed.'); }
-    finally { setBusy(false); }
-  }
   const noticeText = step === 'credentials' ? (credentialAvailability.message || message) : message;
 
   return (
@@ -379,22 +349,6 @@ export function AuthPage() {
             </button>
           </div>
 
-          <div className="auth-secondary-links">
-            <button
-              type="button"
-              className="btn-link muted"
-              onClick={() => { setStep('appeal-start'); setMessage(''); }}
-            >
-              Appeal a restricted account
-            </button>
-            <button
-              type="button"
-              className="btn-link muted"
-              onClick={() => { setStep('recovery-start'); setMessage(''); }}
-            >
-              I lost access to my phone
-            </button>
-          </div>
         </div>
       )}
 
@@ -805,99 +759,6 @@ export function AuthPage() {
         </>
       )}
 
-      {step === 'appeal-start' && (
-        <>
-          <h2 className="auth-card-title">Account appeal</h2>
-          <p className="auth-card-subtitle">Verify with your account password and the phone already verified on your identity.</p>
-          <form className="auth-form" onSubmit={submitAppeal}>
-            <TunisiaPhoneField id="appeal-id" name="identifier" label="Email or verified phone" mode="identifier" required />
-            <PasswordInput label="Password" name="password" autoComplete="current-password" required />
-            {message && <p className="status-banner" role="status">{message}</p>}
-            <button type="submit" className="btn-primary" disabled={busy}>{busy ? 'Please wait…' : 'Continue to appeal'}</button>
-          </form>
-          <hr className="auth-divider" />
-          <div className="auth-switch-prompt">
-            <button type="button" className="btn-link muted" onClick={openLogin}>
-              <ArrowLeftIcon width={14} height={14} aria-hidden="true" />
-              <span>Back to sign in</span>
-            </button>
-          </div>
-        </>
-      )}
-
-      {step === 'appeal-verify' && (
-        <>
-          <h2 className="auth-card-title">Submit account appeal</h2>
-          <p className="auth-card-subtitle">Enter the SMS code and explain why you are appealing. Submission does not restore access automatically.</p>
-          <form className="auth-form" onSubmit={submitAppeal}>
-            <OtpCodeInput name="code" label="6-digit SMS code" resetSignal={otpResetCounter} />
-            <div className="field-group">
-              <label htmlFor="appeal-reason" className="field-label">Appeal reason</label>
-              <textarea id="appeal-reason" name="reason" minLength={10} maxLength={2000} required className="field-textarea" />
-            </div>
-            {message && <p className="status-banner" role="status">{message}</p>}
-            <button type="submit" className="btn-primary" disabled={busy}>{busy ? 'Submitting…' : 'Submit appeal'}</button>
-          </form>
-        </>
-      )}
-
-      {step === 'appeal-done' && (
-        <>
-          <h2 className="auth-card-title">Appeal submitted</h2>
-          <p className="auth-card-subtitle">Your appeal has been queued for Host review.</p>
-          {message && <p className="status-banner" role="status" style={{ marginBottom: 18 }}>{message}</p>}
-          <button type="button" className="btn-primary" onClick={openLogin}>Back to sign in</button>
-        </>
-      )}
-
-      {step === 'recovery-start' && (
-        <>
-          <h2 className="auth-card-title">Recover your phone</h2>
-          <p className="auth-card-subtitle">Recovery requires your password, email verification, Host review of your evidence, and SMS verification of the replacement phone.</p>
-          <form className="auth-form" onSubmit={requestLostPhone}>
-            <div className="field-group">
-              <label htmlFor="rec-email" className="field-label">Verified account email</label>
-              <input id="rec-email" name="email" type="email" autoComplete="email" required className="field-input" />
-            </div>
-            <PasswordInput label="Password" name="password" autoComplete="current-password" required />
-            <TunisiaPhoneField id="rec-phone" name="newPhone" label="Replacement phone" required placeholder="20 123 456" />
-            <div className="field-group">
-              <label htmlFor="rec-evidence" className="field-label">Identity evidence summary</label>
-              <textarea id="rec-evidence" name="evidenceSummary" minLength={20} maxLength={2000} required className="field-textarea" />
-            </div>
-            {message && <p className="status-banner" role="status">{message}</p>}
-            <button type="submit" className="btn-primary" disabled={busy}>Request recovery review</button>
-          </form>
-          <hr className="auth-divider" />
-          <div className="auth-switch-prompt">
-            <button type="button" className="btn-link muted" onClick={openLogin}>
-              <ArrowLeftIcon width={14} height={14} aria-hidden="true" />
-              <span>Back to sign in</span>
-            </button>
-          </div>
-        </>
-      )}
-
-      {step === 'recovery-done' && (
-        <>
-          <h2 className="auth-card-title">Recovery update</h2>
-          <p className="auth-card-subtitle">Follow the instructions below to complete your phone recovery.</p>
-          {message && <p className="status-banner" role="status" style={{ marginBottom: 18 }}>{message}</p>}
-          <button type="button" className="btn-primary" onClick={openLogin}>Back to sign in</button>
-        </>
-      )}
-
-      {step === 'recovery-phone' && (
-        <>
-          <h2 className="auth-card-title">Verify replacement phone</h2>
-          <p className="auth-card-subtitle">Host approved the recovery request. Enter the SMS code sent to your replacement phone.</p>
-          <form className="auth-form" onSubmit={completeLostPhone}>
-            <OtpCodeInput name="code" label="Replacement phone SMS code" resetSignal={otpResetCounter} />
-            {message && <p className="status-banner" role="status">{message}</p>}
-            <button type="submit" className="btn-primary" disabled={busy}>Verify replacement phone</button>
-          </form>
-        </>
-      )}
     </AuthShell>
   );
 }
