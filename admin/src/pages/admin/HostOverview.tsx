@@ -1,10 +1,11 @@
+import { frenchAuditDetail } from '../../../../shared/frenchLabels.ts';
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useStore } from '../../store/useStore';
 import { formatCurrency, formatTimeAgo } from '../../utils/helpers';
 import { hostApi } from '../../api/host';
 import {
-  DollarSign, ArrowRight, Shield, Activity
+  ArrowRight, Shield, Activity
 } from 'lucide-react';
 import {
   AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer
@@ -26,7 +27,7 @@ export const HostOverview: React.FC = () => {
   useEffect(() => {
     let active = true;
     hostApi<HostDashboard>('/host/dashboard').then((data) => { if (active) setDashboard(data); })
-      .catch((error) => { if (active) addToast('error', error instanceof Error ? error.message : 'Unable to load dashboard statistics.'); });
+      .catch((error) => { if (active) addToast('error', error instanceof Error ? error.message : "Impossible de charger les statistiques du tableau de bord."); });
     return () => { active = false; };
   }, [addToast]);
 
@@ -36,7 +37,7 @@ export const HostOverview: React.FC = () => {
   const totalOrders = dashboard?.orders ?? 0;
   const orderValue = Number(dashboard?.orderValueTnd ?? 0);
   const revenueChartData = (dashboard?.monthlyOrderValue ?? []).map((item) => ({
-    name: new Date(`${item.month}-01T00:00:00Z`).toLocaleString('en', { month: 'short', year: '2-digit', timeZone: 'UTC' }),
+    name: new Date(`${item.month}-01T00:00:00Z`).toLocaleString('fr-TN', { month: 'short', year: '2-digit', timeZone: 'UTC' }),
     value: Number(item.orderValueTnd),
   }));
   const popularPartsData = (dashboard?.categories ?? []).map((item) => ({ name: item.name, value: item.value }));
@@ -49,7 +50,7 @@ export const HostOverview: React.FC = () => {
     createdAt: order.createdAt,
   }));
   const recentLogs = (dashboard?.recentActivity ?? []).map((log) => ({
-    id: log.id, userName: log.actor, userRole: 'host',
+    id: log.id, userName: log.actor, userRole: 'seller',
     details: `${log.entityType} ${log.entityId}`, timestamp: log.createdAt,
   }));
 
@@ -61,85 +62,79 @@ export const HostOverview: React.FC = () => {
           <div className="flex items-center gap-2 mb-2">
             <Shield size={16} className="text-amber-400" />
             <span className="text-xs font-bold text-amber-400 uppercase tracking-wider">
-              Host Master Control
+              {"Administration centrale"}
             </span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-            Platform Operations Overview
+            {"Vue d’ensemble des opérations"}
           </h1>
           <p className="text-slate-300 text-sm mt-1 max-w-xl">
-            Real-time overview of marketplace activity, seller verification, and platform operations.
+            {"Vue en temps réel de l’activité et des opérations de la plateforme."}
           </p>
         </div>
 
         <div className="flex flex-wrap gap-2.5">
           <button
-            onClick={() => navigate('/admin/transactions')}
-            className="btn-primary py-2.5 px-4 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow"
-          >
-            <DollarSign size={15} /> Platform Ledger
-          </button>
-          <button
             onClick={() => navigate('/admin/reports')}
             className="btn-secondary px-4 py-2.5 rounded-xl text-xs font-semibold transition-colors"
           >
-            Full Analytics
+            {"Analyses détaillées"}
           </button>
         </div>
       </div>
 
       {/* Key Metrics */}
       <section aria-labelledby="admin-dashboard-metrics">
-      <h2 id="admin-dashboard-metrics" className="mb-3 text-xl font-bold text-navy-900">Key Metrics</h2>
+      <h2 id="admin-dashboard-metrics" className="mb-3 text-xl font-bold text-navy-900">{"Indicateurs clés"}</h2>
       <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-3">
         <div className="stat-card !p-4">
-          <span className="text-[10px] font-bold text-text-secondary uppercase">Total Users</span>
+          <span className="text-[10px] font-bold text-text-secondary uppercase">{"Total des utilisateurs"}</span>
           <p className="text-xl font-extrabold text-navy-900 mt-2">{totalUsers}</p>
-          <span className="text-[10px] text-primary font-semibold">Accounts in database</span>
+          <span className="text-[10px] text-primary font-semibold">{"Comptes en base de données"}</span>
         </div>
 
         <div className="stat-card !p-4">
-          <span className="text-[10px] font-bold text-text-secondary uppercase">Active Clients</span>
+          <span className="text-[10px] font-bold text-text-secondary uppercase">{"Clients actifs"}</span>
           <p className="text-xl font-extrabold text-navy-900 mt-2">{totalClients}</p>
-            <span className="text-[10px] text-accent font-semibold">Active accounts</span>
+            <span className="text-[10px] text-accent font-semibold">{"Comptes actifs"}</span>
         </div>
 
         <div className="stat-card !p-4">
-          <span className="text-[10px] font-bold text-text-secondary uppercase">Verified Sellers</span>
+          <span className="text-[10px] font-bold text-text-secondary uppercase">{"Vendeurs approuvés"}</span>
           <p className="text-xl font-extrabold text-navy-900 mt-2">{totalSellers}</p>
-          <span className="text-[10px] text-green-700 font-semibold">Approved seller accounts</span>
+          <span className="text-[10px] text-green-700 font-semibold">{"Approbation automatique à l’inscription"}</span>
         </div>
 
         <div className="stat-card !p-4">
-          <span className="text-[10px] font-bold text-text-secondary uppercase">Total Requests</span>
+          <span className="text-[10px] font-bold text-text-secondary uppercase">{"Total des demandes"}</span>
           <p className="text-xl font-extrabold text-navy-900 mt-2">{dashboard?.requests ?? 0}</p>
-          <span className="text-[10px] text-purple-600 font-semibold">High intent</span>
+          <span className="text-[10px] text-purple-600 font-semibold">{"Intention élevée"}</span>
         </div>
 
         <div className="stat-card !p-4">
-          <span className="text-[10px] font-bold text-text-secondary uppercase">Total Orders</span>
+          <span className="text-[10px] font-bold text-text-secondary uppercase">{"Total des commandes"}</span>
           <p className="text-xl font-extrabold text-navy-900 mt-2">{totalOrders}</p>
-          <span className="text-[10px] text-accent font-semibold">Marketplace orders</span>
+          <span className="text-[10px] text-accent font-semibold">{"commandes de la plateforme"}</span>
         </div>
 
         <div className="stat-card !p-4">
-          <span className="text-[10px] font-bold text-text-secondary uppercase">Recorded Order Value</span>
+          <span className="text-[10px] font-bold text-text-secondary uppercase">{"Valeur des commandes enregistrées"}</span>
           <p className="text-sm font-extrabold text-navy-900 mt-2.5 truncate">{formatCurrency(orderValue)}</p>
-          <span className="text-[10px] text-text-secondary">Not collected payment revenue</span>
+          <span className="text-[10px] text-text-secondary">{"Aucun revenu de paiement encaissé"}</span>
         </div>
 
         <div className="stat-card !p-4">
-          <span className="text-[10px] font-bold text-text-secondary uppercase">Payment Processing</span>
+          <span className="text-[10px] font-bold text-text-secondary uppercase">{"Traitement des paiements"}</span>
           <p className="text-sm font-extrabold text-navy-900 mt-2.5 truncate">
-            Not connected
+            {"Non connecté"}
           </p>
-          <span className="text-[10px] text-text-secondary">No payment status is tracked</span>
+          <span className="text-[10px] text-text-secondary">{"Aucun statut de paiement suivi"}</span>
         </div>
 
         <div className="stat-card !p-4 bg-green-50/50 border-green-200">
-          <span className="text-[10px] font-bold text-green-800 uppercase">Recorded Platform Fees</span>
-          <p className="text-sm font-extrabold text-green-900 mt-2.5 truncate">Not connected</p>
-          <span className="text-[10px] text-primary font-bold">Payment ledger not connected</span>
+          <span className="text-[10px] font-bold text-green-800 uppercase">{"Frais de plateforme enregistrés"}</span>
+          <p className="text-sm font-extrabold text-green-900 mt-2.5 truncate">{"Non connecté"}</p>
+          <span className="text-[10px] text-primary font-bold">{"Journal des paiements non connecté"}</span>
         </div>
       </div>
       </section>
@@ -150,14 +145,14 @@ export const HostOverview: React.FC = () => {
         <div className="lg:col-span-8 card p-6">
           <div className="flex items-center justify-between mb-4">
             <div>
-              <h2 className="text-base font-bold text-navy-900">Marketplace Order Value</h2>
-              <p className="text-xs text-text-secondary">Monthly value of non-cancelled orders (TND); payments are not connected.</p>
+              <h2 className="text-base font-bold text-navy-900">{"Valeur des commandes de la plateforme"}</h2>
+              <p className="text-xs text-text-secondary">{"Valeur mensuelle des commandes non annulées (TND) ; les paiements ne sont pas connectés."}</p>
             </div>
             <button
               onClick={() => navigate('/admin/reports')}
               className="text-xs font-semibold text-accent hover:underline flex items-center gap-1"
             >
-              Details <ArrowRight size={13} />
+              {"Détails"} <ArrowRight size={13} />
             </button>
           </div>
 
@@ -168,7 +163,7 @@ export const HostOverview: React.FC = () => {
                 <XAxis dataKey="name" stroke="#737373" fontSize={11} />
                 <YAxis stroke="#737373" fontSize={11} tickFormatter={(v) => `${v / 1000}k`} />
                 <Tooltip
-                  formatter={(val: any) => [`${val.toLocaleString()} TND`, 'Order value']}
+                  formatter={(val: any) => [`${val.toLocaleString('fr-TN')} TND`, 'Order value']}
                   contentStyle={{ borderRadius: 0, border: '1px solid #D4D4D4', fontSize: '12px' }}
                 />
                 <Area type="monotone" dataKey="value" stroke="#DC2626" strokeWidth={3} fill="#FEE2E2" />
@@ -179,8 +174,8 @@ export const HostOverview: React.FC = () => {
 
         {/* Most Requested Parts */}
         <div className="lg:col-span-4 card p-6">
-          <h2 className="text-base font-bold text-navy-900 mb-1">Most Requested Parts</h2>
-          <p className="text-xs text-text-secondary mb-4">Volume by product category</p>
+          <h2 className="text-base font-bold text-navy-900 mb-1">{"Pièces les plus demandées"}</h2>
+          <p className="text-xs text-text-secondary mb-4">{"Volume par catégorie de produit"}</p>
 
           <div className="h-72 w-full">
             <ResponsiveContainer width="100%" height="100%">
@@ -204,12 +199,12 @@ export const HostOverview: React.FC = () => {
         {/* Recent Orders Overview */}
         <div className="lg:col-span-7 card p-6">
           <div className="flex items-center justify-between mb-4">
-            <h2 className="text-base font-bold text-navy-900">Recent Marketplace Orders</h2>
+            <h2 className="text-base font-bold text-navy-900">{"Commandes récentes de la plateforme"}</h2>
             <button
               onClick={() => navigate('/admin/orders')}
               className="text-xs font-semibold text-accent hover:underline flex items-center gap-1"
             >
-              View All <ArrowRight size={13} />
+              {"Tout voir"} <ArrowRight size={13} />
             </button>
           </div>
 
@@ -217,10 +212,10 @@ export const HostOverview: React.FC = () => {
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-border text-[11px] font-semibold text-text-secondary uppercase">
-                  <th className="pb-2.5 px-2">Order</th>
-                  <th className="pb-2.5 px-2">Client / Seller</th>
-                  <th className="pb-2.5 px-2">Amount</th>
-                  <th className="pb-2.5 px-2">Placed</th>
+                  <th className="pb-2.5 px-2">{"Commande"}</th>
+                  <th className="pb-2.5 px-2">{"Client / vendeur"}</th>
+                  <th className="pb-2.5 px-2">{"Montant"}</th>
+                  <th className="pb-2.5 px-2">{"Passée"}</th>
                   <th className="pb-2.5 px-2 text-right">Action</th>
                 </tr>
               </thead>
@@ -242,13 +237,13 @@ export const HostOverview: React.FC = () => {
                     <td className="py-3 px-2 font-bold text-navy-900">
                       {formatCurrency(ord.totalAmount)}
                     </td>
-                    <td className="py-3 px-2 text-text-secondary">{new Date(ord.createdAt).toLocaleDateString()}</td>
+                    <td className="py-3 px-2 text-text-secondary">{new Date(ord.createdAt).toLocaleDateString('fr-TN')}</td>
                     <td className="py-3 px-2 text-right">
                       <button
                         onClick={() => navigate('/admin/orders')}
                         className="text-accent font-semibold hover:underline"
                       >
-                        Inspect
+                        {"Consulter"}
                       </button>
                     </td>
                   </tr>
@@ -263,13 +258,13 @@ export const HostOverview: React.FC = () => {
           <div>
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-base font-bold text-navy-900 flex items-center gap-2">
-                <Activity size={18} className="text-accent" /> Recent Platform Events
+                <Activity size={18} className="text-accent" /> {"Activité récente des vendeurs"}
               </h2>
               <button
                 onClick={() => navigate('/admin/activity')}
                 className="text-xs font-semibold text-accent hover:underline flex items-center gap-1"
               >
-                All Logs <ArrowRight size={13} />
+                {"Tous les journaux"} <ArrowRight size={13} />
               </button>
             </div>
 
@@ -286,7 +281,7 @@ export const HostOverview: React.FC = () => {
                         {formatTimeAgo(log.timestamp)}
                       </span>
                     </div>
-                    <p className="text-[11px] text-text-primary mt-0.5">{log.details}</p>
+                    <p className="text-[11px] text-text-primary mt-0.5">{frenchAuditDetail(log.details)}</p>
                   </div>
                 </div>
               ))}

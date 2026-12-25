@@ -3,7 +3,7 @@
 // ============================================
 import type {
   Client, Seller, Vehicle, Category, SparePartRequest, Offer, Order,
-  Transaction, Notification, InventoryItem,
+  Notification, InventoryItem,
   ActivityLog, ChartDataPoint
 } from '../types';
 
@@ -746,58 +746,6 @@ export const mockOrders: Order[] = [
     totalAmount: 14600,
     deliveryMethod: 'delivery',
     location: 'Algiers',
-    createdAt: '2025-01-08T10:00:00Z',
-  },
-];
-
-// ---------- Transactions ----------
-export const mockTransactions: Transaction[] = [
-  {
-    id: 'TXN-3001',
-    orderId: 'ORD-1001',
-    clientId: 'client-001',
-    clientName: 'Ahmed Benali',
-    sellerId: 'seller-001',
-    sellerName: 'Karim Hadj',
-    amount: 6000,
-    platformFee: 300,
-    sellerAmount: 5700,
-    createdAt: '2025-01-12T10:00:00Z',
-  },
-  {
-    id: 'TXN-3002',
-    orderId: 'ORD-1002',
-    clientId: 'client-001',
-    clientName: 'Ahmed Benali',
-    sellerId: 'seller-001',
-    sellerName: 'Karim Hadj',
-    amount: 1500,
-    platformFee: 75,
-    sellerAmount: 1425,
-    createdAt: '2025-01-14T09:00:00Z',
-  },
-  {
-    id: 'TXN-3003',
-    orderId: 'ORD-1003',
-    clientId: 'client-001',
-    clientName: 'Ahmed Benali',
-    sellerId: 'seller-003',
-    sellerName: 'Mehdi Bouzid',
-    amount: 4500,
-    platformFee: 225,
-    sellerAmount: 4275,
-    createdAt: '2025-01-10T10:00:00Z',
-  },
-  {
-    id: 'TXN-3004',
-    orderId: 'ORD-1004',
-    clientId: 'client-001',
-    clientName: 'Ahmed Benali',
-    sellerId: 'seller-001',
-    sellerName: 'Karim Hadj',
-    amount: 14600,
-    platformFee: 730,
-    sellerAmount: 13870,
     createdAt: '2025-01-08T10:00:00Z',
   },
 ];

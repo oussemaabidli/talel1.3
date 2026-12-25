@@ -1,4 +1,5 @@
-import type { ActivityLog, Category, Client, Offer, Order, Seller, SparePartRequest, Transaction } from '../types';
+import { frenchApiMessage } from '../../../shared/frenchMessages.ts';
+import type { ActivityLog, Category, Client, Offer, Order, Seller, SparePartRequest } from '../types';
 import { normalizeHostRequestBudget } from '../utils/requestBudget';
 import { useStore } from '../store/useStore';
 const configuredApiBase = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || '/api/v1';
@@ -19,30 +20,40 @@ export async function hostApi<T>(path: string, init: RequestInit = {}): Promise<
   const response = await fetch(`${API_BASE}${path}`, { ...init, credentials: 'include', headers });
   if (response.status === 204) return undefined as T;
   const body = await response.json().catch(() => null);
-  if (!response.ok) throw new HostApiError(body?.error?.message ?? 'Host API request failed.', response.status);
+  if (!response.ok) throw new HostApiError(frenchApiMessage(body?.error?.message, 'La demande d’administration a échoué.'), response.status);
   return body?.data as T;
 }
 
 export async function hydrateHostStore() {
-  const [rawUsers, rawSellers, rawRequests, rawOffers, rawOrders, rawTransactions, categories, rawActivity] = await Promise.all([
+  const [rawUsers, rawSellers, rawRequests, rawOffers, rawOrders, categories, rawActivity] = await Promise.all([
     hostApi<any[]>('/host/users?role=CLIENT'), hostApi<any[]>('/host/sellers'), hostApi<any[]>('/host/requests'),
-    hostApi<any[]>('/host/offers'), hostApi<any[]>('/host/orders'), hostApi<any>('/host/transactions?page=1&limit=50'),
+    hostApi<any[]>('/host/offers'), hostApi<any[]>('/host/orders'),
     hostApi<Category[]>('/host/categories'), hostApi<any[]>('/host/activity'),
   ]);
-  const clients = rawUsers.map((u): Client => ({ id: u.id, name: u.clientProfile?.name ?? u.email, email: u.email, phone: u.clientProfile?.phone ?? u.phone ?? '', avatar: '', role: 'client', isVerified: false, isActive: u.isActive, createdAt: u.createdAt, lastActive: u.createdAt, address: u.clientProfile?.address ?? '', city: u.clientProfile?.city ?? '', savedVehicles: Array.isArray(u.clientProfile?.vehicles) ? u.clientProfile.vehicles : [], totalRequests: 0, totalOrders: u._count.orders }));
-  const sellers = rawSellers.map((u): Seller => ({ id: u.id, name: u.profile?.name ?? u.email, email: u.email, phone: u.phone ?? '', avatar: '', role: 'seller', verificationStatus: u.profile?.verificationStatus ?? 'not_submitted', isVerified: u.profile?.verificationStatus === 'approved' || u.profile?.verificationStatus === 'verified', isActive: u.isActive, createdAt: u.createdAt, lastActive: u.createdAt, shopName: u.profile?.shopName ?? u.email, shopDescription: u.profile?.description ?? '', shopLogo: '', address: u.profile?.address ?? '', city: u.profile?.city ?? '', rating: 0, totalReviews: 0, totalSales: u._count.orders, revenue: Number(u.orderValueTnd ?? 0), responseRate: 0, responseTime: '', specialties: u.profile?.specialties ?? [], joinedAt: u.createdAt }));
-  const requests = rawRequests.map((r): SparePartRequest => ({ id: r.id, clientId: r.clientId ?? '', clientName: r.clientId ?? 'Unknown buyer', vehicle: { id: '', brand: r.vehicleMake ?? '', model: r.vehicleModel ?? '', year: r.vehicleYear ?? 0, engine: '' }, category: r.category, partName: r.partName, referenceNumber: r.oemReference ?? '', quantity: r.quantity, condition: r.condition.toLowerCase(), description: r.description, images: [], ...normalizeHostRequestBudget(r), deliveryMethod: r.deliveryMethod ?? 'delivery', location: r.location ?? '', status: r.status.toLowerCase(), offersCount: r._count.offers, createdAt: r.createdAt, updatedAt: r.updatedAt } as SparePartRequest));
-  const offers = rawOffers.map((o): Offer => ({ id: o.id, requestId: o.requestId, sellerId: o.sellerId, sellerName: o.seller.profile?.name ?? o.seller.email, sellerShop: o.seller.profile?.shopName ?? o.seller.email, sellerRating: 0, sellerReviews: 0, sellerVerified: o.seller.profile?.verificationStatus === 'approved' || o.seller.profile?.verificationStatus === 'verified', sellerAvatar: '', partName: o.partName, partBrand: o.brand, referenceNumber: o.referenceNumber, condition: o.condition.toLowerCase(), price: Number(o.price), quantity: o.quantity, availability: '', warranty: o.warranty, deliveryMethod: 'delivery', deliveryCost: Number(o.deliveryFee), deliveryTime: o.estimatedDelivery, description: o.description, images: [], status: o.status.toLowerCase(), createdAt: o.createdAt, expiresAt: '' }));
-  const orders = rawOrders.map((o): Order => ({ id: o.id, requestId: o.requestId, offerId: o.offerId, clientId: o.request.clientId ?? '', clientName: o.request.clientId ?? 'Unknown buyer', sellerId: o.sellerId, sellerName: o.seller.sellerProfile?.name ?? o.seller.email, sellerShop: o.seller.sellerProfile?.shopName ?? o.seller.email, partName: o.offer.partName, partBrand: o.offer.brand, referenceNumber: o.offer.referenceNumber, condition: o.offer.condition.toLowerCase(), quantity: o.offer.quantity, price: Number(o.offer.price), deliveryCost: Number(o.offer.deliveryFee), totalAmount: Number(o.totalAmount), deliveryMethod: o.request.deliveryMethod ?? 'delivery', location: o.request.location ?? '', createdAt: o.createdAt }));
-  const transactions = rawTransactions.items.map((t: any): Transaction => ({ id: t.id, orderId: t.orderId, clientId: t.clientId ?? '', clientName: t.clientName, sellerId: t.sellerId, sellerName: t.sellerName, amount: Number(t.amountTnd), platformFee: 0, sellerAmount: Number(t.amountTnd), createdAt: t.createdAt }));
-  const activityLogs = rawActivity.map((a): ActivityLog => ({ id: a.id, userId: a.actorId ?? 'system', userName: a.actor?.email ?? 'System', userRole: 'host', action: a.action, details: `${a.entityType} ${a.entityId}`, timestamp: a.createdAt }));
-  useStore.setState({ clients, sellers, requests, offers, orders, transactions, categories, activityLogs, transactionPagination: rawTransactions.pagination, transactionTotals: rawTransactions.totals });
+  const clients = rawUsers.map((u): Client => ({ id: u.id, name: u.clientProfile?.name ?? u.email, email: u.email, phone: u.clientProfile?.phone ?? u.phone ?? '', avatar: '', role: 'client', isVerified: false, isActive: u.isActive, createdAt: u.createdAt, lastActive: u.createdAt, address: u.clientProfile?.address ?? '', city: u.clientProfile?.city ?? '', savedVehicles: Array.isArray(u.clientProfile?.vehicles) ? u.clientProfile.vehicles : [], totalRequests: u._count.clientRequests ?? 0, totalOrders: u._count.clientOrders ?? u._count.orders ?? 0 }));
+  const sellers = rawSellers.map((u): Seller => ({ id: u.id, name: u.profile?.name ?? u.email, email: u.email, phone: u.phone ?? '', avatar: '', role: 'seller', isVerified: true, isActive: u.isActive, createdAt: u.createdAt, lastActive: u.createdAt, shopName: u.profile?.shopName ?? u.email, shopDescription: u.profile?.description ?? '', shopLogo: '', address: u.profile?.address ?? '', city: u.profile?.city ?? '', rating: 0, totalReviews: 0, totalSales: u._count.orders, revenue: Number(u.orderValueTnd ?? 0), responseRate: 0, responseTime: '', specialties: u.profile?.specialties ?? [], joinedAt: u.createdAt }));
+  const requests = rawRequests.map((r): SparePartRequest => ({ id: r.id, clientId: r.clientId ?? '', clientName: r.client?.name ?? r.client?.email ?? 'Acheteur inconnu', vehicle: { id: '', brand: r.vehicleMake ?? '', model: r.vehicleModel ?? '', year: r.vehicleYear ?? 0, engine: '' }, category: r.category, partName: r.partName, referenceNumber: r.oemReference ?? '', quantity: r.quantity, condition: r.condition.toLowerCase(), description: r.description, images: [], ...normalizeHostRequestBudget(r), deliveryMethod: r.deliveryMethod ?? 'delivery', location: r.location ?? '', status: r.status.toLowerCase(), offersCount: r._count.offers, createdAt: r.createdAt, updatedAt: r.updatedAt } as SparePartRequest));
+  const offers = rawOffers.map((o): Offer => ({ id: o.id, requestId: o.requestId, sellerId: o.sellerId, sellerName: o.seller.profile?.name ?? o.seller.email, sellerShop: o.seller.profile?.shopName ?? o.seller.email, sellerRating: 0, sellerReviews: 0, sellerVerified: true, sellerAvatar: '', partName: o.partName, partBrand: o.brand, referenceNumber: o.referenceNumber, condition: o.condition.toLowerCase(), price: Number(o.price), quantity: o.quantity, availability: '', warranty: o.warranty, deliveryMethod: 'delivery', deliveryCost: Number(o.deliveryFee), deliveryTime: o.estimatedDelivery, description: o.description, images: [], status: o.status.toLowerCase(), createdAt: o.createdAt, expiresAt: '' }));
+  const orders = rawOrders.map((o): Order => ({ id: o.id, requestId: o.requestId, offerId: o.offerId, clientId: o.clientId ?? o.request.clientId ?? '', clientName: o.client?.clientProfile?.name ?? o.client?.email ?? 'Acheteur inconnu', sellerId: o.sellerId, sellerName: o.seller.sellerProfile?.name ?? o.seller.email, sellerShop: o.seller.sellerProfile?.shopName ?? o.seller.email, partName: o.offer.partName, partBrand: o.offer.brand, referenceNumber: o.offer.referenceNumber, condition: o.offer.condition.toLowerCase(), quantity: o.offer.quantity, price: Number(o.offer.price), deliveryCost: Number(o.offer.deliveryFee), totalAmount: Number(o.totalAmount), deliveryMethod: o.request.deliveryMethod ?? 'delivery', location: o.request.location ?? '', createdAt: o.createdAt, status: o.status?.toLowerCase() }));
+  const activityLogs = rawActivity.map((a): ActivityLog => ({ id: a.id, userId: a.actorId ?? 'system', userName: a.actor?.email ?? 'Vendeur', userRole: 'seller', action: a.action, details: `${a.entityType} ${a.entityId}`, timestamp: a.createdAt }));
+  useStore.setState({ clients, sellers, requests, offers, orders, categories, activityLogs });
 }
 
-export async function loadHostTransactions(page: number) {
-  const result = await hostApi<any>(`/host/transactions?page=${page}&limit=50`);
-  const transactions = result.items.map((t: any): Transaction => ({ id: t.id, orderId: t.orderId, clientId: t.clientId ?? '', clientName: t.clientName, sellerId: t.sellerId, sellerName: t.sellerName, amount: Number(t.amountTnd), platformFee: 0, sellerAmount: Number(t.amountTnd), createdAt: t.createdAt }));
-  useStore.setState({ transactions, transactionPagination: result.pagination, transactionTotals: result.totals });
+export type HostSellerInactivityEntry = {
+  id: string;
+  name: string;
+  shopName: string;
+  email: string;
+  lastLoginAt: string | null;
+};
+
+export type HostSellerInactivityPage = {
+  items: HostSellerInactivityEntry[];
+  pagination: { page: number; limit: number; total: number; totalPages: number };
+};
+
+export function listHostInactiveSellers(before: string, page: number) {
+  return hostApi<HostSellerInactivityPage>(`/host/sellers/inactivity?before=${encodeURIComponent(before)}&page=${page}&limit=50`);
 }
 
 export async function hostLogin(email: string, password: string) {
@@ -58,16 +69,6 @@ export const listSupportConversations = () => hostApi<SupportConversation[]>('/h
 export const listSupportMessages = (id: string) => hostApi<SupportMessage[]>(`/host/support/conversations/${encodeURIComponent(id)}/messages`);
 export const replyToSupportConversation = (id: string, body: string) => hostApi<SupportMessage>(`/host/support/conversations/${encodeURIComponent(id)}/messages`, { method: 'POST', body: JSON.stringify({ body }) });
 
-export type HostSellerDocument = {
-  id: string; kind: string; originalName: string; mimeType: string; size: number;
-  status: 'pending' | 'approved' | 'rejected'; rejectionReason: string | null;
-  submittedAt: string; reviewedAt: string | null; reviewer?: { email: string } | null;
-};
-
-type HostDocumentReviewResult = {
-  id: string; sellerId: string; kind: string; status: 'approved' | 'rejected'; rejectionReason: string | null; reviewedAt: string | null;
-};
-
 export type HostRegistration = {
   id: string;
   email: string;
@@ -82,7 +83,7 @@ export type HostRegistration = {
     postalCode: string | null; businessPhone: string | null; businessEmail: string | null; website: string | null;
     categories: string[]; productsSold: string | null; salesType: string | null; locationType: string | null;
     experienceYears: number | null; businessHours: string | null; supportedMakes: string[]; specialties: string[];
-    paymentTerms: string[]; description: string; verificationStatus: string; verificationRejectionReason: string | null;
+    paymentTerms: string[]; description: string;
   };
 };
 
@@ -90,29 +91,27 @@ export async function getHostRegistration(userId: string) {
   return hostApi<HostRegistration>(`/host/users/${encodeURIComponent(userId)}/registration`);
 }
 
-export async function listSellerDocuments(sellerId: string) {
-  const documents = await hostApi<HostSellerDocument[]>(`/host/sellers/${encodeURIComponent(sellerId)}/documents`);
-  const kindAliases: Record<string, string> = {
-    RNE_DOC: 'rneDoc',
-    TAX_DOC: 'taxDoc',
-    ADDRESS_DOC: 'addressDoc',
-    AUTHORIZATION_DOC: 'authorizationDoc',
-  };
-  return documents.map((document) => ({ ...document, kind: kindAliases[document.kind] ?? document.kind }));
-}
+export type HostActivityRequest = {
+  id: string; partName: string; category: string; referenceNumber: string | null; vehicleMake: string | null; vehicleModel: string | null;
+  vehicleEngine: string | null; vehicleYear: number | null; condition: string; quantity: number; minBudget: string | null; maxBudget: string | null;
+  deliveryMethod: string | null; location: string | null; description: string; status: string; createdAt: string; updatedAt: string;
+  cancellationReason: string | null; offersCount: number;
+  sellerOffer?: { id: string; partName: string; brand: string; referenceNumber: string; condition: string; price: string; quantity: number;
+    deliveryCost: string; warranty: string; estimatedDelivery: string; description: string; status: string; createdAt: string; expiresAt: string };
+};
 
-export async function reviewSellerDocument(sellerId: string, documentId: string, status: 'approved' | 'rejected', rejectionReason?: string) {
-  return hostApi<HostDocumentReviewResult>(
-    `/host/sellers/${encodeURIComponent(sellerId)}/documents/${encodeURIComponent(documentId)}/review`,
-    { method: 'PATCH', body: JSON.stringify({ status, ...(rejectionReason ? { rejectionReason } : {}) }) },
-  );
-}
+export type HostActivityOrder = {
+  id: string; requestId: string; status: string; requestStatus: string; createdAt: string; updatedAt: string; totalAmount: string;
+  partName: string; partBrand: string; referenceNumber: string; condition: string; quantity: number; price: string; deliveryCost: string;
+  location: string | null; deliveryMethod: string | null; clientName: string; sellerName: string; sellerShop: string;
+};
 
-export async function downloadSellerDocument(sellerId: string, documentId: string) {
-  const response = await fetch(`${API_BASE}/host/sellers/${encodeURIComponent(sellerId)}/documents/${encodeURIComponent(documentId)}/file`, { credentials: 'include' });
-  if (!response.ok) {
-    const body = await response.json().catch(() => null);
-    throw new HostApiError(body?.error?.message ?? 'Unable to download document.', response.status);
-  }
-  return response.blob();
+export type HostAccountActivity = {
+  user: { name: string };
+  requests: HostActivityRequest[];
+  orders: HostActivityOrder[];
+};
+
+export function getHostAccountActivity(userId: string, role: 'CLIENT' | 'SELLER') {
+  return hostApi<HostAccountActivity>(`/host/users/${encodeURIComponent(userId)}/activity?role=${role}`);
 }

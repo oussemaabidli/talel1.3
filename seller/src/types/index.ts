@@ -14,7 +14,7 @@ export type PartCondition = 'new' | 'used' | 'either';
 
 export type DeliveryMethod = 'delivery' | 'pickup' | 'both' | 'unknown';
 
-export type NotificationType = 'offer_received' | 'offer_accepted' | 'offer_rejected' | 'request_published' | 'new_request' | 'system' | 'DEVICE_SIGNED_IN' | 'DEVICE_SIGNED_OUT' | 'DEVICE_SESSION_REVOKED';
+export type NotificationType = 'offer_received' | 'offer_accepted' | 'offer_rejected' | 'request_published' | 'new_request' | 'system';
 
 // ---------- Core Entities ----------
 export interface User {

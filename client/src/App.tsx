@@ -37,7 +37,7 @@ const PageLoader = () => (
   <div className="flex items-center justify-center h-64">
     <div className="flex flex-col items-center gap-3">
       <div className="w-8 h-8 border-3 border-accent border-t-transparent rounded-full animate-spin" />
-      <p className="text-sm text-text-secondary">Loading...</p>
+      <p className="text-sm text-text-secondary">{"Chargement…"}</p>
     </div>
   </div>
 );
@@ -85,7 +85,7 @@ const App: React.FC = () => {
       if (callbackStarted.current) return;
       callbackStarted.current = true;
       void completeTalelSso('CLIENT', CLIENT_API_BASE).then(() => window.location.replace(appBasePath)).catch((error: unknown) => {
-        setSessionError(error instanceof Error ? error.message : 'Sign-in could not be completed.');
+        setSessionError(error instanceof Error ? error.message : 'Impossible de terminer la connexion.');
         setSessionChecked(true);
       });
       return;
@@ -93,7 +93,7 @@ const App: React.FC = () => {
     void restoreSession();
   }, [restoreSession]);
 
-  if (sessionError) return <main className="min-h-screen grid place-items-center bg-slate-50 p-6"><section className="card max-w-lg p-6 text-center"><h1 className="text-lg font-bold">Unable to verify your session</h1><p role="alert" className="mt-2 text-sm text-text-secondary">{sessionError}</p><button className="btn-primary mt-5" disabled={checkingSession} onClick={() => void restoreSession()}>{checkingSession ? 'Checking…' : 'Retry session check'}</button></section></main>;
+  if (sessionError) return <main className="min-h-screen grid place-items-center bg-slate-50 p-6"><section className="card max-w-lg p-6 text-center"><h1 className="text-lg font-bold">{"Impossible de vérifier votre session"}</h1><p role="alert" className="mt-2 text-sm text-text-secondary">{sessionError}</p><button className="btn-primary mt-5" disabled={checkingSession} onClick={() => void restoreSession()}>{checkingSession ? 'Checking…' : "Réessayer la vérification de session"}</button></section></main>;
 
   return (
     <BrowserRouter>

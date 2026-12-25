@@ -1,3 +1,5 @@
+import { frenchLabel } from '../../../shared/frenchLabels.ts';
+
 // ============================================
 // AutoParts Pro - Utility Functions
 // ============================================
@@ -5,7 +7,7 @@
 export function formatDate(dateString: string): string {
   if (!dateString) return '-';
   const date = new Date(dateString);
-  return date.toLocaleDateString('en-US', {
+  return date.toLocaleDateString('fr-TN', {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
@@ -15,7 +17,7 @@ export function formatDate(dateString: string): string {
 export function formatDateTime(dateString: string): string {
   if (!dateString) return '-';
   const date = new Date(dateString);
-  return date.toLocaleDateString('en-US', {
+  return date.toLocaleDateString('fr-TN', {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
@@ -32,10 +34,10 @@ export function formatTimeAgo(dateString: string): string {
   const diffHours = Math.floor(diffMs / 3600000);
   const diffDays = Math.floor(diffMs / 86400000);
 
-  if (diffMins < 1) return 'Just now';
-  if (diffMins < 60) return `${diffMins}m ago`;
-  if (diffHours < 24) return `${diffHours}h ago`;
-  if (diffDays < 7) return `${diffDays}d ago`;
+  if (diffMins < 1) return 'À l’instant';
+  if (diffMins < 60) return `Il y a ${diffMins} min`;
+  if (diffHours < 24) return `Il y a ${diffHours} h`;
+  if (diffDays < 7) return `Il y a ${diffDays} j`;
   return formatDate(dateString);
 }
 
@@ -49,9 +51,7 @@ export function formatCurrency(amount: number): string {
 }
 
 export function formatNumber(num: number): string {
-  if (num >= 1000000) return `${(num / 1000000).toFixed(1)}M`;
-  if (num >= 1000) return `${(num / 1000).toFixed(1)}K`;
-  return num.toString();
+  return new Intl.NumberFormat('fr-TN', { notation: 'compact', maximumFractionDigits: 1 }).format(num);
 }
 
 export function generateId(prefix: string): string {
@@ -78,22 +78,7 @@ export function getStatusColor(status: string): string {
 }
 
 export function getStatusLabel(status: string): string {
-  const labels: Record<string, string> = {
-    draft: 'Draft',
-    published: 'Published',
-    offers_received: 'Offers Received',
-    offer_accepted: 'Offer Accepted',
-    cancelled: 'Cancelled',
-    pending: 'Pending',
-    accepted: 'Accepted',
-    rejected: 'Rejected',
-    expired: 'Expired',
-    withdrawn: 'Withdrawn',
-    processing: 'Processing',
-    refunded: 'Refunded',
-    failed: 'Failed',
-  };
-  return labels[status] || status;
+  return frenchLabel(status);
 }
 
 export function cn(...classes: (string | boolean | undefined | null)[]): string {

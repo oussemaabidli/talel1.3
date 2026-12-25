@@ -42,7 +42,7 @@ interface ConfirmModalProps {
 
 export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   isOpen, onClose, onConfirm, title, message,
-  confirmText = 'Confirm', cancelText = 'Cancel', variant = 'primary'
+  confirmText = 'Confirmer', cancelText = 'Annuler', variant = 'primary'
 }) => {
   if (!isOpen) return null;
 

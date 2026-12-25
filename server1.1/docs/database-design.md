@@ -6,7 +6,7 @@ This is the independent PostgreSQL schema in `prisma/schema.prisma`; it does not
 
 - **Identity/access:** `User` with unique normalized email, `UserRoleAssignment`, `UserCredential`, external `AuthIdentity`, and hashed-token `Session`. Roles are rows so one account can later be granted multiple roles. Profile/role alignment and credential creation are transactional service rules.
 - **Profiles/reference data:** `ClientProfile` and normalized `ClientVehicle`; `SellerProfile`, `SellerCategory`, `Category`, `Governorate`, and typed JSON `PlatformSetting`. Category and governorate changes should deactivate referenced rows rather than delete them.
-- **Seller review:** `SellerDocument` stores private `storageKey`, metadata, hash and review status; it never stores a public file path. `SellerVerificationEvent` records status history and reviewer. Required-document policy remains a service rule and business decision.
+- **Seller access:** `SellerProfile.verificationStatus` is set to `APPROVED` during registration. Legacy `SellerDocument` and `SellerVerificationEvent` tables are retained for historical data, with no current upload or review API.
 - **Marketplace:** `MarketplaceRequest`, `RequestImage` private metadata, append-only `RequestEvent`, `Offer` and `OfferEvent`, and accepted-offer `Order` records. `RequestImage`’s composite foreign key ensures an attached image’s client matches its request owner. Request/category, request/client, and offer/order composite references preserve the intended relationships.
 - **Communication:** `Conversation`, `ConversationParticipant`, `Message`, `SupportCase`, and `Notification`. New conversations are for Client–Host support only. Historical Client–Seller marketplace conversations remain stored for referential integrity, but have no user-facing APIs or new creation path.
 - **Reliability/audit:** `IdempotencyRecord` unique by user, operation scope and key; `AuditEvent` records important actor/action/entity details. Generic audit entity IDs intentionally do not cascade to business rows.
@@ -16,7 +16,7 @@ This is the independent PostgreSQL schema in `prisma/schema.prisma`; it does not
 - Request: `PUBLISHED → OFFERS_RECEIVED → OFFER_ACCEPTED`; cancellation is an explicit transition from allowed open states. Exact actor/state rules remain in service transactions.
 - Offer: `PENDING → ACCEPTED | REJECTED | WITHDRAWN | EXPIRED`. Historical accepted offers remain accepted after their provisional order is cancelled.
 - Order: an accepted offer creates a record with the parties, amount, and creation time. Fulfillment progress is not stored on the order.
-- Seller verification: `PENDING_VERIFICATION`, `VERIFIED`, `REJECTED`; every change should append a verification event.
+- Seller access: new seller profiles are `APPROVED` at creation. Legacy status values and event rows remain only to preserve existing data.
 - Support: `OPEN`, `IN_PROGRESS`, `RESOLVED`, `CLOSED`.
 
 ## Database constraints
@@ -30,7 +30,7 @@ Money is integer `BigInt` millimes (`1 TND = 1,000 millimes`); no floating-point
 The database cannot enforce all cross-row state semantics with ordinary foreign keys. Services must transactionally:
 
 1. Normalize email before insert and insert the corresponding role/profile consistently.
-2. Confirm seller role and verification status before commercial actions; role/profile matching is not encoded as a cross-table check.
+2. Confirm seller role and active account status before commercial actions; role/profile matching is not encoded as a cross-table check.
 3. Claim an open request and pending offer before creating an order, events and notifications. The unique active-order/request index is a final concurrency guard. A cancelled provisional order allows an alternative offer to proceed without rewriting offer history.
 4. Validate allowed order/request/offer transitions and update state plus event/audit/notification together, using conditional writes or serializable transactions with bounded conflict handling.
 5. Serialize creation and replay of idempotency records; reject a reused key with a different request hash.

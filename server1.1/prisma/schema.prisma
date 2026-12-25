@@ -514,7 +514,7 @@ model SellerProfile {
   specialties                 String[]                @default([])
   paymentTerms                String[]                @default([])
   description                 String                  @default("")
-  verificationStatus          SellerVerificationStatus @default(NOT_SUBMITTED)
+  verificationStatus          SellerVerificationStatus @default(APPROVED)
   verificationRejectionReason String?
   createdAt                   DateTime                @default(now())
   updatedAt                   DateTime                @updatedAt

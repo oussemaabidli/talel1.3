@@ -69,7 +69,6 @@ describe('pending identity sign-in verification guidance', () => {
     expect(response.status).toBe(202);
     expect(response.body.data).toMatchObject({
       status: 'PENDING_VERIFICATION',
-      phoneVerificationRequired: false,
       emailVerificationRequired: true,
     });
   });

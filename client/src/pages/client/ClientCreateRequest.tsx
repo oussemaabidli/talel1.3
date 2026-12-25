@@ -1,3 +1,5 @@
+import { catalogValue, frenchCatalogText } from '../../../../shared/frenchLabels.ts';
+import { frenchLabel } from '../../../../shared/frenchLabels.ts';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useStore } from '../../store/useStore';
@@ -67,10 +69,10 @@ export const ClientCreateRequest: React.FC = () => {
     try {
       const names = await clientApiRoutes.governorates();
       setGovernorates(names.filter((name) => typeof name === 'string' && name.trim().length > 0));
-      if (names.length === 0) setGovernoratesError('No active governorates are available. Try again later.');
+      if (names.length === 0) setGovernoratesError("Aucun gouvernorat actif n’est disponible. Réessayez plus tard.");
     } catch (error) {
       setGovernorates([]);
-      setGovernoratesError(error instanceof Error ? error.message : 'Could not load Tunisian governorates.');
+      setGovernoratesError(error instanceof Error ? error.message : 'Impossible de charger les gouvernorats tunisiens.');
     } finally {
       setGovernoratesLoading(false);
     }
@@ -112,26 +114,26 @@ export const ClientCreateRequest: React.FC = () => {
   const uploadPhotoFiles = async (files: File[], kind: 'PART_PHOTO' | 'REGISTRATION_PHOTO' = 'PART_PHOTO') => {
     if (!files.length) return;
     if (isUploadingPhotos) {
-      addToast('error', 'Wait for the current photo upload to finish.');
+      addToast('error', "Attendez la fin du transfert de la photo en cours.");
       return;
     }
     if (kind === 'REGISTRATION_PHOTO' && (files.length > 1 || shareRegistrationPhoto === false || requestPhotos.some((photo) => photo.kind === 'REGISTRATION_PHOTO'))) {
-      addToast('error', 'Choose consent first and upload only one Carte Grise photo.');
+      addToast('error', "Donnez d’abord votre accord et transférez une seule photo de la carte grise.");
       return;
     }
     if (files.length > 5 - requestPhotos.length) {
-      addToast('error', 'A request can include up to five photos.');
+      addToast('error', "Une demande peut comporter jusqu’à cinq photos.");
       return;
     }
     setIsUploadingPhotos(true);
     try {
       for (const file of files) {
         if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-          addToast('error', `${file.name}: use a JPEG, PNG, or WebP photo.`);
+          addToast('error', `${file.name} : utilisez une photo JPEG, PNG ou WebP.`);
           continue;
         }
         if (file.size === 0 || file.size > 5 * 1024 * 1024) {
-          addToast('error', `${file.name}: each photo must be smaller than 5 MB.`);
+          addToast('error', `${file.name} : chaque photo doit faire moins de 5 Mo.`);
           continue;
         }
         const previewUrl = URL.createObjectURL(file);
@@ -139,11 +141,11 @@ export const ClientCreateRequest: React.FC = () => {
           const dimensions = await new Promise<{ width: number; height: number }>((resolve, reject) => {
             const image = new Image();
             image.onload = () => resolve({ width: image.naturalWidth, height: image.naturalHeight });
-            image.onerror = () => reject(new Error('This image could not be opened. Choose a valid photo file.'));
+            image.onerror = () => reject(new Error("Impossible d’ouvrir cette image. Choisissez un fichier photo valide."));
             image.src = previewUrl;
           });
           if (!dimensions.width || !dimensions.height || dimensions.width > 10000 || dimensions.height > 10000 || dimensions.width * dimensions.height > 40000000) {
-            throw new Error('This photo has unsupported dimensions. Choose an image up to 40 megapixels.');
+            throw new Error("Les dimensions de cette photo ne sont pas prises en charge. Choisissez une image de 40 mégapixels maximum.");
           }
           const uploaded = await clientApiRoutes.uploadRequestPhoto(file, kind);
           if (!photoLifecycle.track(uploaded.id)) {
@@ -153,7 +155,7 @@ export const ClientCreateRequest: React.FC = () => {
           setRequestPhotos((previous) => [...previous, { id: uploaded.id, kind: uploaded.kind, originalName: uploaded.originalName, previewUrl }]);
         } catch (error) {
           URL.revokeObjectURL(previewUrl);
-          addToast('error', error instanceof Error ? `${file.name}: ${error.message}` : `${file.name}: photo upload failed.`);
+          addToast('error', error instanceof Error ? `${file.name}: ${error.message}` : `${file.name} : échec du transfert de la photo.`);
         }
       }
     } finally {
@@ -176,7 +178,7 @@ export const ClientCreateRequest: React.FC = () => {
       setRequestPhotos((previous) => previous.filter((item) => item.id !== photo.id));
       URL.revokeObjectURL(photo.previewUrl);
     } catch (error) {
-      addToast('error', error instanceof Error ? error.message : 'Photo could not be removed.');
+      addToast('error', error instanceof Error ? error.message : "Impossible de supprimer la photo.");
     } finally { setRemovingPhotoIds((previous) => previous.filter((id) => id !== photo.id)); }
   };
 
@@ -184,7 +186,7 @@ export const ClientCreateRequest: React.FC = () => {
     const vehicleName = `${customVehicle.brand.trim()} ${customVehicle.model.trim()}`.trim();
     const vin = (customVehicle.vin ?? '').trim().toUpperCase();
     if (!customVehicle.brand.trim() || !customVehicle.model.trim()) {
-      addToast('error', 'Enter the vehicle make and model before saving it to your garage.');
+      addToast('error', "Saisissez la marque et le modèle avant d’enregistrer le véhicule dans votre garage.");
       return;
     }
     if (!validateVin()) return;
@@ -193,7 +195,7 @@ export const ClientCreateRequest: React.FC = () => {
     if (existing) {
       setSelectedSavedVehicleId(existing.id);
       setCustomVehicle({ ...existing });
-      addToast('info', `${vehicleName} is already in your garage.`);
+      addToast('info', `${vehicleName} figure déjà dans votre garage.`);
       return;
     }
     const savedWithoutVin = sameVehicleSpecs.find((vehicle) => !vehicle.vin);
@@ -210,9 +212,9 @@ export const ClientCreateRequest: React.FC = () => {
       const stored = saved.vehicles.find((item: Vehicle) => item.brand === vehicle.brand && item.model === vehicle.model && item.year === vehicle.year && (item.vin ?? '') === vin) ?? vehicle;
       setSelectedSavedVehicleId(stored.id);
       setCustomVehicle({ ...stored });
-      addToast('success', `${vehicleName} added to your garage.`);
+      addToast('success', `${vehicleName} ajouté à votre garage.`);
     } catch (error) {
-      addToast('error', error instanceof Error ? error.message : 'Vehicle could not be saved to your garage.');
+      addToast('error', error instanceof Error ? error.message : "Impossible d’enregistrer le véhicule dans votre garage.");
     } finally {
       setIsSavingVehicle(false);
     }
@@ -225,11 +227,11 @@ export const ClientCreateRequest: React.FC = () => {
 
   const validateVehicle = () => {
     if (!customVehicle.brand.trim() || !customVehicle.model.trim()) {
-      addToast('error', 'Choose or enter the vehicle make and model.');
+      addToast('error', "Choisissez ou saisissez la marque et le modèle du véhicule.");
       return false;
     }
     if (customVehicle.year && (!Number.isInteger(customVehicle.year) || customVehicle.year < 1900 || customVehicle.year > 2100)) {
-      addToast('error', 'Enter a valid vehicle year between 1900 and 2100, or leave it blank.');
+      addToast('error', "Saisissez une année valide entre 1900 et 2100 ou laissez le champ vide.");
       return false;
     }
     return true;
@@ -238,7 +240,7 @@ export const ClientCreateRequest: React.FC = () => {
   const validateVin = () => {
     const parsedVin = parseRequiredVin(customVehicle.vin ?? '');
     if (!parsedVin.valid) {
-      addToast('error', 'Enter the 17-character VIN manually. Letters I, O, and Q are not used.');
+      addToast('error', "Saisissez le VIN de 17 caractères. Les lettres I, O et Q ne sont pas utilisées.");
       return false;
     }
     setCustomVehicle((vehicle) => ({ ...vehicle, vin: parsedVin.value }));
@@ -246,15 +248,15 @@ export const ClientCreateRequest: React.FC = () => {
   };
 
   const validateRequestDetails = () => {
-    if (!category.trim()) { addToast('error', 'Select a part category.'); return false; }
-    if (!partName.trim()) { addToast('error', 'Enter the exact part you need.'); return false; }
-    if (!referenceNumber.trim() && !referenceUnavailable) { addToast('error', 'Enter an OEM reference or choose “I don’t have it.”'); return false; }
-    if (!location.trim()) { addToast('error', 'Enter your delivery city or address.'); return false; }
+    if (!category.trim()) { addToast('error', "Sélectionnez une catégorie de pièce."); return false; }
+    if (!partName.trim()) { addToast('error', "Indiquez précisément la pièce recherchée."); return false; }
+    if (!referenceNumber.trim() && !referenceUnavailable) { addToast('error', "Saisissez une référence OEM ou cochez « Je ne l’ai pas »."); return false; }
+    if (!location.trim()) { addToast('error', "Saisissez votre ville ou adresse de livraison."); return false; }
     const deliveryPhoneValue = deliveryPhone.trim();
     const deliveryPhoneDigits = deliveryPhoneValue.replace(/\D/g, '').length;
-    if (!/^\+?[0-9()\s.-]+$/.test(deliveryPhoneValue) || deliveryPhoneDigits < 8 || deliveryPhoneDigits > 15) { addToast('error', 'Enter a valid delivery phone number with 8 to 15 digits.'); return false; }
-    if (!governorates.includes(governorate)) { addToast('error', governoratesError || 'Select a Tunisian governorate.'); return false; }
-    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { addToast('error', 'Enter a whole-number quantity between 1 and 1,000.'); return false; }
+    if (!/^\+?[0-9()\s.-]+$/.test(deliveryPhoneValue) || deliveryPhoneDigits < 8 || deliveryPhoneDigits > 15) { addToast('error', "Saisissez un numéro de livraison valide de 8 à 15 chiffres."); return false; }
+    if (!governorates.includes(governorate)) { addToast('error', governoratesError || "Sélectionnez un gouvernorat tunisien."); return false; }
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { addToast('error', "Saisissez une quantité entière entre 1 et 1 000."); return false; }
     const budgetValidation = validateRequestBudgetRange('', maxBudget.trim());
     if (!budgetValidation.valid) { addToast('error', budgetValidation.message); return false; }
     return true;
@@ -279,13 +281,13 @@ export const ClientCreateRequest: React.FC = () => {
     try {
       photoLifecycle.beginSubmission();
       const requestVin = finalVehicle.vin;
-      const saved = await clientApiRoutes.createRequest({ partName: partName.trim(), category: category.trim(), oemReference: referenceUnavailable ? undefined : referenceNumber.trim(), referenceUnavailable, vehicleMake: finalVehicle.brand.trim(), vehicleModel: finalVehicle.model.trim(), vehicleEngine: finalVehicle.engine.trim() || undefined, vehicleYear: finalVehicle.year || undefined, vin: requestVin, registrationPhotoShared: requestPhotos.some((photo) => photo.kind === 'REGISTRATION_PHOTO') && shareRegistrationPhoto, governorate, location: location.trim(), deliveryPhone: deliveryPhone.trim(), photoIds: requestPhotos.map((photo) => photo.id), condition: condition.toUpperCase(), quantity, description: description.trim(), minBudget: budgetValidation.minBudget, maxBudget: budgetValidation.maxBudget, deliveryMethod }, submissionKey.current);
+      const saved = await clientApiRoutes.createRequest({ partName: partName.trim(), category: catalogValue(category.trim()), oemReference: referenceUnavailable ? undefined : referenceNumber.trim(), referenceUnavailable, vehicleMake: finalVehicle.brand.trim(), vehicleModel: finalVehicle.model.trim(), vehicleEngine: finalVehicle.engine.trim() || undefined, vehicleYear: finalVehicle.year || undefined, vin: requestVin, registrationPhotoShared: requestPhotos.some((photo) => photo.kind === 'REGISTRATION_PHOTO') && shareRegistrationPhoto, governorate, location: location.trim(), deliveryPhone: deliveryPhone.trim(), photoIds: requestPhotos.map((photo) => photo.id), condition: condition.toUpperCase(), quantity, description: description.trim(), minBudget: budgetValidation.minBudget, maxBudget: budgetValidation.maxBudget, deliveryMethod }, submissionKey.current);
       photoLifecycle.markAttached(requestPhotos.map((photo) => photo.id));
       if (!isClientSessionCurrent(session)) return;
       addRequest({ id: saved.id, clientId: currentClient.id, clientName: currentClient.name, vehicle: { ...finalVehicle, brand: saved.vehicleMake, model: saved.vehicleModel, engine: saved.vehicleEngine ?? '', year: saved.vehicleYear ?? 0, vin: saved.vin ?? finalVehicle.vin }, vin: saved.vin ?? finalVehicle.vin, category: typeof saved.category === 'string' ? saved.category : saved.category?.name ?? category.trim(), partName: saved.partName, referenceNumber: saved.oemReference, referenceUnavailable: saved.referenceUnavailable, quantity: saved.quantity, condition: String(saved.condition).toLowerCase() as PartCondition, description: saved.description, images: (saved.images ?? []).map((image: { id: string }) => image.id), requestImages: (saved.images ?? []).map((image: { id: string; kind?: 'PART_PHOTO' | 'REGISTRATION_PHOTO'; originalName?: string }) => ({ id: image.id, kind: image.kind ?? 'PART_PHOTO', originalName: image.originalName ?? 'Request image' })), minBudget: normalizeTndAmount(saved.minBudget), maxBudget: normalizeTndAmount(saved.maxBudget), deliveryMethod: (saved.deliveryMethod ?? deliveryMethod) as DeliveryMethod, location: saved.location ?? '', deliveryPhone: saved.deliveryPhone ?? deliveryPhone.trim(), governorate: saved.governorate, status: String(saved.status).toLowerCase() as any, offersCount: saved._count?.offers ?? 0, createdAt: saved.createdAt, updatedAt: saved.updatedAt });
       markClientResourceChanged('requests');
       setPublishedRequestId(String(saved.id));
-    } catch (e) { photoLifecycle.submissionFailed(); addToast('error', e instanceof Error ? e.message : 'Request could not be published.'); }
+    } catch (e) { photoLifecycle.submissionFailed(); addToast('error', e instanceof Error ? e.message : "Impossible de publier la demande."); }
     finally { setIsPublishing(false); }
   };
 
@@ -303,25 +305,25 @@ export const ClientCreateRequest: React.FC = () => {
         <div className="tds-success-mark mx-auto mb-5 grid h-16 w-16 place-items-center rounded-full bg-green-50 text-green-800">
           <CheckCircle2 size={34} aria-hidden="true" />
         </div>
-        <p className="tds-eyebrow">Request submitted</p>
-        <h1 id="request-success-title" className="mt-2 text-3xl font-extrabold text-navy-900">Your request is on its way</h1>
-        <p className="mt-3 text-sm text-text-secondary">Talel accepted your request. Follow its status and seller responses in My Requests.</p>
+        <p className="tds-eyebrow">{"Demande envoyée"}</p>
+        <h1 id="request-success-title" className="mt-2 text-3xl font-extrabold text-navy-900">{"Votre demande est en cours d’envoi"}</h1>
+        <p className="mt-3 text-sm text-text-secondary">{"Talel a accepté votre demande. Suivez son statut et les réponses des vendeurs dans Mes demandes."}</p>
         <div className="tds-request-success__summary my-6 rounded-xl border border-border bg-surface-secondary p-4 text-left">
-          <p className="text-xs font-semibold uppercase tracking-wide text-text-secondary">Request reference</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-text-secondary">{"Référence de la demande"}</p>
           <p className="mt-1 text-lg font-bold text-text-primary">{publishedRequestId}</p>
           <div className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
-            <div><span className="block text-xs text-text-secondary">Part</span><strong>{partName}</strong></div>
-            <div><span className="block text-xs text-text-secondary">Vehicle</span><strong>{customVehicle.brand} {customVehicle.model}{customVehicle.year ? ` · ${customVehicle.year}` : ''}</strong></div>
+            <div><span className="block text-xs text-text-secondary">{"Pièce"}</span><strong>{partName}</strong></div>
+            <div><span className="block text-xs text-text-secondary">{"Véhicule"}</span><strong>{customVehicle.brand} {customVehicle.model}{customVehicle.year ? ` · ${customVehicle.year}` : ''}</strong></div>
             {customVehicle.vin && <div><span className="block text-xs text-text-secondary">VIN</span><strong className="font-mono">{customVehicle.vin}</strong></div>}
-            <div><span className="block text-xs text-text-secondary">Condition</span><strong className="capitalize">{condition === 'either' ? 'New or used' : condition}</strong></div>
-            <div><span className="block text-xs text-text-secondary">Delivery area</span><strong>{location}, {governorate}</strong></div>
-            <div><span className="block text-xs text-text-secondary">Budget limit</span><strong>{formatTndBudgetRange(null, maxBudget.trim() || null)}</strong></div>
-            <div><span className="block text-xs text-text-secondary">Delivery phone</span><strong>{deliveryPhone}</strong></div>
+            <div><span className="block text-xs text-text-secondary">{"État"}</span><strong className="capitalize">{condition === 'either' ? "Neuf ou occasion" : condition}</strong></div>
+            <div><span className="block text-xs text-text-secondary">{"Zone de livraison"}</span><strong>{location}, {governorate}</strong></div>
+            <div><span className="block text-xs text-text-secondary">{"Limite du budget"}</span><strong>{formatTndBudgetRange(null, maxBudget.trim() || null)}</strong></div>
+            <div><span className="block text-xs text-text-secondary">{"Téléphone de livraison"}</span><strong>{deliveryPhone}</strong></div>
           </div>
         </div>
         <div className="flex flex-col justify-center gap-3 sm:flex-row">
-          <button type="button" className="btn-primary" onClick={() => navigate(`/client/requests/${encodeURIComponent(publishedRequestId)}`)}>View request</button>
-          <button type="button" className="btn-secondary" onClick={() => navigate('/client/requests')}>My requests</button>
+          <button type="button" className="btn-primary" onClick={() => navigate(`/client/requests/${encodeURIComponent(publishedRequestId)}`)}>{"Voir la demande"}</button>
+          <button type="button" className="btn-secondary" onClick={() => navigate('/client/requests')}>{"Mes demandes"}</button>
         </div>
       </section>
     );
@@ -335,16 +337,16 @@ export const ClientCreateRequest: React.FC = () => {
           onClick={() => navigate('/client/dashboard')}
           className="tds-page-banner__back text-xs font-semibold flex items-center gap-1 mb-2 transition-colors"
         >
-          <ChevronLeft size={16} /> Back to Dashboard
+          <ChevronLeft size={16} /> {"Retour au tableau de bord"}
         </button>
-        <h1 className="text-2xl font-extrabold text-navy-900">Find the exact part for your vehicle.</h1>
+        <h1 className="text-2xl font-extrabold text-navy-900">{"Trouvez la pièce adaptée à votre véhicule."}</h1>
         <p className="text-sm text-text-secondary">
-          Tell us about your car and the part you need. We’ll route your request to suppliers for availability and quotes.
+          {"Décrivez votre véhicule et la pièce recherchée. Nous transmettrons votre demande aux fournisseurs pour connaître les disponibilités et obtenir des devis."}
         </p>
       </div>
 
-      <ol aria-label="Request steps" className="grid grid-cols-3 gap-2">
-        {[{ id: 1, label: 'Vehicle' }, { id: 2, label: 'VIN' }, { id: 3, label: 'Exact part' }].map((item) => (
+      <ol aria-label={"Étapes de la demande"} className="grid grid-cols-3 gap-2">
+        {[{ id: 1, label: "Véhicule" }, { id: 2, label: 'VIN' }, { id: 3, label: "Pièce exacte" }].map((item) => (
           <li key={item.id}>
             <button type="button" onClick={() => item.id < step ? scrollToStep(item.id as 1 | 2 | 3) : undefined} aria-current={step === item.id ? 'step' : undefined} className={`w-full rounded-xl border px-3 py-3 text-left transition-colors ${step === item.id ? 'border-accent bg-blue-50 text-navy-900' : item.id < step ? 'border-green-200 bg-green-50 text-green-900' : 'border-border bg-white text-text-secondary'}`}>
               <span className="flex items-center gap-2 text-xs font-bold"><span className="grid h-6 w-6 place-items-center rounded-full border border-current">{item.id < step ? <Check size={13} /> : item.id}</span>{item.label}</span>
@@ -359,92 +361,92 @@ export const ClientCreateRequest: React.FC = () => {
         {step === 1 && (
           <div id="request-section-vehicle" className="space-y-6">
             <div>
-              <p className="tds-eyebrow">Step 1 of 3</p>
-              <h2 className="mt-1 text-lg font-bold text-navy-900">Select your vehicle</h2>
-              <p className="text-xs text-text-secondary mt-1">Choose a vehicle from your garage or enter a new one. Year and engine help suppliers confirm fitment.</p>
+              <p className="tds-eyebrow">{"Étape 1 sur 3"}</p>
+              <h2 className="mt-1 text-lg font-bold text-navy-900">{"Sélectionnez votre véhicule"}</h2>
+              <p className="text-xs text-text-secondary mt-1">{"Choisissez un véhicule du garage ou saisissez-en un nouveau. L’année et la motorisation aident les vendeurs à vérifier la compatibilité."}</p>
             </div>
 
             <div className="p-4 rounded-xl bg-surface-secondary border border-border space-y-4">
                 {currentClient.savedVehicles.length > 0 && <div>
-                  <label className="label" htmlFor="saved-request-vehicle">Use a saved vehicle</label>
+                  <label className="label" htmlFor="saved-request-vehicle">{"Utiliser un véhicule enregistré"}</label>
                   <select id="saved-request-vehicle" value={selectedSavedVehicleId} onChange={(event) => {
                     const selected = currentClient.savedVehicles.find((vehicle) => vehicle.id === event.target.value);
                     setSelectedSavedVehicleId(event.target.value);
                     setCustomVehicle(selected ? { ...selected, vin: '' } : { id: `v-custom-${Date.now()}`, brand: '', model: '', year: 0, engine: '', vin: '' });
                   }} className="select-field">
-                    <option value="">Use a new vehicle</option>
+                    <option value="">{"Utiliser un nouveau véhicule"}</option>
                     {currentClient.savedVehicles.map((vehicle) => <option key={vehicle.id} value={vehicle.id}>{vehicle.brand} {vehicle.model}{vehicle.year ? ` · ${vehicle.year}` : ''}</option>)}
                   </select>
-                  <p className="mt-1 text-xs text-text-secondary">Your saved vehicles are not marked as primary. Choose the one you want for this request.</p>
+                  <p className="mt-1 text-xs text-text-secondary">{"Aucun véhicule enregistré n’est défini comme principal. Choisissez celui de cette demande."}</p>
                 </div>}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="label" htmlFor="vehicle-make">Make <span aria-hidden="true">*</span></label>
-                    <input id="vehicle-make" type="text" autoComplete="off" maxLength={80} placeholder="e.g. Peugeot" value={customVehicle.brand} onChange={(e) => { setSelectedSavedVehicleId(''); setCustomVehicle({ ...customVehicle, brand: e.target.value }); }} className="input-field" required aria-required="true" list="request-vehicle-brands" />
+                    <label className="label" htmlFor="vehicle-make">{"Marque"} <span aria-hidden="true">*</span></label>
+                    <input id="vehicle-make" type="text" autoComplete="off" maxLength={80} placeholder={"p. ex. Peugeot"} value={customVehicle.brand} onChange={(e) => { setSelectedSavedVehicleId(''); setCustomVehicle({ ...customVehicle, brand: e.target.value }); }} className="input-field" required aria-required="true" list="request-vehicle-brands" />
                     <datalist id="request-vehicle-brands">{vehicleMakes.map((brand) => <option key={brand} value={brand} />)}</datalist>
                   </div>
                   <div>
-                    <label className="label" htmlFor="vehicle-model">Model <span aria-hidden="true">*</span></label>
+                    <label className="label" htmlFor="vehicle-model">{"Modèle"} <span aria-hidden="true">*</span></label>
                     <input id="vehicle-model" type="text" autoComplete="off" maxLength={80} placeholder="e.g. 308" value={customVehicle.model} onChange={(e) => { setSelectedSavedVehicleId(''); setCustomVehicle({ ...customVehicle, model: e.target.value }); }} className="input-field" required aria-required="true" />
                   </div>
                   <div>
-                    <label className="label" htmlFor="vehicle-year">Year (optional)</label>
+                    <label className="label" htmlFor="vehicle-year">{"Année (facultative)"}</label>
                     <input id="vehicle-year" type="number" min="1900" max="2100" value={customVehicle.year || ''} onChange={(e) => setCustomVehicle({ ...customVehicle, year: Number(e.target.value) || 0 })} className="input-field" />
                   </div>
                   <div>
-                    <label className="label" htmlFor="vehicle-engine">Engine / Version (optional)</label>
-                    <input id="vehicle-engine" type="text" maxLength={80} placeholder="e.g. 2.0L BlueHDi" value={customVehicle.engine} onChange={(e) => setCustomVehicle({ ...customVehicle, engine: e.target.value })} className="input-field" />
+                    <label className="label" htmlFor="vehicle-engine">{"Motorisation / version (facultative)"}</label>
+                    <input id="vehicle-engine" type="text" maxLength={80} placeholder={"p. ex. 2.0L BlueHDi"} value={customVehicle.engine} onChange={(e) => setCustomVehicle({ ...customVehicle, engine: e.target.value })} className="input-field" />
                   </div>
                 </div>
             </div>
-            <div className="flex justify-end"><button type="button" onClick={continueToNextStep} className="btn-primary px-6">Next: Vehicle details →</button></div>
+            <div className="flex justify-end"><button type="button" onClick={continueToNextStep} className="btn-primary px-6">{"Suivant : détails du véhicule →"}</button></div>
           </div>
         )}
 
         {step === 2 && <section id="request-section-vin" className="card space-y-6 p-5 sm:p-7">
           <div>
-            <p className="tds-eyebrow">Step 2 of 3 · {customVehicle.brand} {customVehicle.model}</p>
-            <h2 className="mt-1 text-lg font-bold text-navy-900">Enter the vehicle identification number</h2>
-            <p className="mt-1 text-xs text-text-secondary">Enter the VIN manually so suppliers can check that the part fits your vehicle.</p>
+            <p className="tds-eyebrow">{"Étape 2 sur 3 ·"} {customVehicle.brand} {customVehicle.model}</p>
+            <h2 className="mt-1 text-lg font-bold text-navy-900">{"Saisissez le numéro d’identification du véhicule"}</h2>
+            <p className="mt-1 text-xs text-text-secondary">{"Saisissez le VIN pour permettre aux vendeurs de vérifier la compatibilité de la pièce."}</p>
           </div>
           <div className="max-w-xl">
-            <label className="label" htmlFor="request-vin">Vehicle Identification Number (VIN) <span aria-hidden="true">*</span></label>
+            <label className="label" htmlFor="request-vin">{"Numéro d’identification du véhicule (VIN)"} <span aria-hidden="true">*</span></label>
             <div className="relative mt-1">
-              <input id="request-vin" type="text" required autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={17} value={customVehicle.vin ?? ''} onChange={(event) => setCustomVehicle({ ...customVehicle, vin: event.target.value.toUpperCase() })} className="input-field font-mono uppercase tracking-wider" placeholder="Enter 17-character VIN" aria-describedby="request-vin-help" />
+              <input id="request-vin" type="text" required autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={17} value={customVehicle.vin ?? ''} onChange={(event) => setCustomVehicle({ ...customVehicle, vin: event.target.value.toUpperCase() })} className="input-field font-mono uppercase tracking-wider" placeholder={"Saisissez le VIN de 17 caractères"} aria-describedby="request-vin-help" />
               <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-text-tertiary">{(customVehicle.vin ?? '').length}/17</span>
             </div>
-            <p id="request-vin-help" className="mt-2 text-xs text-text-secondary">Enter the 17 characters shown on the Carte Grise. Letters I, O and Q are not used in VINs.</p>
+            <p id="request-vin-help" className="mt-2 text-xs text-text-secondary">{"Saisissez les 17 caractères de la carte grise. Les lettres I, O et Q ne sont pas utilisées dans les VIN."}</p>
           </div>
 
           <div className="rounded-xl border border-border bg-surface-secondary p-4">
             <div className="flex items-start gap-3">
               <FileText size={18} className="mt-0.5 shrink-0 text-accent" aria-hidden="true" />
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-navy-900">Carte Grise photo (optional)</p>
-                <p className="mt-1 text-xs leading-5 text-text-secondary">Suppliers responding to your request can view this image to verify fitment. Avoid including unrelated personal documents.</p>
+                <p className="text-sm font-semibold text-navy-900">{"Photo de la carte grise (facultative)"}</p>
+                <p className="mt-1 text-xs leading-5 text-text-secondary">{"Les vendeurs qui répondent à votre demande peuvent voir cette image pour vérifier la compatibilité. Évitez d’y inclure des documents personnels sans rapport."}</p>
                 <label className="mt-3 flex items-start gap-2 text-xs leading-5 text-text-primary">
                   <input type="checkbox" checked={shareRegistrationPhoto} disabled={isUploadingPhotos || requestPhotos.some((photo) => photo.kind === 'REGISTRATION_PHOTO' && removingPhotoIds.includes(photo.id))} onChange={(event) => {
                     const checked = event.target.checked;
                     setShareRegistrationPhoto(checked);
                     if (!checked) requestPhotos.filter((photo) => photo.kind === 'REGISTRATION_PHOTO').forEach((photo) => void handleRemovePhoto(photo));
                   }} className="mt-1" />
-                  <span>I agree to share the Carte Grise image with verified suppliers responding to this request.</span>
+                  <span>{"J’accepte de partager la photo de la carte grise avec les vendeurs vérifiés qui répondent à cette demande."}</span>
                 </label>
                 <div className="mt-3 flex flex-wrap items-center gap-3">
                   <label className={`btn-secondary cursor-pointer text-xs ${!shareRegistrationPhoto || isUploadingPhotos || requestPhotos.some((photo) => photo.kind === 'REGISTRATION_PHOTO') ? 'pointer-events-none opacity-50' : ''}`}>
-                    <Camera size={14} /> Add Carte Grise photo
+                    <Camera size={14} /> {"Ajouter une photo de la carte grise"}
                     <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" disabled={!shareRegistrationPhoto || isUploadingPhotos || requestPhotos.some((photo) => photo.kind === 'REGISTRATION_PHOTO')} onChange={(event) => handlePhotoSelection(event, 'REGISTRATION_PHOTO')} className="sr-only" />
                   </label>
-                  {requestPhotos.filter((photo) => photo.kind === 'REGISTRATION_PHOTO').map((photo) => <div key={photo.id} className="flex items-center gap-2 rounded-lg border border-border bg-white px-3 py-2 text-xs"><CheckCircle2 size={14} className="text-green-700" /><span className="max-w-48 truncate">{photo.originalName}</span><button type="button" disabled={removingPhotoIds.includes(photo.id)} onClick={() => void handleRemovePhoto(photo)} aria-label="Remove Carte Grise photo" className="text-red-700 disabled:opacity-50"><X size={14} /></button></div>)}
+                  {requestPhotos.filter((photo) => photo.kind === 'REGISTRATION_PHOTO').map((photo) => <div key={photo.id} className="flex items-center gap-2 rounded-lg border border-border bg-white px-3 py-2 text-xs"><CheckCircle2 size={14} className="text-green-700" /><span className="max-w-48 truncate">{photo.originalName}</span><button type="button" disabled={removingPhotoIds.includes(photo.id)} onClick={() => void handleRemovePhoto(photo)} aria-label={"Retirer la photo de la carte grise"} className="text-red-700 disabled:opacity-50"><X size={14} /></button></div>)}
                 </div>
               </div>
             </div>
           </div>
           <div className="flex flex-col-reverse gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
-            <button type="button" onClick={() => scrollToStep(1)} className="btn-secondary px-5">← Back to vehicle</button>
+            <button type="button" onClick={() => scrollToStep(1)} className="btn-secondary px-5">{"← Retour au véhicule"}</button>
             <div className="flex flex-col gap-2 sm:flex-row">
-              <button type="button" onClick={() => void saveVehicleToGarage()} disabled={isSavingVehicle || !customVehicle.brand.trim() || !customVehicle.model.trim()} className="btn-secondary">{isSavingVehicle ? 'Saving vehicle…' : 'Save vehicle to garage'}</button>
-              <button type="button" onClick={continueToNextStep} className="btn-primary px-6">Next: Select Exact Part →</button>
+              <button type="button" onClick={() => void saveVehicleToGarage()} disabled={isSavingVehicle || !customVehicle.brand.trim() || !customVehicle.model.trim()} className="btn-secondary">{isSavingVehicle ? "Enregistrement du véhicule…" : "Enregistrer le véhicule dans le garage"}</button>
+              <button type="button" onClick={continueToNextStep} className="btn-primary px-6">{"Suivant : préciser la pièce →"}</button>
             </div>
           </div>
         </section>}
@@ -453,19 +455,19 @@ export const ClientCreateRequest: React.FC = () => {
         {step === 3 && (
           <div id="request-section-part" className="space-y-6">
             <div>
-              <p className="tds-eyebrow">Step 3 of 3</p>
-              <h2 className="mt-1 text-lg font-bold text-navy-900">What part do you need?</h2>
-              <p className="text-xs text-text-secondary mt-1">Choose a category and describe the exact part so suppliers can quote accurately.</p>
+              <p className="tds-eyebrow">{"Étape 3 sur 3"}</p>
+              <h2 className="mt-1 text-lg font-bold text-navy-900">{"De quelle pièce avez-vous besoin ?"}</h2>
+              <p className="text-xs text-text-secondary mt-1">{"Choisissez une catégorie et décrivez précisément la pièce pour recevoir des devis adaptés."}</p>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="label" htmlFor="part-category">Category *</label>
+                <label className="label" htmlFor="part-category">{"Catégorie *"}</label>
                 <input
                   id="part-category"
                   type="text"
                   maxLength={80}
-                  placeholder="e.g. Brakes, Engine, Electrical"
+                  placeholder={"p. ex. Freinage, Moteur, Électricité"}
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
                   className="input-field"
@@ -473,15 +475,15 @@ export const ClientCreateRequest: React.FC = () => {
                   autoComplete="off"
                   list="request-category-options"
                 />
-                <datalist id="request-category-options">{categories.map((item) => <option key={item.id} value={item.name} />)}</datalist>
+                <datalist id="request-category-options">{categories.map((item) => <option key={item.id} value={frenchCatalogText(item.name)} />)}</datalist>
               </div>
 
               <div>
-              <label className="label" htmlFor="request-part-name">Part Name *</label>
+              <label className="label" htmlFor="request-part-name">{"Nom de la pièce *"}</label>
                 <input
                 id="request-part-name"
                   type="text"
-                  placeholder="e.g. Front Brake Pads, Alternator, Oil Filter"
+                  placeholder={"p. ex. Plaquettes avant, alternateur, filtre à huile"}
                   value={partName}
                   onChange={(e) => setPartName(e.target.value)}
                   className="input-field"
@@ -490,11 +492,11 @@ export const ClientCreateRequest: React.FC = () => {
               </div>
 
               <div>
-                <label className="label" htmlFor="part-reference">OEM / Reference Number</label>
+                <label className="label" htmlFor="part-reference">{"OEM / numéro de référence"}</label>
                 <input
                   id="part-reference"
                   type="text"
-                  placeholder="e.g. 04465-06200, FL-500S"
+                  placeholder={"p. ex. 04465-06200, FL-500S"}
                   value={referenceNumber}
                   onChange={(e) => { setReferenceNumber(e.target.value); if (e.target.value) setReferenceUnavailable(false); }}
                   className="input-field"
@@ -502,11 +504,11 @@ export const ClientCreateRequest: React.FC = () => {
                   required={!referenceUnavailable}
                   disabled={referenceUnavailable}
                 />
-                <label className="mt-2 inline-flex items-center gap-2 text-xs text-text-secondary"><input type="checkbox" checked={referenceUnavailable} onChange={(e) => { setReferenceUnavailable(e.target.checked); if (e.target.checked) setReferenceNumber(''); }} />I don’t have the reference number</label>
+                <label className="mt-2 inline-flex items-center gap-2 text-xs text-text-secondary"><input type="checkbox" checked={referenceUnavailable} onChange={(e) => { setReferenceUnavailable(e.target.checked); if (e.target.checked) setReferenceNumber(''); }} />{"Je n’ai pas le numéro de référence"}</label>
               </div>
 
               <div>
-                <label className="label" htmlFor="request-quantity">Quantity</label>
+                <label className="label" htmlFor="request-quantity">{"Quantité"}</label>
                 <input
                   id="request-quantity"
                   type="number"
@@ -526,15 +528,15 @@ export const ClientCreateRequest: React.FC = () => {
         {step === 3 && (
           <div id="request-section-condition" className="space-y-6">
             <div>
-              <h2 className="text-lg font-bold text-navy-900">Condition &amp; Photographic Reference</h2>
-              <p className="text-xs text-text-secondary mt-1">Provide clear specifications and attach photos of the broken part or vehicle label.</p>
+              <h2 className="text-lg font-bold text-navy-900">{"État et photo de référence"}</h2>
+              <p className="text-xs text-text-secondary mt-1">{"Indiquez des caractéristiques précises et ajoutez des photos de la pièce endommagée ou de l’étiquette du véhicule."}</p>
             </div>
 
             <div>
-              <label className="label">Description / Symptoms</label>
+              <label className="label">{"Description / symptômes"}</label>
               <textarea
                 rows={4}
-                placeholder="Explain the specific issue, sub-model compatibility, or what you're looking for..."
+                placeholder={"Décrivez le problème, la compatibilité recherchée ou la pièce souhaitée…"}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 className="input-field resize-none"
@@ -542,40 +544,40 @@ export const ClientCreateRequest: React.FC = () => {
             </div>
 
             <div>
-              <label className="label">Reference Images</label>
+              <label className="label">{"Images de référence"}</label>
               <div
                 className="border-2 border-dashed border-border rounded-xl p-6 text-center hover:bg-slate-50 transition-colors"
                 onDragOver={(event) => event.preventDefault()}
                 onDrop={(event) => { event.preventDefault(); void uploadPhotoFiles(Array.from(event.dataTransfer.files)); }}
               >
                 <Upload size={28} className="mx-auto text-text-tertiary mb-2" />
-                <p className="text-xs font-semibold text-navy-900">Add a photo of the old part or OEM label</p>
-                <p className="text-[11px] text-text-secondary mt-1">JPEG, PNG, or WebP · up to 5 MB each · maximum 5 photos including a Carte Grise</p>
+                <p className="text-xs font-semibold text-navy-900">{"Ajouter une photo de l’ancienne pièce ou de sa référence OEM"}</p>
+                <p className="text-[11px] text-text-secondary mt-1">{"JPEG, PNG ou WebP · 5 Mo maximum par photo · 5 photos au total, carte grise comprise"}</p>
                 <div className="mt-3 flex flex-wrap justify-center gap-2">
                   <label className="btn-secondary cursor-pointer text-xs">
-                    <Upload size={14} /> Choose photos
+                    <Upload size={14} /> {"Choisir les photos"}
                     <input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={isUploadingPhotos || requestPhotos.length >= 5} onChange={(event) => handlePhotoSelection(event, 'PART_PHOTO')} className="sr-only" />
                   </label>
                   <label className="btn-secondary cursor-pointer text-xs">
-                    <Camera size={14} /> Take a photo
+                    <Camera size={14} /> {"Prendre une photo"}
                     <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" disabled={isUploadingPhotos || requestPhotos.length >= 5} onChange={(event) => handlePhotoSelection(event, 'PART_PHOTO')} className="sr-only" />
                   </label>
                 </div>
-                {isUploadingPhotos && <p role="status" className="mt-3 text-xs text-accent">Validating and securely uploading photo…</p>}
+                {isUploadingPhotos && <p role="status" className="mt-3 text-xs text-accent">{"Vérification et transfert sécurisé de la photo…"}</p>}
                 {requestPhotos.filter((photo) => photo.kind === 'PART_PHOTO').length > 0 && <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 gap-3">
                   {requestPhotos.filter((photo) => photo.kind === 'PART_PHOTO').map((photo) => <div key={photo.id} className="relative overflow-hidden rounded-lg border border-border bg-white">
-                    <img src={photo.previewUrl} alt={`Preview: ${photo.originalName}`} className="h-32 w-full object-cover" />
+                    <img src={photo.previewUrl} alt={`Aperçu : ${photo.originalName}`} className="h-32 w-full object-cover" />
                     <p className="truncate px-2 py-1 text-[11px] text-text-secondary">{photo.originalName}</p>
-                    <button type="button" disabled={removingPhotoIds.includes(photo.id)} onClick={() => void handleRemovePhoto(photo)} aria-label={`Remove ${photo.originalName}`} className="absolute right-2 top-2 rounded-full bg-white p-1 text-red-700 shadow hover:bg-red-50 disabled:opacity-50"><X size={14} /></button>
+                    <button type="button" disabled={removingPhotoIds.includes(photo.id)} onClick={() => void handleRemovePhoto(photo)} aria-label={`Retirer ${photo.originalName}`} className="absolute right-2 top-2 rounded-full bg-white p-1 text-red-700 shadow hover:bg-red-50 disabled:opacity-50"><X size={14} /></button>
                   </div>)}
                 </div>}
               </div>
             </div>
 
             <fieldset className="space-y-2">
-              <legend className="label">Condition acceptable</legend>
+              <legend className="label">{"État accepté"}</legend>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                {[{ id: 'new', label: 'New Only' }, { id: 'used', label: 'Used / Secondhand' }, { id: 'either', label: 'Either (New or Used)' }].map((cond) => (
+                {[{ id: 'new', label: "Neuf uniquement" }, { id: 'used', label: "Occasion" }, { id: 'either', label: "Indifférent (neuf ou occasion)" }].map((cond) => (
                   <label key={cond.id} htmlFor={`request-condition-${cond.id}`} className={`tds-condition-choice ${condition === cond.id ? 'tds-condition-choice--selected' : ''}`}>
                     <input id={`request-condition-${cond.id}`} type="radio" name="request-condition" value={cond.id} checked={condition === cond.id} onChange={() => setCondition(cond.id as PartCondition)} />
                     <span>{cond.label}</span>
@@ -591,12 +593,12 @@ export const ClientCreateRequest: React.FC = () => {
         {step === 3 && (
           <div id="request-section-budget" className="space-y-6">
             <div>
-              <h2 className="text-lg font-bold text-navy-900">Budget &amp; Delivery Address</h2>
-              <p className="text-xs text-text-secondary mt-1">A maximum budget is optional. Requests are delivered to your address.</p>
+              <h2 className="text-lg font-bold text-navy-900">{"Budget et adresse de livraison"}</h2>
+              <p className="text-xs text-text-secondary mt-1">{"Le budget maximal est facultatif. Les demandes sont livrées à votre adresse."}</p>
             </div>
 
             <div className="max-w-md">
-              <label className="label" htmlFor="request-max-budget">Maximum budget (TND, optional)</label>
+              <label className="label" htmlFor="request-max-budget">{"Budget maximal (TND, facultatif)"}</label>
                 <input
                   id="request-max-budget"
                   type="text"
@@ -605,41 +607,41 @@ export const ClientCreateRequest: React.FC = () => {
                   value={maxBudget}
                   onChange={(e) => setMaxBudget(e.target.value)}
                   className="input-field"
-                  placeholder="Leave blank if you do not have a budget limit"
+                  placeholder={"Laissez vide si vous n’avez pas de limite de budget"}
                 />
             </div>
 
             <div className="rounded-xl border border-border bg-surface-secondary p-4">
-              <p className="text-sm font-semibold text-text-primary">Home delivery</p>
-              <p className="mt-1 text-xs text-text-secondary">Delivery to the city and governorate you provide below.</p>
+              <p className="text-sm font-semibold text-text-primary">{"Livraison à domicile"}</p>
+              <p className="mt-1 text-xs text-text-secondary">{"Livraison dans la ville et le gouvernorat indiqués ci-dessous."}</p>
             </div>
 
             <div>
-              <label className="label" htmlFor="request-governorate">Governorate <span aria-hidden="true">*</span></label>
+              <label className="label" htmlFor="request-governorate">{"Gouvernorat"} <span aria-hidden="true">*</span></label>
               <select id="request-governorate" value={governorate} onChange={(e) => setGovernorate(e.target.value)} className="input-field" required aria-required="true" disabled={governoratesLoading || governorates.length === 0}>
-                <option value="">{governoratesLoading ? 'Loading governorates…' : 'Select a governorate'}</option>
+                <option value="">{governoratesLoading ? "Chargement des gouvernorats…" : "Sélectionnez un gouvernorat"}</option>
                 {governorates.map((name) => <option key={name} value={name}>{name}</option>)}
               </select>
               {governoratesError && <div role="alert" className="mt-2 flex items-center gap-2 text-xs text-red-700">
                 <span>{governoratesError}</span>
-                <button type="button" className="font-semibold underline" onClick={() => void loadGovernorates()}>Retry</button>
+                <button type="button" className="font-semibold underline" onClick={() => void loadGovernorates()}>{"Réessayer"}</button>
               </div>}
             </div>
             <div>
-              <label className="label" htmlFor="request-location">Delivery city or area <span aria-hidden="true">*</span></label>
+              <label className="label" htmlFor="request-location">{"Ville ou zone de livraison"} <span aria-hidden="true">*</span></label>
               <input
                 id="request-location"
                 type="text"
-                placeholder="Enter your city or neighborhood"
+                placeholder={"Saisissez votre ville ou quartier"}
                 value={location}
                 onChange={(e) => { locationTouched.current = true; setLocation(e.target.value); }}
                 className="input-field"
                 required
               />
-              <p className="mt-1 text-xs text-text-secondary">Sellers see your governorate and delivery method. Your exact address stays private.</p>
+              <p className="mt-1 text-xs text-text-secondary">{"Les vendeurs voient votre gouvernorat et le mode de livraison. Votre adresse exacte reste privée."}</p>
             </div>
             <div>
-              <label className="label" htmlFor="request-delivery-phone">Delivery phone number <span aria-hidden="true">*</span></label>
+              <label className="label" htmlFor="request-delivery-phone">{"Numéro de téléphone de livraison"} <span aria-hidden="true">*</span></label>
               <input
                 id="request-delivery-phone"
                 type="tel"
@@ -653,27 +655,27 @@ export const ClientCreateRequest: React.FC = () => {
                 required
                 aria-describedby="request-delivery-phone-help"
               />
-              <p id="request-delivery-phone-help" className="mt-1 text-xs text-text-secondary">Prefilled from your profile. You can change it for this delivery. Only the Seller you select will receive it after you accept their offer.</p>
+              <p id="request-delivery-phone-help" className="mt-1 text-xs text-text-secondary">{"Prérempli à partir de votre profil. Vous pouvez modifier ces informations pour cette livraison. Seul le vendeur choisi les recevra après acceptation de son offre."}</p>
             </div>
           </div>
         )}
 
         {step === 3 && possibleDuplicates.length > 0 && <div className="rounded-xl border border-amber-300 bg-amber-50 p-4" role="status" aria-live="polite">
-          <p className="text-sm font-bold text-amber-950">This may match an open request</p>
-          <p className="mt-1 text-xs text-amber-900">Check these requests before you submit. You can still continue if this is a different need.</p>
+          <p className="text-sm font-bold text-amber-950">{"Cette demande ouverte pourrait correspondre"}</p>
+          <p className="mt-1 text-xs text-amber-900">{"Vérifiez ces demandes avant de publier. Vous pouvez continuer si votre besoin est différent."}</p>
           <ul className="mt-3 space-y-2">
             {possibleDuplicates.map((request) => <li key={request.id}>
-              <Link to={`/client/requests/${encodeURIComponent(request.id)}`} className="text-xs font-semibold text-amber-950 underline underline-offset-2">{request.partName} · {request.id} · {request.status.replaceAll('_', ' ')}</Link>
+              <Link to={`/client/requests/${encodeURIComponent(request.id)}`} className="text-xs font-semibold text-amber-950 underline underline-offset-2">{request.partName} · {request.id} · {frenchLabel(request.status)}</Link>
             </li>)}
           </ul>
         </div>}
 
         {step === 3 && <div className="flex flex-col gap-4 border-t border-border pt-6 sm:flex-row sm:items-center sm:justify-between">
-          <button type="button" onClick={() => scrollToStep(2)} className="btn-secondary px-5">← Back to vehicle details</button>
+          <button type="button" onClick={() => scrollToStep(2)} className="btn-secondary px-5">{"← Retour aux détails du véhicule"}</button>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <p className="max-w-lg text-xs leading-relaxed text-text-secondary">Offers and order details stay in your Talel account. Payment processing is not connected.</p>
+            <p className="max-w-lg text-xs leading-relaxed text-text-secondary">{"Les offres et les détails des commandes restent dans votre compte Talel. Le traitement des paiements n’est pas connecté."}</p>
             <button type="button" onClick={() => void handlePublish()} disabled={isUploadingPhotos || removingPhotoIds.length > 0 || isPublishing || governoratesLoading} className="btn-primary shrink-0 px-6">
-              {isPublishing ? 'Sending request…' : 'Request Availability & Quotes'}
+              {isPublishing ? "Envoi de la demande…" : "Demander disponibilité et devis"}
             </button>
           </div>
         </div>}

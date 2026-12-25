@@ -1,3 +1,4 @@
+import { frenchNotificationText } from '../../../shared/frenchMessages.ts';
 import { useStore } from '../store/useStore';
 import { clientApiRoutes, clearClientApiGetCache } from '../api/client';
 import { createClientResourceLoader, type ClientResource } from './clientDataLoading';
@@ -9,29 +10,29 @@ async function fetchClientResource(resource: ClientResource) {
   const clientName = state.currentClient.name;
   if (resource === 'requests') {
     const rows = await clientApiRoutes.requests();
-    if (!Array.isArray(rows)) throw new Error('The requests service returned an invalid response.');
-    return rows.map((r: any) => ({ ...r, clientId, category: typeof r.category === 'string' ? r.category : r.category?.name ?? '', clientName, vehicle: { id: r.id, brand: r.vehicleMake ?? '', model: r.vehicleModel ?? '', year: r.vehicleYear ?? 0, engine: r.vehicleEngine ?? '', vin: r.vin ?? '' }, referenceNumber: r.oemReference, status: String(r.status).toLowerCase(), minBudget: normalizeTndAmount(r.minBudget), maxBudget: normalizeTndAmount(r.maxBudget), offersCount: r._count?.offers ?? 0, requestImages: (r.images ?? []).map((image: { id: string; kind?: 'PART_PHOTO' | 'REGISTRATION_PHOTO'; originalName?: string }) => ({ id: image.id, kind: image.kind ?? 'PART_PHOTO', originalName: image.originalName ?? 'Request image' })), images: (r.images ?? []).map((image: { id: string }) => image.id) }));
+    if (!Array.isArray(rows)) throw new Error("Le service des demandes a renvoyé une réponse invalide.");
+    return rows.map((r: any) => ({ ...r, clientId, category: typeof r.category === 'string' ? r.category : r.category?.name ?? '', clientName, vehicle: { id: r.id, brand: r.vehicleMake ?? '', model: r.vehicleModel ?? '', year: r.vehicleYear ?? 0, engine: r.vehicleEngine ?? '', vin: r.vin ?? '' }, referenceNumber: r.oemReference, status: String(r.status).toLowerCase(), minBudget: normalizeTndAmount(r.minBudget), maxBudget: normalizeTndAmount(r.maxBudget), offersCount: r._count?.offers ?? 0, requestImages: (r.images ?? []).map((image: { id: string; kind?: 'PART_PHOTO' | 'REGISTRATION_PHOTO'; originalName?: string }) => ({ id: image.id, kind: image.kind ?? 'PART_PHOTO', originalName: image.originalName ?? 'Image de la demande' })), images: (r.images ?? []).map((image: { id: string }) => image.id) }));
   }
   if (resource === 'offers') {
     const rows = await clientApiRoutes.offers();
-    if (!Array.isArray(rows)) throw new Error('The offers service returned an invalid response.');
-    return rows.map((o: any) => ({ ...o, sellerName: o.offerLabel ?? 'Offer', sellerShop: o.offerLabel ?? 'Offer', sellerAvatar: '', partBrand: o.brand ?? '', referenceNumber: o.referenceNumber ?? '', condition: String(o.condition).toLowerCase(), price: Number(o.price), deliveryCost: Number(o.deliveryFee ?? 0), deliveryTime: o.estimatedDelivery ?? '', availability: 'Available', deliveryMethod: 'delivery', images: [], expiresAt: o.expiresAt ?? '', status: String(o.status).toLowerCase(), request: o.request ? { ...o.request, status: String(o.request.status).toLowerCase(), vehicle: { brand: o.request.vehicleMake ?? '', model: o.request.vehicleModel ?? '', year: o.request.vehicleYear ?? 0, engine: o.request.vehicleEngine ?? '' } } : undefined }));
+    if (!Array.isArray(rows)) throw new Error("Le service des offres a renvoyé une réponse invalide.");
+    return rows.map((o: any) => ({ ...o, sellerName: o.offerLabel ?? 'Offre', sellerShop: o.offerLabel ?? 'Offre', sellerAvatar: '', partBrand: o.brand ?? '', referenceNumber: o.referenceNumber ?? '', condition: String(o.condition).toLowerCase(), price: Number(o.price), deliveryCost: Number(o.deliveryFee ?? 0), deliveryTime: o.estimatedDelivery ?? '', availability: 'Disponible', deliveryMethod: 'delivery', images: [], expiresAt: o.expiresAt ?? '', status: String(o.status).toLowerCase(), request: o.request ? { ...o.request, status: String(o.request.status).toLowerCase(), vehicle: { brand: o.request.vehicleMake ?? '', model: o.request.vehicleModel ?? '', year: o.request.vehicleYear ?? 0, engine: o.request.vehicleEngine ?? '' } } : undefined }));
   }
   if (resource === 'orders') {
     const rows = await clientApiRoutes.orders();
-    if (!Array.isArray(rows)) throw new Error('The orders service returned an invalid response.');
-    return rows.map((o: any) => ({ ...o, clientId, clientName, sellerName: o.seller?.sellerProfile?.name ?? o.seller?.profile?.name ?? 'Seller', sellerShop: o.seller?.sellerProfile?.shopName ?? o.seller?.profile?.shopName ?? 'Seller', partName: o.request?.partName ?? '', partBrand: o.offer?.brand ?? '', referenceNumber: o.offer?.referenceNumber ?? '', condition: String(o.offer?.condition ?? 'EITHER').toLowerCase(), quantity: o.offer?.quantity ?? 1, price: Number(o.offer?.price ?? 0), deliveryCost: Number(o.offer?.deliveryFee ?? 0), totalAmount: Number(o.total ?? o.totalAmount), deliveryMethod: o.request?.deliveryMethod ?? 'delivery', location: o.request?.location ?? '', deliveryPhone: o.request?.deliveryPhone ?? '', governorate: o.request?.governorate?.name ?? '' }));
+    if (!Array.isArray(rows)) throw new Error("Le service des commandes a renvoyé une réponse invalide.");
+    return rows.map((o: any) => ({ ...o, clientId, clientName, sellerName: o.seller?.sellerProfile?.name ?? o.seller?.profile?.name ?? 'Vendeur', sellerShop: o.seller?.sellerProfile?.shopName ?? o.seller?.profile?.shopName ?? 'Vendeur', partName: o.request?.partName ?? '', partBrand: o.offer?.brand ?? '', referenceNumber: o.offer?.referenceNumber ?? '', condition: String(o.offer?.condition ?? 'EITHER').toLowerCase(), quantity: o.offer?.quantity ?? 1, price: Number(o.offer?.price ?? 0), deliveryCost: Number(o.offer?.deliveryFee ?? 0), totalAmount: Number(o.total ?? o.totalAmount), deliveryMethod: o.request?.deliveryMethod ?? 'delivery', location: o.request?.location ?? '', deliveryPhone: o.request?.deliveryPhone ?? '', governorate: o.request?.governorate?.name ?? '' }));
   }
   if (resource === 'notifications') {
     const rows = await clientApiRoutes.notifications();
-    if (!Array.isArray(rows)) throw new Error('The notifications service returned an invalid response.');
-    return rows.map((n: any) => ({ ...n, isRead: !!n.readAt }));
+    if (!Array.isArray(rows)) throw new Error("Le service de notifications a renvoyé une réponse invalide.");
+    return rows.map((n: any) => ({ ...n, title: frenchNotificationText(n.title), message: frenchNotificationText(n.message), isRead: !!n.readAt }));
   }
   throw new Error(`Unsupported Client resource: ${resource}`);
 }
 
 function applyClientResource(resource: ClientResource, value: unknown) {
-  if (!Array.isArray(value)) throw new Error(`The ${resource} service returned an invalid response.`);
+  if (!Array.isArray(value)) throw new Error(`Le service ${resource} a renvoyé une réponse invalide.`);
   if (resource === 'requests') useStore.getState().hydrateClientData({ requests: value as any });
   else if (resource === 'offers') useStore.getState().hydrateClientData({ offers: value as any });
   else if (resource === 'orders') useStore.getState().hydrateClientData({ orders: value as any });

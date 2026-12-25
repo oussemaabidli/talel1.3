@@ -42,10 +42,10 @@ describe('notification delivery providers', () => {
     expect(body).toMatchObject({
       from: 'Talel Verification <verify@example.test>',
       to: 'new-user@example.test',
-      subject: 'Verify your Talel email address',
+      subject: 'Vérifiez votre adresse e-mail Talel',
     });
     expect(body.html).toContain('href="https://auth.example.test/verify-email?token=fake-token&amp;source=signup"');
-    expect(body.html).toContain('Verify email address');
+    expect(body.html).toContain('Vérifier l’adresse e-mail');
     expect(body.text).toContain(emailUrl);
   });
 
@@ -70,7 +70,7 @@ describe('notification delivery providers', () => {
     const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     const body = JSON.parse(init.body as string) as { html: string; text: string };
     expect(body.html).toContain('004217');
-    expect(body.text).toContain('Verification code: 004217');
+    expect(body.text).toContain('Code de vérification : 004217');
     expect(body.html).not.toContain('href=');
   });
 
@@ -158,9 +158,9 @@ describe('notification delivery providers', () => {
 
     await sms.send({
       to: '+21612345678',
-      template: 'VERIFY_PHONE',
-      payload: { code: '123456' },
-      idempotencyKey: 'verify-phone:challenge-1',
+      template: 'HOST_EMERGENCY_RECOVERY_COMPLETED',
+      payload: { occurredAt: '2026-12-21T12:00:00.000Z' },
+      idempotencyKey: 'host-emergency-sms:challenge-1',
     });
 
     const [endpoint, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
@@ -168,13 +168,13 @@ describe('notification delivery providers', () => {
     expect(init.headers).toEqual({
       authorization: 'Bearer test-only-sms-token',
       'content-type': 'application/json',
-      'idempotency-key': 'verify-phone:challenge-1',
+      'idempotency-key': 'host-emergency-sms:challenge-1',
     });
     expect(JSON.parse(init.body as string)).toEqual({
       channel: 'sms',
       to: '+21612345678',
-      template: 'VERIFY_PHONE',
-      payload: { code: '123456' },
+      template: 'HOST_EMERGENCY_RECOVERY_COMPLETED',
+      payload: { occurredAt: '2026-12-21T12:00:00.000Z' },
     });
   });
 

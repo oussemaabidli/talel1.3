@@ -159,7 +159,7 @@ export function Dialog({
   className,
   description,
   children,
-  closeLabel = "Close dialog",
+  closeLabel = "Fermer la fenêtre",
   closeOnBackdrop = true,
   closeOnEscape = true,
 }: DialogProps) {
@@ -270,8 +270,8 @@ export interface ConfirmDialogProps extends Omit<DialogProps, "children"> {
 
 export function ConfirmDialog({
   message,
-  confirmLabel = "Confirm",
-  cancelLabel = "Cancel",
+  confirmLabel = "Confirmer",
+  cancelLabel = "Annuler",
   confirmVariant = "danger",
   busy = false,
   closeOnConfirm = true,
@@ -343,7 +343,7 @@ export function ToastViewport({ items, onDismiss, label = "Notifications" }: Toa
             className="tds-icon-button tds-toast__dismiss"
             type="button"
             onClick={() => onDismiss(item.id)}
-            aria-label={"Dismiss notification: " + item.message}
+            aria-label={"Fermer la notification : " + item.message}
           >
             <span aria-hidden="true">×</span>
           </button>
@@ -513,9 +513,9 @@ export function Pagination({ page, pageCount, onPageChange, label = "Pagination"
         type="button"
         disabled={safePage <= 1}
         onClick={() => onPageChange(safePage - 1)}
-        aria-label="Previous page"
+        aria-label={"Page précédente"}
       >
-        Previous
+        {"Précédent"}
       </Button>
       {pages.map((pageNumber) => (
         <Button
@@ -536,9 +536,9 @@ export function Pagination({ page, pageCount, onPageChange, label = "Pagination"
         type="button"
         disabled={safePage >= pageCount}
         onClick={() => onPageChange(safePage + 1)}
-        aria-label="Next page"
+        aria-label={"Page suivante"}
       >
-        Next
+        {"Suivant"}
       </Button>
     </nav>
   );
@@ -552,14 +552,14 @@ export interface RatingProps {
   className?: string;
 }
 
-export function Rating({ value, max = 5, onChange, label = "Rating", className }: RatingProps) {
+export function Rating({ value, max = 5, onChange, label = "Note", className }: RatingProps) {
   const safeMax = Math.max(1, Math.floor(max));
   const safeValue = Math.min(Math.max(0, value), safeMax);
   const roundedValue = Math.round(safeValue);
 
   if (!onChange) {
     return (
-      <span className={joinClasses("tds-rating", className)} role="img" aria-label={safeValue + " out of " + safeMax + " stars"}>
+      <span className={joinClasses("tds-rating", className)} role="img" aria-label={safeValue +  " sur " + safeMax + " étoiles"}>
         {Array.from({ length: safeMax }, (_, index) => (
           <span className={index < roundedValue ? "tds-rating__star is-filled" : "tds-rating__star"} aria-hidden="true" key={index}>★</span>
         ))}
@@ -585,7 +585,7 @@ export function Rating({ value, max = 5, onChange, label = "Rating", className }
               if (node) radioRefs.current.set(rating, node);
               else radioRefs.current.delete(rating);
             }}
-            aria-label={rating + " out of " + safeMax + " stars"}
+            aria-label={rating +  " sur " + safeMax + " étoiles"}
             key={rating}
             onClick={() => onChange(rating)}
             onKeyDown={(event) => {

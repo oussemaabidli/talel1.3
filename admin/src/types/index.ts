@@ -41,7 +41,6 @@ export interface Client extends User {
 
 export interface Seller extends User {
   role: 'seller';
-  verificationStatus?: string;
   shopName: string;
   shopDescription: string;
   shopLogo: string;
@@ -128,6 +127,7 @@ export interface Offer {
 
 export interface Order {
   id: string;
+  status?: string;
   requestId: string;
   offerId: string;
   clientId: string;
@@ -145,19 +145,6 @@ export interface Order {
   totalAmount: number;
   deliveryMethod: DeliveryMethod;
   location: string;
-  createdAt: string;
-}
-
-export interface Transaction {
-  id: string;
-  orderId: string;
-  clientId: string;
-  clientName: string;
-  sellerId: string;
-  sellerName: string;
-  amount: number;
-  platformFee: number;
-  sellerAmount: number;
   createdAt: string;
 }
 

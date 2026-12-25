@@ -25,7 +25,7 @@ export async function start() {
 
   const logger = createLogger(config);
   const stopOfferExpirationWorker = config.DATABASE_URL
-    ? startOfferExpirationWorker(getPrismaClient(config.DATABASE_URL), (error) => logger.error('Offer expiration worker failed', { errorName: error instanceof Error ? error.name : 'UnknownError' }))
+    ? startOfferExpirationWorker(getPrismaClient(config.DATABASE_URL), (error) => logger.error('Offer expiration worker failed', { errorName: error instanceof Error ? error.name : 'UnknownError' }), 60_000, config)
     : () => undefined;
   const stopNotificationOutboxWorker = config.DATABASE_URL && config.NOTIFICATION_ENCRYPTION_KEY
     ? startNotificationOutboxWorker(

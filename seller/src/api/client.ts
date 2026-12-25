@@ -1,3 +1,4 @@
+import { frenchApiMessage } from '../../../shared/frenchMessages.ts';
 const resolveApiBaseUrl = () => {
   const configuredBase = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL;
   return new URL(configuredBase || '/api/v1', window.location.origin).toString().replace(/\/$/, '');
@@ -32,7 +33,7 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
         headers: { ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...init.headers },
       });
     } catch {
-      throw new ApiError(0, 'Talel server is unavailable. Please try again later.');
+      throw new ApiError(0, 'Le serveur Talel est indisponible. Réessayez plus tard.');
     } finally {
       if (method === 'GET') {
         activeGetRequests.delete(path);
@@ -40,7 +41,7 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
     }
     if (response.status === 204) return undefined as T;
     const payload = await response.json().catch(() => ({}));
-    if (!response.ok) throw new ApiError(response.status, payload?.error?.message || 'The request could not be completed.', payload?.error?.code);
+    if (!response.ok) throw new ApiError(response.status, frenchApiMessage(payload?.error?.message, 'Impossible de terminer la demande.'), payload?.error?.code);
     return payload as T;
   })();
 
@@ -56,10 +57,10 @@ export const api = {
   getBlob: async (path: string) => {
     let response: Response;
     try { response = await fetch(`${API_BASE_URL}${path}`, { credentials: 'include' }); }
-    catch { throw new ApiError(0, 'Talel server is unavailable. Please try again later.'); }
+    catch { throw new ApiError(0, 'Le serveur Talel est indisponible. Réessayez plus tard.'); }
     if (!response.ok) {
       const payload = await response.json().catch(() => ({}));
-      throw new ApiError(response.status, payload?.error?.message || 'The image could not be loaded.', payload?.error?.code);
+      throw new ApiError(response.status, frenchApiMessage(payload?.error?.message, 'Impossible de charger l’image.'), payload?.error?.code);
     }
     return response.blob();
   },

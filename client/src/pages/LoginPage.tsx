@@ -25,7 +25,7 @@ const LoginPage: React.FC = () => {
       login('client');
       window.location.assign('/client/dashboard');
     } catch (error) {
-      setMessage(error instanceof ApiError ? error.message : 'Unable to continue. Please try again.');
+      setMessage(error instanceof ApiError ? error.message : "Impossible de continuer. Réessayez.");
     } finally { setBusy(false); }
   };
 
@@ -41,13 +41,13 @@ const LoginPage: React.FC = () => {
           <h1 className="text-5xl font-bold leading-tight">La bonne pièce, en quelques clics.</h1>
           <p className="mt-6 max-w-lg text-lg leading-8 text-slate-300">Trouvez vos pièces automobiles, comparez les offres et suivez vos commandes sur Talel.</p>
         </div>
-        <p className="text-sm text-slate-500">Talel · Marketplace tunisienne de pièces automobiles</p>
+        <p className="text-sm text-slate-500">{"Talel · Plateforme tunisienne de pièces automobiles"}</p>
         <div className="absolute -bottom-40 -right-24 h-[28rem] w-[28rem] rounded-full border border-white/10" />
         <div className="absolute -bottom-24 -right-8 h-[20rem] w-[20rem] rounded-full border border-emerald-400/20" />
       </section>
       <section className="flex min-h-screen items-center justify-center px-5 py-12 sm:px-10">
         <div className="w-full max-w-md">
-          <a href="/" className="mb-12 flex items-center gap-2 font-bold text-slate-900 lg:hidden"><span className="grid h-10 w-10 place-items-center rounded-xl bg-emerald-500 text-white"><Store size={20} /></span>Talel Client</a>
+          <a href="/" className="mb-12 flex items-center gap-2 font-bold text-slate-900 lg:hidden"><span className="grid h-10 w-10 place-items-center rounded-xl bg-emerald-500 text-white"><Store size={20} /></span>Talel · Espace client</a>
           <p className="text-sm font-semibold text-emerald-700">Bon retour</p>
           <h2 className="mt-2 text-3xl font-bold tracking-tight text-slate-900">Connexion client</h2>
           <p className="mt-2 text-slate-600">Accédez à votre espace client Talel.</p>

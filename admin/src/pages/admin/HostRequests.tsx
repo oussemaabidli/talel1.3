@@ -1,3 +1,4 @@
+import { frenchCatalogText } from '../../../../shared/frenchLabels.ts';
 import React, { useState } from 'react';
 import { useStore } from '../../store/useStore';
 import { SearchInput, StatusBadge } from '../../components/ui';
@@ -21,46 +22,46 @@ export const HostRequests: React.FC = () => {
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-16">
       <div className="tds-page-banner">
-        <h1 className="text-2xl font-extrabold text-navy-900">Talel Admin — Request Lifecycle Inspector</h1>
+        <h1 className="text-2xl font-extrabold text-navy-900">{"Talel Administration — Suivi des demandes"}</h1>
         <p className="text-sm text-text-secondary">
-          Monitor all buyer requests, matching velocity, and quote generation across the platform.
+          {"Suivez les demandes des acheteurs, la rapidité de mise en relation et la création de devis."}
         </p>
       </div>
 
       <div className="card p-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <SearchInput value={search} onChange={setSearch} placeholder="Search Request ID, buyer, part..." />
+        <SearchInput value={search} onChange={setSearch} placeholder={"Rechercher par n° de demande, acheteur ou pièce…"} />
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
           className="select-field text-xs"
         >
-          <option value="all">All Statuses</option>
-          <option value="published">Published</option>
-          <option value="offers_received">Offers Received</option>
-          <option value="offer_accepted">Offer Accepted</option>
+          <option value="all">{"Tous les statuts"}</option>
+          <option value="published">{"Publié"}</option>
+          <option value="offers_received">{"Offres reçues"}</option>
+          <option value="offer_accepted">{"Offre acceptée"}</option>
         </select>
         <select
           value={categoryFilter}
           onChange={(e) => setCategoryFilter(e.target.value)}
           className="select-field text-xs"
         >
-          <option value="all">All Categories</option>
+          <option value="all">{"Toutes les catégories"}</option>
           {categories.map(c => (
-            <option key={c.id} value={c.name}>{c.name}</option>
+            <option key={c.id} value={c.name}>{frenchCatalogText(c.name)}</option>
           ))}
         </select>
       </div>
 
       <div className="card overflow-hidden">
-        <div className="border-b border-border p-5"><h2 className="text-base font-bold text-navy-900">Records &amp; Activity</h2><p className="mt-1 text-xs text-text-secondary">Request lifecycle across the marketplace.</p></div>
+        <div className="border-b border-border p-5"><h2 className="text-base font-bold text-navy-900">{"Dossiers et activité"}</h2><p className="mt-1 text-xs text-text-secondary">{"Cycle des demandes sur la plateforme."}</p></div>
         <div className="overflow-x-auto">
           <table className="w-full text-left">
             <thead>
               <tr className="border-b border-border text-[11px] font-semibold text-text-secondary uppercase bg-surface-secondary/50">
-                <th className="py-3 px-4">Request ID &amp; Part</th>
-                <th className="py-3 px-4">Buyer</th>
-                <th className="py-3 px-4 text-center">Offers</th>
-                <th className="py-3 px-4">Stage</th>
+                <th className="py-3 px-4">{"Identifiant de la demande et pièce"}</th>
+                <th className="py-3 px-4">{"Acheteur"}</th>
+                <th className="py-3 px-4 text-center">{"Offres"}</th>
+                <th className="py-3 px-4">{"Étape"}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border text-sm">

@@ -27,7 +27,7 @@ export function PasswordInput({ label, hint, id, className, ...rest }: PasswordI
           type="button"
           className="password-toggle"
           onClick={() => setVisible((prev) => !prev)}
-          aria-label={visible ? 'Hide password' : 'Show password'}
+          aria-label={visible ? "Masquer le mot de passe" : "Afficher le mot de passe"}
           aria-pressed={visible}
         >
           {visible ? <EyeOffIcon width={18} height={18} /> : <EyeIcon width={18} height={18} />}
@@ -45,7 +45,7 @@ type OtpCodeInputProps = {
   resetSignal?: number | string;
 };
 
-export function OtpCodeInput({ name = 'code', label = 'Verification code', required = true, resetSignal }: OtpCodeInputProps) {
+export function OtpCodeInput({ name = 'code', label = 'Code de vérification', required = true, resetSignal }: OtpCodeInputProps) {
   const [digits, setDigits] = useState<string[]>(['', '', '', '', '', '']);
   const inputsRef = useRef<Array<HTMLInputElement | null>>([]);
   const groupId = useId();
@@ -143,7 +143,7 @@ export function OtpCodeInput({ name = 'code', label = 'Verification code', requi
             inputMode="numeric"
             autoComplete={index === 0 ? 'one-time-code' : 'off'}
             maxLength={6}
-            aria-label={`Digit ${index + 1} of 6`}
+            aria-label={`Chiffre ${index + 1} sur 6`}
             className="otp-box"
             value={digit}
             onChange={(event) => updateDigit(index, event.target.value)}
@@ -178,9 +178,9 @@ export function CodeExpiryTimer({ resetKey, initialSeconds = 300 }: { resetKey: 
     <span className="otp-timer">
       <ClockIcon width={14} height={14} />
       {secondsLeft > 0 ? (
-        <>Code expires in <strong>{mins}:{secs}</strong></>
+        <>{"Le code expire dans"} <strong>{mins}:{secs}</strong></>
       ) : (
-        <strong>Code may have expired</strong>
+        <strong>{"Le code a peut-être expiré"}</strong>
       )}
     </span>
   );

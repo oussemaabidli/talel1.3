@@ -22,11 +22,11 @@ export function GlobalSearch() {
     if (normalized.length < 2) return [];
     const results: SearchItem[] = [];
     requests.filter((item) => matches(normalized, [item.id, item.partName, item.category, item.vehicle.brand, item.vehicle.model]))
-      .slice(0, 3).forEach((item) => results.push({ kind: 'Request', title: item.partName, detail: `Request ${item.id}`, to: `/client/requests/${encodeURIComponent(item.id)}`, id: item.id }));
+      .slice(0, 3).forEach((item) => results.push({ kind: 'Demande', title: item.partName, detail: `Demande ${item.id}`, to: `/client/requests/${encodeURIComponent(item.id)}`, id: item.id }));
     offers.filter((item) => matches(normalized, [item.id, item.partName, item.partBrand]))
-      .slice(0, 2).forEach((item) => results.push({ kind: 'Offer', title: item.partName, detail: clientOfferLabel(item, offers), to: `/client/offers/${encodeURIComponent(item.id)}`, id: item.id }));
+      .slice(0, 2).forEach((item) => results.push({ kind: 'Offre', title: item.partName, detail: clientOfferLabel(item, offers), to: `/client/offers/${encodeURIComponent(item.id)}`, id: item.id }));
     orders.filter((item) => matches(normalized, [item.id, item.partName, item.sellerShop, item.sellerName]))
-      .slice(0, 2).forEach((item) => results.push({ kind: 'Order', title: item.partName, detail: `Order ${item.id}`, to: `/client/orders/${encodeURIComponent(item.id)}`, id: item.id }));
+      .slice(0, 2).forEach((item) => results.push({ kind: 'Commande', title: item.partName, detail: `Commande ${item.id}`, to: `/client/orders/${encodeURIComponent(item.id)}`, id: item.id }));
     clientNotifications.filter((item) => matches(normalized, [item.title, item.message]))
       .slice(0, 2).forEach((item) => results.push({ kind: 'Notification', title: item.title, detail: item.message, to: '/client/notifications', id: item.id }));
     return results.slice(0, 7);
@@ -42,12 +42,12 @@ export function GlobalSearch() {
 
   return (
     <form className="tds-global-search relative w-full" role="search" onSubmit={submit}>
-      <label className="sr-only" htmlFor="client-global-search">Search requests, offers, orders, and notifications</label>
+      <label className="sr-only" htmlFor="client-global-search">{"Rechercher des demandes, offres, commandes et notifications"}</label>
       <Search size={17} aria-hidden="true" className="tds-global-search__icon absolute left-3 top-1/2 -translate-y-1/2 text-text-tertiary" />
       <input
         id="client-global-search"
         type="search"
-        placeholder="Search your Talel activity"
+        placeholder={"Rechercher dans votre activité Talel"}
         autoComplete="off"
         value={value}
         onChange={(event) => { setValue(event.target.value); setActiveIndex(-1); setOpen(true); }}
@@ -66,7 +66,7 @@ export function GlobalSearch() {
         aria-expanded={open && suggestions.length > 0}
       />
       {open && normalized.length >= 2 && (
-        <div id="client-search-suggestions" className="tds-search-suggestions absolute left-0 right-0 top-[calc(100%+8px)] z-50 overflow-hidden rounded-xl border border-border bg-white shadow-lg" role="listbox" aria-label="Search suggestions">
+        <div id="client-search-suggestions" className="tds-search-suggestions absolute left-0 right-0 top-[calc(100%+8px)] z-50 overflow-hidden rounded-xl border border-border bg-white shadow-lg" role="listbox" aria-label={"Suggestions de recherche"}>
           {suggestions.length ? suggestions.map((item, index) => (
             <Link
               key={`${item.kind}-${item.id}`}
@@ -85,8 +85,8 @@ export function GlobalSearch() {
                 <span className="block truncate text-xs text-text-secondary">{item.detail}</span>
               </span>
             </Link>
-          )) : <p className="px-4 py-3 text-sm text-text-secondary">No matches in your Talel activity yet.</p>}
-          <button type="submit" className="tds-search-all w-full px-4 py-3 text-left text-sm font-semibold">View all results for “{value.trim()}”</button>
+          )) : <p className="px-4 py-3 text-sm text-text-secondary">{"Aucun résultat dans votre activité Talel pour le moment."}</p>}
+          <button type="submit" className="tds-search-all w-full px-4 py-3 text-left text-sm font-semibold">{"Voir tous les résultats pour «"}{value.trim()}”</button>
         </div>
       )}
     </form>

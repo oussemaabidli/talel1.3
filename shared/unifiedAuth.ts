@@ -1,3 +1,4 @@
+import { frenchApiMessage } from './frenchMessages.ts';
 export type TalelApplication = 'CLIENT' | 'SELLER' | 'ADMIN';
 export type TalelActivityEndpoint = '/sessions/activity' | '/central/activity';
 
@@ -57,7 +58,7 @@ export async function signOutEverywhere(apiBase: string, application?: TalelAppl
       ? trimmed.replace(/\/+$/, '')
       : new URL(trimmed, window.location.origin).toString().replace(/\/+$/, '');
   }).filter(Boolean))];
-  if (!apiBases.length) throw new Error('Talel sign-out could not be completed.');
+  if (!apiBases.length) throw new Error('Impossible de terminer la déconnexion de Talel.');
   const workspaceQuery = application ? `?application=${encodeURIComponent(application)}` : '';
   let logoutFailed = false;
   for (const base of apiBases) {
@@ -68,7 +69,7 @@ export async function signOutEverywhere(apiBase: string, application?: TalelAppl
       if (!response.ok) logoutFailed = true;
     } catch { logoutFailed = true; }
   }
-  if (logoutFailed) throw new Error('Talel sign-out could not be completed.');
+  if (logoutFailed) throw new Error('Impossible de terminer la déconnexion de Talel.');
 }
 
 export async function beginTalelSso(clientId: TalelApplication, authBase: string, options: { mode?: 'login' | 'register'; role?: 'CLIENT' | 'SELLER' } = {}, appBasePath = '/'): Promise<void> {
@@ -110,13 +111,13 @@ async function completeTalelSsoOnce(clientId: TalelApplication, apiBase: string)
   const stored = sessionStorage.getItem(pendingKey(clientId));
   let pending: PendingAuthorization | null = null;
   try { pending = stored ? JSON.parse(stored) as PendingAuthorization : null; } catch { pending = null; }
-  if (!code || !returnedState || !pending || pending.clientId !== clientId || pending.state !== returnedState) throw new Error('The sign-in response could not be verified. Start again.');
+  if (!code || !returnedState || !pending || pending.clientId !== clientId || pending.state !== returnedState) throw new Error('Impossible de vérifier la réponse de connexion. Recommencez.');
   const response = await fetch(`${apiBase.replace(/\/$/, '')}/sso/token`, {
     method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ client_id: clientId, redirect_uri: pending.redirectUri, code, code_verifier: pending.verifier, state: pending.state, nonce: pending.nonce }),
   });
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body?.error?.message ?? 'Sign-in could not be completed.');
+  if (!response.ok) throw new Error(frenchApiMessage(body?.error?.message, 'Impossible de terminer la connexion.'));
   sessionStorage.removeItem(pendingKey(clientId));
 }
 

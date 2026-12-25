@@ -44,7 +44,7 @@ test('offer validation accepts exact quantities and compatible conditions', () =
 });
 
 test('offer validation blocks lower and higher quantities plus incompatible conditions', () => {
-  assert.deepEqual(offerCompatibilityErrors({ requestedQuantity: 4, requestedCondition: 'new', offeredQuantity: 3, offeredCondition: 'new' }), ['Offer the requested quantity of 4.']);
-  assert.deepEqual(offerCompatibilityErrors({ requestedQuantity: 4, requestedCondition: 'new', offeredQuantity: 5, offeredCondition: 'new' }), ['Offer the requested quantity of 4.']);
-  assert.deepEqual(offerCompatibilityErrors({ requestedQuantity: 4, requestedCondition: 'new', offeredQuantity: 4, offeredCondition: 'used' }), ['The requested condition is new; choose that condition or either.']);
+  assert.deepEqual(offerCompatibilityErrors({ requestedQuantity: 4, requestedCondition: 'new', offeredQuantity: 3, offeredCondition: 'new' }), ['Proposez la quantité demandée, soit 4.']);
+  assert.deepEqual(offerCompatibilityErrors({ requestedQuantity: 4, requestedCondition: 'new', offeredQuantity: 5, offeredCondition: 'new' }), ['Proposez la quantité demandée, soit 4.']);
+  assert.deepEqual(offerCompatibilityErrors({ requestedQuantity: 4, requestedCondition: 'new', offeredQuantity: 4, offeredCondition: 'used' }), ['L’état demandé est « Neuf ». Choisissez cet état ou « Neuf ou occasion ».']);
 });

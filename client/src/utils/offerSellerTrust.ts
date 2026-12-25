@@ -1,3 +1,4 @@
 export function mapOfferSellerTrust(sellerProfile?: { verificationStatus?: string | null } | null) {
-  return { sellerVerified: sellerProfile?.verificationStatus === 'VERIFIED' };
+  const status = sellerProfile?.verificationStatus?.toUpperCase();
+  return { sellerVerified: status === 'APPROVED' || status === 'VERIFIED' };
 }

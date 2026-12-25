@@ -23,7 +23,7 @@ export const SellerInventory: React.FC = () => {
       setSelectedMakes([...new Set(savedMakes.filter((make) => typeof make === 'string' && make.trim().length > 0))]);
       setLoadError('');
     } catch (error) {
-      setLoadError(error instanceof ApiError ? error.message : 'Unable to load your saved makes.');
+      setLoadError(error instanceof ApiError ? error.message : 'Impossible de charger vos marques enregistrées.');
     } finally {
       setLoading(false);
     }
@@ -59,7 +59,7 @@ export const SellerInventory: React.FC = () => {
       if (Array.isArray(savedMakes)) setSelectedMakes(savedMakes);
     } catch (error) {
       setSelectedMakes(previousMakes);
-      addToast('error', error instanceof ApiError ? error.message : 'Unable to save this make. Please try again.');
+      addToast('error', error instanceof ApiError ? error.message : "Impossible d’enregistrer cette marque. Réessayez.");
     } finally {
       savingRef.current = false;
       setSavingMake(null);
@@ -70,24 +70,24 @@ export const SellerInventory: React.FC = () => {
     <div className="mx-auto max-w-7xl space-y-6 pb-16">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-xs font-bold uppercase tracking-[0.18em] text-accent">Seller coverage</p>
-          <h1 className="mt-1 text-2xl font-extrabold text-navy-900">Vehicle makes</h1>
+          <p className="text-xs font-bold uppercase tracking-[0.18em] text-accent">{"Couverture du vendeur"}</p>
+          <h1 className="mt-1 text-2xl font-extrabold text-navy-900">{"Marques automobiles"}</h1>
           <p className="mt-1 max-w-2xl text-sm text-text-secondary">
-            Select the makes your shop supports. Your choices are saved to your seller profile for make-specific request matching and future notifications.
+            {"Sélectionnez les marques prises en charge par votre boutique. Vos choix sont enregistrés dans votre profil vendeur pour associer les demandes et les futures notifications."}
           </p>
         </div>
         <div className="rounded-xl border border-border bg-white px-4 py-3 text-sm">
           <span className="font-bold text-navy-900">{selectedMakes.length}</span>
-          <span className="ml-1 text-text-secondary">makes selected</span>
-          {savingMake && <span className="ml-3 inline-flex items-center gap-1.5 text-xs text-text-secondary"><Loader2 size={13} className="animate-spin" />Saving</span>}
+          <span className="ml-1 text-text-secondary">{"marques sélectionnées"}</span>
+          {savingMake && <span className="ml-3 inline-flex items-center gap-1.5 text-xs text-text-secondary"><Loader2 size={13} className="animate-spin" />{"Enregistrement"}</span>}
         </div>
       </header>
 
       <section className="card overflow-hidden" aria-labelledby="supported-makes-heading">
         <div className="flex flex-col gap-4 border-b border-border p-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 id="supported-makes-heading" className="text-base font-bold text-navy-900">Supported makes</h2>
-            <p className="mt-1 text-xs text-text-secondary">Check a make to add it to your seller coverage. Changes save automatically.</p>
+            <h2 id="supported-makes-heading" className="text-base font-bold text-navy-900">{"Marques prises en charge"}</h2>
+            <p className="mt-1 text-xs text-text-secondary">{"Cochez une marque pour l’ajouter à votre couverture. Les modifications sont enregistrées automatiquement."}</p>
           </div>
           <label className="relative block w-full sm:max-w-xs">
             <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-secondary" />
@@ -95,22 +95,22 @@ export const SellerInventory: React.FC = () => {
               type="search"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search vehicle makes"
-              aria-label="Search vehicle makes"
+              placeholder={"Rechercher une marque automobile"}
+              aria-label={"Rechercher une marque automobile"}
               className="input-field pl-9"
             />
           </label>
         </div>
 
         {loading ? (
-          <div className="flex min-h-48 items-center justify-center gap-2 text-sm text-text-secondary"><Loader2 size={18} className="animate-spin" />Loading saved makes…</div>
+          <div className="flex min-h-48 items-center justify-center gap-2 text-sm text-text-secondary"><Loader2 size={18} className="animate-spin" />{"Chargement des marques enregistrées…"}</div>
         ) : loadError ? (
           <div className="flex min-h-48 flex-col items-center justify-center gap-3 p-6 text-center">
             <p className="text-sm text-danger">{loadError}</p>
-            <button type="button" className="btn-secondary text-xs" onClick={() => void loadProfile()}>Retry</button>
+            <button type="button" className="btn-secondary text-xs" onClick={() => void loadProfile()}>{"Réessayer"}</button>
           </div>
         ) : filteredMakes.length === 0 ? (
-          <p className="p-10 text-center text-sm text-text-secondary">No vehicle makes match “{search}”.</p>
+          <p className="p-10 text-center text-sm text-text-secondary">{"Aucune marque ne correspond à «"}{search}”.</p>
         ) : (
           <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 sm:p-5">
             {filteredMakes.map((make) => {
@@ -126,14 +126,14 @@ export const SellerInventory: React.FC = () => {
                     disabled={savingMake !== null}
                     onChange={() => void toggleMake(make)}
                     className="sr-only"
-                    aria-label={`${selected ? 'Remove' : 'Add'} ${make} ${selected ? 'from' : 'to'} supported makes`}
+                    aria-label={`${selected ? 'Remove' : 'Add'} ${make} ${selected ? 'from' : 'to'} marques prises en charge`}
                   />
                   <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${selected ? 'bg-accent text-white' : 'bg-surface-secondary text-text-secondary'}`}>
                     {selected ? <Check size={18} aria-hidden="true" /> : <Car size={18} aria-hidden="true" />}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-bold text-navy-900">{make}</span>
-                    <span className="mt-0.5 block text-xs text-text-secondary">{selected ? 'Added to your makes' : 'Select to add'}</span>
+                    <span className="mt-0.5 block text-xs text-text-secondary">{selected ? "Ajouté à vos marques" : "Sélectionner pour ajouter"}</span>
                   </span>
                   <span className={`h-4 w-4 shrink-0 rounded border ${selected ? 'border-accent bg-accent' : 'border-slate-300 bg-white'}`} aria-hidden="true">
                     {selected && <Check size={14} className="text-white" />}

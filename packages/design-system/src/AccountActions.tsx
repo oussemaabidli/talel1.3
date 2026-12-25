@@ -1,3 +1,5 @@
+import { frenchLabel } from './frenchLabels';
+import { frenchApiMessage } from './frenchMessages';
 import React, { useState } from 'react';
 
 export type AccountAction = 'PASSWORD_CHANGE' | 'ACCOUNT_CLOSURE';
@@ -54,18 +56,18 @@ export function AccountActions({ api, onSessionEnded, closureReviewRequired = fa
     setError('');
     setMessage('');
     if (mode === 'password') {
-      if (newPassword.length < 12) { setError('Use at least 12 characters for your new password.'); return; }
-      if (newPassword !== confirmPassword) { setError('The new passwords do not match.'); return; }
+      if (newPassword.length < 12) { setError("Utilisez au moins 12 caractères pour votre nouveau mot de passe."); return; }
+      if (newPassword !== confirmPassword) { setError("Les nouveaux mots de passe ne correspondent pas."); return; }
     }
-    if (mode === 'closure' && !confirmed) { setError('Confirm that you want to close your account.'); return; }
+    if (mode === 'closure' && !confirmed) { setError("Confirmez votre souhait de fermer votre compte."); return; }
     setBusy(true);
     try {
       const challenge = await api.requestStepUp(mode === 'password' ? 'PASSWORD_CHANGE' : 'ACCOUNT_CLOSURE', currentPassword);
       setChallengeId(challenge.challengeId);
       setStage('code');
-      setMessage('A six-digit confirmation code was sent to your verified phone.');
+      setMessage("Un code de confirmation à six chiffres a été envoyé à votre adresse e-mail.");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not start this account action.');
+      setError(cause instanceof Error ? cause.message : "Impossible de démarrer cette action sur le compte.");
     } finally { setBusy(false); }
   };
 
@@ -87,32 +89,32 @@ export function AccountActions({ api, onSessionEnded, closureReviewRequired = fa
         return;
       }
       if (result.status === 'BLOCKED') {
-        const details = (result.blockers ?? []).map((item) => `${item.type.replaceAll('_', ' ').toLowerCase()} ${item.id}`).join(', ');
+        const details = (result.blockers ?? []).map((item) => `${frenchLabel(item.type)} ${item.id}`).join(', ');
         setError(details
-          ? `Your account cannot be closed while these items are active: ${details}. Resolve them, then try again.`
-          : 'Your account cannot be closed while there are active marketplace items or unresolved support cases. Resolve them, then try again.');
+          ? `Votre compte ne peut pas être fermé tant que ces éléments sont actifs : ${details}. Résolvez-les, puis réessayez.`
+          : "Votre compte ne peut pas être fermé tant que des éléments de la plateforme sont actifs ou que des dossiers d’assistance restent ouverts. Résolvez-les, puis réessayez.");
         setStage('credentials');
         setCode('');
         setChallengeId('');
         return;
       }
-      setMessage(result.message ?? 'Your account closure request was sent for review. Your account remains active until review is complete.');
+      setMessage(result.message ? frenchApiMessage(result.message, "Votre demande de fermeture a été enregistrée.") : "Votre demande de fermeture de compte a été envoyée pour examen. Votre compte reste actif jusqu’à la fin de l’examen.");
       setMode(null);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not complete this account action.');
+      setError(cause instanceof Error ? cause.message : "Impossible de terminer cette action sur le compte.");
     } finally { setBusy(false); }
   };
 
   return <>
     <section className="tds-account-actions card" aria-labelledby="account-actions-heading">
       <div>
-        <h3 id="account-actions-heading">Account</h3>
-        <p>Change your password or request account deletion.{closureReviewRequired ? ' Seller deletion takes effect after Talel review.' : ''}</p>
+        <h3 id="account-actions-heading">{"Compte"}</h3>
+        <p>{"Modifiez votre mot de passe ou demandez la suppression du compte."}{closureReviewRequired ? "La suppression du vendeur prend effet après examen par Talel." : ''}</p>
       </div>
       {message && !mode && <p className="tds-account-message" role="status">{message}</p>}
       <div className="tds-account-actions__buttons">
-        <button type="button" className="btn-secondary" onClick={() => open('password')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5" /><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3" /></svg> Change password</button>
-        <button type="button" className="btn-danger" onClick={() => open('closure')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m5 4v6m4-6v6" /></svg> Delete account</button>
+        <button type="button" className="btn-secondary" onClick={() => open('password')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5" /><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3" /></svg> {"Modifier le mot de passe"}</button>
+        <button type="button" className="btn-danger" onClick={() => open('closure')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m5 4v6m4-6v6" /></svg> {"Supprimer le compte"}</button>
       </div>
     </section>
 
@@ -120,26 +122,26 @@ export function AccountActions({ api, onSessionEnded, closureReviewRequired = fa
       <section className="tds-dialog" role="dialog" aria-modal="true" aria-labelledby="account-action-title">
         <header className="tds-dialog__header">
           <div>
-            <h2 id="account-action-title" className="tds-dialog__title">{mode === 'password' ? 'Change password' : 'Delete account'}</h2>
-            <p className="tds-dialog__description">{stage === 'credentials' ? 'Enter your current password to continue.' : 'Enter the six-digit code sent to your verified phone.'}</p>
+            <h2 id="account-action-title" className="tds-dialog__title">{mode === 'password' ? "Modifier le mot de passe" : "Supprimer le compte"}</h2>
+            <p className="tds-dialog__description">{stage === 'credentials' ? "Saisissez votre mot de passe actuel pour continuer." : "Saisissez le code à six chiffres envoyé par e-mail."}</p>
           </div>
-          <button type="button" className="tds-icon-button" onClick={reset} aria-label="Close account action" disabled={busy}><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12" /></svg></button>
+          <button type="button" className="tds-icon-button" onClick={reset} aria-label={"Fermer l’action sur le compte"} disabled={busy}><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12" /></svg></button>
         </header>
         <form onSubmit={stage === 'credentials' ? start : finish} className="tds-dialog__content tds-account-form">
           {stage === 'credentials' ? <>
-            <label className="tds-field"><span className="tds-label">Current password</span><input className="tds-control" type="password" autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} required /></label>
+            <label className="tds-field"><span className="tds-label">{"Mot de passe actuel"}</span><input className="tds-control" type="password" autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} required /></label>
             {mode === 'password' && <>
-              <label className="tds-field"><span className="tds-label">New password</span><input className="tds-control" type="password" autoComplete="new-password" minLength={12} maxLength={128} value={newPassword} onChange={(event) => setNewPassword(event.target.value)} required /><span className="tds-hint">Use at least 12 characters.</span></label>
-              <label className="tds-field"><span className="tds-label">Confirm new password</span><input className="tds-control" type="password" autoComplete="new-password" minLength={12} maxLength={128} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required /></label>
+              <label className="tds-field"><span className="tds-label">{"Nouveau mot de passe"}</span><input className="tds-control" type="password" autoComplete="new-password" minLength={12} maxLength={128} value={newPassword} onChange={(event) => setNewPassword(event.target.value)} required /><span className="tds-hint">{"Utilisez au moins 12 caractères."}</span></label>
+              <label className="tds-field"><span className="tds-label">{"Confirmer le nouveau mot de passe"}</span><input className="tds-control" type="password" autoComplete="new-password" minLength={12} maxLength={128} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required /></label>
             </>}
-            {mode === 'closure' && <label className="tds-account-confirm"><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} /><span>I understand that closing my Talel account is permanent. I must resolve active requests and offers first.</span></label>}
-          </> : <label className="tds-field"><span className="tds-label">SMS confirmation code</span><input className="tds-control" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))} required /></label>}
+            {mode === 'closure' && <label className="tds-account-confirm"><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} /><span>{"Je comprends que la fermeture de mon compte Talel est définitive. Je dois d’abord résoudre mes demandes et offres actives."}</span></label>}
+          </> : <label className="tds-field"><span className="tds-label">{"Code de confirmation par e-mail"}</span><input className="tds-control" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))} required /></label>}
           {message && <p className="tds-account-message" role="status">{message}</p>}
           {error && <p className="tds-error" role="alert">{error}</p>}
           <div className="tds-dialog__actions">
-            <button type="button" className="btn-secondary" onClick={reset} disabled={busy}>Cancel</button>
+            <button type="button" className="btn-secondary" onClick={reset} disabled={busy}>{"Annuler"}</button>
             <button type="submit" className={mode === 'closure' ? 'btn-danger' : 'btn-primary'} disabled={busy || (stage === 'code' && code.length !== 6)}>
-              {busy ? 'Please wait…' : stage === 'credentials' ? 'Continue' : mode === 'password' ? 'Change password' : 'Delete account'}
+              {busy ? "Veuillez patienter…" : stage === 'credentials' ? "Continuer" : mode === 'password' ? "Modifier le mot de passe" : "Supprimer le compte"}
             </button>
           </div>
         </form>

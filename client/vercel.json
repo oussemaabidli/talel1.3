@@ -1,0 +1,5 @@
+{
+  "framework": "vite",
+  "buildCommand": "npm --prefix ../packages/design-system ci && npm --prefix ../packages/design-system run build && npm run build",
+  "outputDirectory": "dist"
+}

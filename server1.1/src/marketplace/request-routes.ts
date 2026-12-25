@@ -6,6 +6,7 @@ import type { AppConfig } from '../config/env.js';
 import { requireRole } from '../auth/authorize.js';
 import type { AuthStore } from '../auth/store.js';
 import { getPrismaClient } from '../db/prisma.js';
+import { createInAppNotification } from '../notifications/user-notification.js';
 import { millimesToTnd, tndToMillimes } from '../domain/money.js';
 import { publicRequestStatus } from './request-privacy.js';
 import { clientOfferLabels } from './offer-privacy.js';
@@ -238,7 +239,7 @@ export function createRequestRouter(config: AppConfig, dependencies: { authStore
           const matchingSellers = await tx.$queryRaw<Array<{ userId: string }>>`
             SELECT profile."userId"
             FROM "SellerProfile" AS profile
-            WHERE profile."verificationStatus" IN ('APPROVED', 'VERIFIED')
+            WHERE EXISTS (SELECT 1 FROM "User" AS seller WHERE seller."id" = profile."userId" AND seller."isActive" = TRUE)
               AND EXISTS (
                 SELECT 1
                 FROM unnest(profile."supportedMakes") AS supported(make)
@@ -246,13 +247,15 @@ export function createRequestRouter(config: AppConfig, dependencies: { authStore
               )
           `;
           if (matchingSellers.length) {
-            await tx.notification.createMany({ data: matchingSellers.map(({ userId }) => ({
-              userId,
-              type: 'NEW_REQUEST',
-              title: `New ${input.vehicleMake} request`,
-              message: 'A new spare-part request matches a vehicle make in your seller profile.',
-              link: `/seller/requests/${createdRequest.id}`,
-            })) });
+            for (const { userId } of matchingSellers) {
+              await createInAppNotification(tx, config, {
+                userId,
+                type: 'NEW_REQUEST',
+                title: `Nouvelle demande pour ${input.vehicleMake}`,
+                message: 'Une nouvelle demande de pièce correspond à une marque de votre profil vendeur.',
+                link: `/seller/requests/${createdRequest.id}`,
+              });
+            }
           }
         }
         if (input.photoIds.length) {
@@ -423,7 +426,7 @@ export function createRequestRouter(config: AppConfig, dependencies: { authStore
           const offerChanged = await tx.offer.updateMany({ where: { id: offer.id, status: 'PENDING' }, data: { status: 'REJECTED' } });
           if (offerChanged.count !== 1) continue;
           await tx.offerEvent.create({ data: { offerId: offer.id, actorId: clientId, fromState: 'PENDING', toState: 'REJECTED', note: 'Request cancelled by Client.' } });
-          await tx.notification.create({ data: { userId: offer.sellerId, type: 'REQUEST_CANCELLED', title: 'Request cancelled', message: 'The Client cancelled a request with your pending offer.', link: `/seller/requests/${id}` } });
+          await createInAppNotification(tx, config, { userId: offer.sellerId, type: 'REQUEST_CANCELLED', title: 'Demande annulée', message: 'Le client a annulé une demande pour laquelle votre offre était en attente.', link: `/seller/requests/${id}` });
         }
         await tx.requestEvent.create({ data: { requestId: id, actorId: clientId, fromState: current.status, toState: 'CANCELLED', note: body.data.reason ?? null } });
         return { kind: 'cancelled' as const };

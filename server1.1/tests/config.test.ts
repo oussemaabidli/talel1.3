@@ -27,7 +27,6 @@ describe('environment configuration', () => {
       NODE_ENV: 'production',
       ALLOWED_ORIGINS: 'https://auth.example.tn,https://client.example.tn,https://seller.example.tn,https://admin.example.tn',
       DATABASE_URL: 'postgresql://app:secret@db.example.tn:5432/talel_prod',
-      DOCUMENT_STORAGE_DIR: 'D:/private-documents',
       REQUEST_IMAGE_STORAGE_DIR: 'D:/private-request-images',
       TRUST_PROXY_HOPS: '1',
       AUTH_APP_URL: 'https://auth.example.tn',
@@ -53,7 +52,6 @@ describe('environment configuration', () => {
       NODE_ENV: 'production',
       ALLOWED_ORIGINS: 'https://auth.example.tn,https://client.example.tn,https://seller.example.tn,https://admin.example.tn',
       DATABASE_URL: 'postgresql://app:secret@db.example.tn:5432/talel_prod',
-      DOCUMENT_STORAGE_DIR: 'D:/private-documents',
       REQUEST_IMAGE_STORAGE_DIR: 'D:/private-request-images',
       TRUST_PROXY_HOPS: '1',
       AUTH_APP_URL: 'https://auth.example.tn',
@@ -71,7 +69,7 @@ describe('environment configuration', () => {
       HOST_EMERGENCY_PUBLIC_KEY_1: ownerKey1,
       HOST_EMERGENCY_PUBLIC_KEY_2: ownerKey2,
     };
-    expect(() => parseConfig({ ...validConfig, SMS_DELIVERY_URL: undefined, SMS_DELIVERY_TOKEN: undefined })).toThrow();
+    expect(() => parseConfig({ ...validConfig, SMS_DELIVERY_URL: undefined, SMS_DELIVERY_TOKEN: undefined })).not.toThrow();
     expect(() => parseConfig({ ...validConfig, AUTH_CHALLENGE_SECRET: undefined })).toThrow();
     expect(() => parseConfig({ ...validConfig, AUTH_APP_URL: 'http://auth.example.tn' })).toThrow();
     expect(() => parseConfig({

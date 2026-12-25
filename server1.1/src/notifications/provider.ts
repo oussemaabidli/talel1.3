@@ -124,26 +124,42 @@ function renderResendEmail(message: DeliveryMessage): RenderedEmail {
   switch (message.template) {
     case 'VERIFY_EMAIL':
       return payloadString(message.payload, 'code')
-        ? code('Verify your Talel email address', 'Verify your email address', 'Enter this code in Talel to activate your account. It expires in five minutes.')
-        : link('Verify your Talel email address', 'Verify your email address', 'Confirm this email address to activate your Talel account.', 'Verify email address');
+        ? code('Vérifiez votre adresse e-mail Talel', 'Vérifiez votre adresse e-mail', 'Saisissez ce code dans Talel pour activer votre compte. Il expire dans cinq minutes.')
+        : link('Vérifiez votre adresse e-mail Talel', 'Vérifiez votre adresse e-mail', 'Confirmez cette adresse e-mail pour activer votre compte Talel.', 'Vérifier l’adresse e-mail');
     case 'PASSWORD_RESET':
-      return link('Reset your Talel password', 'Reset your password', 'Use this link to choose a new password for your Talel account.', 'Reset password');
+      return link('Réinitialisez votre mot de passe Talel', 'Réinitialisez votre mot de passe', 'Utilisez ce lien pour choisir un nouveau mot de passe pour votre compte Talel.', 'Réinitialiser le mot de passe');
     case 'CONTACT_CHANGE_EMAIL':
       return payloadString(message.payload, 'code')
-        ? code('Verify your new Talel email address', 'Verify your new email address', 'Enter this code in Talel to confirm your new email address. It expires in five minutes.')
-        : link('Verify your new Talel email address', 'Verify your new email address', 'Confirm this address to finish changing the email on your Talel account.', 'Verify new email address');
+        ? code('Vérifiez votre nouvelle adresse e-mail Talel', 'Vérifiez votre nouvelle adresse e-mail', 'Saisissez ce code dans Talel pour confirmer votre nouvelle adresse e-mail. Il expire dans cinq minutes.')
+        : link('Vérifiez votre nouvelle adresse e-mail Talel', 'Vérifiez votre nouvelle adresse e-mail', 'Confirmez cette adresse pour terminer la modification de votre adresse e-mail Talel.', 'Vérifier la nouvelle adresse e-mail');
+    case 'CONTACT_CHANGE_PHONE':
+      return code('Confirmez la modification de votre numéro de téléphone Talel', 'Confirmez la modification de votre numéro de téléphone', 'Saisissez ce code dans Talel sous cinq minutes pour confirmer la modification. Le nouveau numéro restera un contact non vérifié.');
+    case 'SENSITIVE_ACTION':
+      return code('Confirmez une modification de votre compte Talel', 'Confirmez cette modification du compte', 'Saisissez ce code dans Talel pour confirmer cette opération sensible. Il expire dans cinq minutes.');
     case 'PASSWORD_RESET_COMPLETED':
-      return notice('Talel password reset complete', 'Password reset complete', 'The password for your Talel account was reset. If you did not do this, contact Talel support.');
+      return notice('Mot de passe Talel réinitialisé', 'Mot de passe réinitialisé', 'Le mot de passe de votre compte Talel a été réinitialisé. Si vous n’êtes pas à l’origine de cette opération, contactez l’assistance Talel.');
     case 'PASSWORD_CHANGED':
-      return notice('Your Talel password changed', 'Password changed', 'The password for your Talel account was changed. If you did not do this, contact Talel support.');
+      return notice('Votre mot de passe Talel a été modifié', 'Mot de passe modifié', 'Le mot de passe de votre compte Talel a été modifié. Si vous n’êtes pas à l’origine de cette opération, contactez l’assistance Talel.');
     case 'HOST_EMERGENCY_RECOVERY_COMPLETED':
-      return notice('Talel Host account recovery completed', 'Host account recovery completed', 'Emergency recovery was completed for your Talel Host account. If you did not expect this, contact the project owner immediately.');
+      return notice('Compte administrateur Talel récupéré', 'Compte administrateur récupéré', 'La récupération d’urgence de votre compte administrateur Talel est terminée. Si cette opération est inattendue, contactez immédiatement le propriétaire du projet.');
     case 'ACCOUNT_CLOSED':
-      return notice('Your Talel account was closed', 'Account closed', 'Your Talel account has been closed.');
+      return notice('Votre compte Talel a été fermé', 'Compte fermé', 'Votre compte Talel a été fermé.');
+    case 'IN_APP_NOTIFICATION': {
+      const title = payloadString(message.payload, 'title')?.trim();
+      const copy = payloadString(message.payload, 'message')?.trim();
+      if (!title || !copy) throw new ResendProviderError('RESEND_EMAIL_PAYLOAD_INVALID');
+      const url = payloadString(message.payload, 'url');
+      return {
+        subject: `Notification Talel : ${title}`.slice(0, 180),
+        title,
+        message: copy,
+        ...(url ? { actionLabel: 'Ouvrir dans Talel', actionUrl: emailUrl(message.payload) } : {}),
+      };
+    }
     case 'CONTACT_CHANGED': {
       const kind = payloadString(message.payload, 'kind');
       if (kind !== 'EMAIL' && kind !== 'PHONE') throw new ResendProviderError('RESEND_EMAIL_PAYLOAD_INVALID');
-      return notice('Your Talel contact details changed', 'Contact details changed', `The ${kind.toLowerCase()} contact detail on your Talel account was changed. If you did not do this, contact Talel support.`);
+      return notice('Vos coordonnées Talel ont été modifiées', 'Coordonnées modifiées', `Les coordonnées de votre compte Talel (${kind === 'EMAIL' ? 'adresse e-mail' : 'numéro de téléphone'}) ont été modifiées. Si vous n’êtes pas à l’origine de cette opération, contactez l’assistance Talel.`);
     }
     default:
       throw new ResendProviderError('RESEND_EMAIL_TEMPLATE_UNSUPPORTED');
@@ -156,14 +172,14 @@ export class ResendEmailNotificationChannel implements NotificationChannel {
   async send(message: DeliveryMessage): Promise<void> {
     const rendered = renderResendEmail(message);
     const actionHtml = rendered.actionUrl && rendered.actionLabel
-      ? `<p><a href="${htmlEscape(rendered.actionUrl)}">${htmlEscape(rendered.actionLabel)}</a></p><p>If the link does not open, copy this address into your browser:</p><p>${htmlEscape(rendered.actionUrl)}</p>`
+      ? `<p><a href="${htmlEscape(rendered.actionUrl)}">${htmlEscape(rendered.actionLabel)}</a></p><p>Si le lien ne s’ouvre pas, copiez cette adresse dans votre navigateur :</p><p>${htmlEscape(rendered.actionUrl)}</p>`
       : '';
     const codeHtml = rendered.verificationCode
       ? `<p style="font-size:28px;font-weight:bold;letter-spacing:6px">${htmlEscape(rendered.verificationCode)}</p>`
       : '';
     const detailHtml = rendered.detail ? `<p>${htmlEscape(rendered.detail)}</p>` : '';
     const html = `<html><body><main><h1>${htmlEscape(rendered.title)}</h1><p>${htmlEscape(rendered.message)}</p>${actionHtml}${codeHtml}${detailHtml}<p>Talel</p></main></body></html>`;
-    const text = [rendered.title, rendered.message, ...(rendered.actionUrl && rendered.actionLabel ? [`${rendered.actionLabel}: ${rendered.actionUrl}`] : []), ...(rendered.verificationCode ? [`Verification code: ${rendered.verificationCode}`] : []), ...(rendered.detail ? [rendered.detail] : []), 'Talel'].join('\n\n');
+    const text = [rendered.title, rendered.message, ...(rendered.actionUrl && rendered.actionLabel ? [`${rendered.actionLabel}: ${rendered.actionUrl}`] : []), ...(rendered.verificationCode ? [`Code de vérification : ${rendered.verificationCode}`] : []), ...(rendered.detail ? [rendered.detail] : []), 'Talel'].join('\n\n');
 
     let response: Response;
     try {

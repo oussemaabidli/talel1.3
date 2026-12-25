@@ -25,9 +25,24 @@ export function startNotificationOutboxWorker(
         const claimed = await prisma.notificationOutbox.updateMany({ where: { id: row.id, status: 'PENDING' }, data: { status: 'PROCESSING', processingAt: new Date(), attempts: { increment: 1 } } });
         if (!claimed.count) continue;
         try {
+          if (row.channel === 'sms' && ['VERIFY_PHONE', 'CONTACT_CHANGE_PHONE', 'SENSITIVE_ACTION'].includes(row.template)) {
+            await prisma.$transaction(async (tx) => {
+              await tx.notificationOutbox.updateMany({ where: { id: row.id, status: 'PROCESSING' }, data: { status: 'CANCELLED', processingAt: null, lastError: 'SMS_VERIFICATION_REMOVED' } });
+              if (row.challengeId) await tx.authChallenge.updateMany({ where: { id: row.challengeId, status: { in: ['CREATED', 'SENT', 'DELIVERY_FAILED'] } }, data: { status: 'EXPIRED' } });
+            });
+            continue;
+          }
           const provider = row.channel === 'sms' ? providers.sms : row.channel === 'email' ? providers.email : null;
           if (!provider) throw new Error('NOTIFICATION_CHANNEL_UNSUPPORTED');
           const payload = openNotificationPayload(row.payload, encryptionKey);
+          if (row.template === 'IN_APP_NOTIFICATION' && row.dedupeKey.startsWith('in-app-email:')) {
+            const notificationId = row.dedupeKey.slice('in-app-email:'.length);
+            const notification = await prisma.notification.findUnique({ where: { id: notificationId }, select: { type: true } });
+            if (!notification || ['DEVICE_SIGNED_IN', 'DEVICE_SIGNED_OUT', 'DEVICE_SESSION_REVOKED'].includes(notification.type)) {
+              await prisma.notificationOutbox.updateMany({ where: { id: row.id, status: 'PROCESSING' }, data: { status: 'CANCELLED', processingAt: null, lastError: 'NOTIFICATION_SUPPRESSED' } });
+              continue;
+            }
+          }
           await provider.send({ to: row.recipient, template: row.template, payload, idempotencyKey: row.dedupeKey });
           const sentAt = new Date();
           await prisma.$transaction(async (tx) => {

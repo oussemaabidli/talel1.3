@@ -5,6 +5,7 @@ import type { AppConfig } from '../config/env.js';
 import { requireAnyRole, requireRole } from '../auth/authorize.js';
 import type { AuthStore } from '../auth/store.js';
 import { getPrismaClient } from '../db/prisma.js';
+import { createInAppNotification } from '../notifications/user-notification.js';
 
 function fail(response: import('express').Response, status: number, code: string, message: string) { response.status(status).json({ error: { code, message } }); }
 function id(request: import('express').Request, key: string) { const value = request.params[key]; return Array.isArray(value) ? value[0] ?? '' : value ?? ''; }
@@ -36,7 +37,7 @@ export function createCommunicationRouter(config: AppConfig, dependencies: { aut
     if (!prisma) { fail(response, 503, 'DATABASE_NOT_CONFIGURED', 'Notifications are temporarily unavailable.'); return; }
     try {
       const unreadOnly = request.query.unread === 'true';
-      const rows = await prisma.notification.findMany({ where: { userId: request.auth!.userId, type: { not: 'MESSAGE_RECEIVED' }, ...(unreadOnly ? { readAt: null } : {}) }, orderBy: { createdAt: 'desc' }, take: 100 });
+      const rows = await prisma.notification.findMany({ where: { userId: request.auth!.userId, type: { notIn: ['MESSAGE_RECEIVED', 'DEVICE_SIGNED_IN', 'DEVICE_SIGNED_OUT', 'DEVICE_SESSION_REVOKED'] }, ...(unreadOnly ? { readAt: null } : {}) }, orderBy: { createdAt: 'desc' }, take: 100 });
       response.status(200).json({ data: rows.map((row) => ({ ...row, isRead: row.readAt !== null })) });
     } catch (caught) { next(caught); }
   });
@@ -108,7 +109,7 @@ export function createCommunicationRouter(config: AppConfig, dependencies: { aut
         if (!supportCase) return null;
         const message = await tx.message.create({ data: { conversationId: supportCase.conversationId, senderId: request.auth!.userId, body: parsed.data.body }, include: { sender: { select: { id: true, email: true, roles: { select: { role: true } }, clientProfile: { select: { name: true } } } } } });
         const hosts = await tx.user.findMany({ where: { isActive: true, roles: { some: { role: 'HOST' } } }, select: { id: true } });
-        for (const host of hosts) await tx.notification.create({ data: { userId: host.id, type: 'SUPPORT_MESSAGE', title: 'New support message', message: 'A Client sent a support message.', link: `/host/support/conversations/${supportCase.conversationId}` } });
+        for (const host of hosts) await createInAppNotification(tx, config, { userId: host.id, type: 'SUPPORT_MESSAGE', title: 'Nouveau message à l’assistance', message: 'Un client a envoyé un message à l’assistance.', link: `/host/support/conversations/${supportCase.conversationId}` });
         return message;
       });
       if (!created) { fail(response, 404, 'SUPPORT_CONVERSATION_NOT_FOUND', 'Support conversation was not found.'); return; }
@@ -148,7 +149,7 @@ export function createCommunicationRouter(config: AppConfig, dependencies: { aut
         const supportCase = await tx.supportCase.findUnique({ where: { conversationId }, select: { clientId: true } });
         if (!supportCase) return null;
         const created = await tx.message.create({ data: { conversationId, senderId: request.auth!.userId, body: parsed.data.body }, include: { sender: { select: { id: true, email: true, roles: { select: { role: true } }, clientProfile: { select: { name: true } } } } } });
-        await tx.notification.create({ data: { userId: supportCase.clientId, type: 'SUPPORT_REPLY', title: 'Support replied', message: 'A Host replied to your support conversation.', link: '/client/support' } });
+        await createInAppNotification(tx, config, { userId: supportCase.clientId, type: 'SUPPORT_REPLY', title: 'Réponse de l’assistance', message: 'L’assistance a répondu à votre conversation.', link: '/client/support' });
         return created;
       });
       if (!message) { fail(response, 404, 'SUPPORT_CONVERSATION_NOT_FOUND', 'Support conversation was not found.'); return; }

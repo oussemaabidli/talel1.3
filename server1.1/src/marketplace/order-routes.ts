@@ -41,7 +41,7 @@ function safeOrder<T extends {
 export function createOrderRouter(config: AppConfig, dependencies: { authStore?: AuthStore; prisma?: PrismaClient } = {}) {
   const router = Router();
   const clientOnly = requireRole(config, 'CLIENT', { ...(dependencies.authStore ? { store: dependencies.authStore } : {}) });
-  const sellerOnly = requireRole(config, 'SELLER', { verifiedSeller: true, ...(dependencies.authStore ? { store: dependencies.authStore } : {}) });
+  const sellerOnly = requireRole(config, 'SELLER', { ...(dependencies.authStore ? { store: dependencies.authStore } : {}) });
   const db = () => dependencies.prisma ?? (config.DATABASE_URL ? getPrismaClient(config.DATABASE_URL) : null);
 
   router.get('/client/orders', clientOnly, async (request, response, next) => {

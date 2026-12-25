@@ -42,20 +42,20 @@ export const ClientDashboard: React.FC = () => {
     <div className="tds-dashboard space-y-8 max-w-[1600px] mx-auto pb-12">
       {(['requests', 'orders', 'offers', 'notifications'] as const).filter((resource) => clientDataLoadState[resource] === 'error').map((resource) => (
         <div key={resource} role="alert" className="card border border-red-200 bg-red-50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <p className="text-sm text-red-800">{clientDataLoadErrors[resource] || `Your ${resource} could not be loaded.`} Successful dashboard sections remain available.</p>
-          <button onClick={() => void retryClientResource(resource)} className="btn-secondary shrink-0 text-xs">Retry {resource}</button>
+          <p className="text-sm text-red-800">{clientDataLoadErrors[resource] || `Impossible de charger vos ${resource}.`} {"Les sections chargées restent disponibles."}</p>
+          <button onClick={() => void retryClientResource(resource)} className="btn-secondary shrink-0 text-xs">{"Réessayer"} {resource}</button>
         </div>
       ))}
       {/* Top Section: Welcome Banner */}
       <div className="grid grid-cols-1 gap-6">
         <div className="tds-page-banner bg-gradient-to-r from-white via-slate-50 to-blue-50/40 rounded-2xl border border-border p-6 lg:p-8 flex flex-col justify-between relative overflow-hidden shadow-sm">
           <div className="max-w-xl z-10">
-            <p className="tds-eyebrow mb-3">Client account · {currentClient.name}</p>
+            <p className="tds-eyebrow mb-3">{"Compte client ·"} {currentClient.name}</p>
             <h1 className="text-2xl lg:text-3xl font-extrabold text-navy-900 tracking-tight">
-              Precision parts, sourced without friction.
+              {"Trouvez facilement des pièces adaptées."}
             </h1>
             <p className="text-text-secondary text-sm lg:text-base mt-2 leading-relaxed">
-              Manage {dashboardValue('requests', activeRequestsCount)} active parts requests, review {dashboardValue('offers', offersReceivedCount)} open offers, and review your order records in one place.
+              {"Gérer"} {dashboardValue('requests', activeRequestsCount)} {"demandes de pièces actives, consulter"} {dashboardValue('offers', offersReceivedCount)} {"les offres ouvertes et consultez vos commandes au même endroit."}
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
               <button
@@ -63,10 +63,10 @@ export const ClientDashboard: React.FC = () => {
                 className="btn-primary shadow-sm hover:shadow transition-all inline-flex items-center gap-2 px-5 py-3 rounded-xl font-semibold"
               >
                 <PlusCircle size={18} />
-                Request a Spare Part
+                {"Demander une pièce automobile"}
               </button>
               <button onClick={() => navigate('/client/offers')} className="btn-secondary inline-flex items-center gap-2 px-5 py-3 font-semibold">
-                Inspect Offers <ArrowRight size={16} />
+                {"Consulter les offres"} <ArrowRight size={16} />
               </button>
             </div>
           </div>
@@ -76,8 +76,8 @@ export const ClientDashboard: React.FC = () => {
             <div className="relative w-full h-full flex items-center justify-center">
               <div className="w-56 h-36 bg-slate-100 rounded-2xl flex flex-col items-center justify-center border border-slate-200/60 p-4 text-center">
                 <Box size={40} className="text-slate-400 mb-2" />
-                <span className="text-xs font-semibold text-slate-600">Automotive Parts Hub</span>
-                <span className="text-[11px] text-slate-400">Genuine & Aftermarket</span>
+                <span className="text-xs font-semibold text-slate-600">{"Espace pièces automobiles"}</span>
+                <span className="text-[11px] text-slate-400">{"Origine et adaptable"}</span>
               </div>
             </div>
           </div>
@@ -94,7 +94,7 @@ export const ClientDashboard: React.FC = () => {
               <FileText size={20} />
             </div>
             <span className="text-xs font-semibold text-text-secondary uppercase tracking-wider">
-              Active Requests
+              {"Demandes actives"}
             </span>
           </div>
           <div className="mt-4 flex items-baseline justify-between">
@@ -109,7 +109,7 @@ export const ClientDashboard: React.FC = () => {
               <Tag size={20} />
             </div>
             <span className="text-xs font-semibold text-text-secondary uppercase tracking-wider">
-              Open Offers
+              {"Offres ouvertes"}
             </span>
           </div>
           <div className="mt-4 flex items-baseline justify-between">
@@ -124,7 +124,7 @@ export const ClientDashboard: React.FC = () => {
               <Package size={20} />
             </div>
             <span className="text-xs font-semibold text-text-secondary uppercase tracking-wider">
-              Orders Placed
+              {"Commandes passées"}
             </span>
           </div>
           <div className="mt-4 flex items-baseline justify-between">
@@ -139,7 +139,7 @@ export const ClientDashboard: React.FC = () => {
               <DollarSign size={20} />
             </div>
             <span className="text-xs font-semibold text-text-secondary uppercase tracking-wider">
-              Order Value
+              {"Valeur des commandes"}
             </span>
           </div>
           <div className="mt-4 flex items-baseline justify-between">
@@ -155,12 +155,12 @@ export const ClientDashboard: React.FC = () => {
           {/* Recent Requests Section */}
           <div className="card p-5">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-base font-bold text-navy-900">Active Requests</h2>
+              <h2 className="text-base font-bold text-navy-900">{"Demandes actives"}</h2>
               <button
                 onClick={() => navigate('/client/requests')}
                 className="text-xs font-semibold text-accent hover:text-accent-hover flex items-center gap-1 transition-colors"
               >
-                View All <ArrowUpRight size={14} />
+                {"Tout voir"} <ArrowUpRight size={14} />
               </button>
             </div>
 
@@ -169,17 +169,17 @@ export const ClientDashboard: React.FC = () => {
               <table className="w-full text-left">
                 <thead>
                   <tr className="border-b border-border text-[11px] font-semibold text-text-secondary uppercase">
-                    <th className="pb-3 px-3">Vehicle</th>
-                    <th className="pb-3 px-3">Spare part</th>
+                    <th className="pb-3 px-3">{"Véhicule"}</th>
+                    <th className="pb-3 px-3">{"Pièce automobile"}</th>
                     <th className="pb-3 px-3">Date</th>
-                    <th className="pb-3 px-3 text-center">Offers</th>
-                    <th className="pb-3 px-3">Status</th>
+                    <th className="pb-3 px-3 text-center">{"Offres"}</th>
+                    <th className="pb-3 px-3">{"Statut"}</th>
                     <th className="pb-3 px-3 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border text-sm">
-                {isClientResourcePending(clientDataLoadState.requests) ? <tr><td colSpan={6} className="py-8 text-center text-sm text-text-secondary">Loading requests…</td></tr> : clientDataLoadState.requests === 'error' ? <tr><td colSpan={6} className="py-8 text-center text-sm text-red-700">Requests are unavailable. Use Retry above.</td></tr> : recentRequests.length === 0 ? (
-                  <tr><td colSpan={6} className="py-8 text-center text-sm text-text-secondary">No part requests yet. Create your first request to get offers.</td></tr>
+                {isClientResourcePending(clientDataLoadState.requests) ? <tr><td colSpan={6} className="py-8 text-center text-sm text-text-secondary">{"Chargement des demandes…"}</td></tr> : clientDataLoadState.requests === 'error' ? <tr><td colSpan={6} className="py-8 text-center text-sm text-red-700">{"Les demandes sont indisponibles. Utilisez le bouton Réessayer ci-dessus."}</td></tr> : recentRequests.length === 0 ? (
+                  <tr><td colSpan={6} className="py-8 text-center text-sm text-text-secondary">{"Aucune demande de pièce pour le moment. Créez votre première demande pour recevoir des offres."}</td></tr>
                 ) : recentRequests.map((req) => (
                     <tr key={req.id} className="hover:bg-surface-secondary/60 transition-colors">
                       <td className="py-3 px-3">
@@ -203,7 +203,7 @@ export const ClientDashboard: React.FC = () => {
                           onClick={() => navigate(`/client/requests/${req.id}`)}
                           className="px-3 py-1 border border-border text-xs font-semibold rounded-lg text-accent hover:bg-accent-light transition-colors"
                         >
-                          {req.status === 'offers_received' || req.offersCount > 0 ? 'Review offers' : 'View'}
+                          {req.status === 'offers_received' || req.offersCount > 0 ? "Consulter les offres" : "Voir"}
                         </button>
                       </td>
                     </tr>
@@ -214,8 +214,8 @@ export const ClientDashboard: React.FC = () => {
 
             {/* Mobile Card View */}
             <div className="sm:hidden space-y-3">
-              {isClientResourcePending(clientDataLoadState.requests) ? <p className="py-8 text-center text-sm text-text-secondary">Loading requests…</p> : clientDataLoadState.requests === 'error' ? <p className="py-8 text-center text-sm text-red-700">Requests are unavailable. Use Retry above.</p> : recentRequests.length === 0 ? (
-                <p className="py-8 text-center text-sm text-text-secondary">No part requests yet. Create your first request to get offers.</p>
+              {isClientResourcePending(clientDataLoadState.requests) ? <p className="py-8 text-center text-sm text-text-secondary">{"Chargement des demandes…"}</p> : clientDataLoadState.requests === 'error' ? <p className="py-8 text-center text-sm text-red-700">{"Les demandes sont indisponibles. Utilisez le bouton Réessayer ci-dessus."}</p> : recentRequests.length === 0 ? (
+                <p className="py-8 text-center text-sm text-text-secondary">{"Aucune demande de pièce pour le moment. Créez votre première demande pour recevoir des offres."}</p>
               ) : recentRequests.map((req) => (
                 <div key={req.id} className="p-3 border border-border rounded-xl bg-surface-secondary/40 flex flex-col gap-2">
                   <div className="flex justify-between items-start">
@@ -226,12 +226,12 @@ export const ClientDashboard: React.FC = () => {
                     <StatusBadge status={req.status} />
                   </div>
                   <div className="flex items-center justify-between text-xs text-text-secondary pt-2 border-t border-border">
-                    <span>{req.offersCount} offers received</span>
+                    <span>{req.offersCount} {"offres reçues"}</span>
                     <button
                       onClick={() => navigate(`/client/requests/${req.id}`)}
                       className="text-accent font-semibold text-xs"
                     >
-                      {req.status === 'offers_received' || req.offersCount > 0 ? 'Review offers →' : 'View Details →'}
+                      {req.status === 'offers_received' || req.offersCount > 0 ? "Consulter les offres →" : "Voir les détails →"}
                     </button>
                   </div>
                 </div>
@@ -242,18 +242,18 @@ export const ClientDashboard: React.FC = () => {
           {/* Recent Orders Section (matching card layout) */}
           <div className="card p-5">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-base font-bold text-navy-900">Recent Orders</h2>
+              <h2 className="text-base font-bold text-navy-900">{"Commandes récentes"}</h2>
               <button
                 onClick={() => navigate('/client/orders')}
                 className="text-xs font-semibold text-accent hover:text-accent-hover flex items-center gap-1 transition-colors"
               >
-                View All <ArrowUpRight size={14} />
+                {"Tout voir"} <ArrowUpRight size={14} />
               </button>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-              {isClientResourcePending(clientDataLoadState.orders) ? <p className="col-span-full py-8 text-center text-sm text-text-secondary">Loading orders…</p> : clientDataLoadState.orders === 'error' ? <p className="col-span-full py-8 text-center text-sm text-red-700">Orders are unavailable. Use Retry above.</p> : recentOrders.length === 0 ? (
-                <p className="col-span-full py-8 text-center text-sm text-text-secondary">No orders yet. Accepted offers will appear here.</p>
+              {isClientResourcePending(clientDataLoadState.orders) ? <p className="col-span-full py-8 text-center text-sm text-text-secondary">{"Chargement des commandes…"}</p> : clientDataLoadState.orders === 'error' ? <p className="col-span-full py-8 text-center text-sm text-red-700">{"Les commandes sont indisponibles. Utilisez le bouton Réessayer ci-dessus."}</p> : recentOrders.length === 0 ? (
+                <p className="col-span-full py-8 text-center text-sm text-text-secondary">{"Aucune commande pour le moment. Les offres acceptées apparaîtront ici."}</p>
               ) : recentOrders.map((order) => (
                 <div
                   key={order.id}
@@ -263,10 +263,10 @@ export const ClientDashboard: React.FC = () => {
                   <div>
                     <div className="flex items-center justify-between gap-1 mb-2">
                       <span className="text-[11px] font-bold text-navy-900">#{order.id}</span>
-                      <span className="rounded-full bg-blue-50 px-2 py-1 text-[10px] font-semibold text-blue-800">Order placed</span>
+                      <span className="rounded-full bg-blue-50 px-2 py-1 text-[10px] font-semibold text-blue-800">{"Commande passée"}</span>
                     </div>
                     <p className="text-xs text-text-secondary truncate">{order.partName}</p>
-                    <p className="text-[11px] text-text-tertiary truncate">From {order.sellerShop}</p>
+                    <p className="text-[11px] text-text-tertiary truncate">{"De"} {order.sellerShop}</p>
                   </div>
 
                   <div className="mt-4 pt-3 border-t border-border flex items-end justify-between">
@@ -275,7 +275,7 @@ export const ClientDashboard: React.FC = () => {
                       <p className="text-sm font-bold text-navy-900">{formatCurrency(order.totalAmount)}</p>
                     </div>
                     <span className="text-xs font-semibold text-accent group-hover:translate-x-0.5 transition-transform">
-                      View →
+                      {"Voir →"}
                     </span>
                   </div>
                 </div>
@@ -288,7 +288,7 @@ export const ClientDashboard: React.FC = () => {
         <div className="lg:col-span-4 space-y-6">
           {/* Quick Actions (matching image) */}
           <div className="card p-5">
-            <h2 className="text-base font-bold text-navy-900 mb-4">Quick Actions</h2>
+            <h2 className="text-base font-bold text-navy-900 mb-4">{"Actions rapides"}</h2>
             <div className="grid grid-cols-2 gap-3">
               <button
                 onClick={() => navigate('/client/requests/new')}
@@ -297,7 +297,7 @@ export const ClientDashboard: React.FC = () => {
                 <div className="w-9 h-9 rounded-full bg-blue-50 text-accent flex items-center justify-center mb-2 group-hover:scale-110 transition-transform">
                   <PlusCircle size={20} />
                 </div>
-                <span className="text-xs font-semibold text-navy-900">Request a Part</span>
+                <span className="text-xs font-semibold text-navy-900">{"Demander une pièce"}</span>
               </button>
 
               <button
@@ -307,7 +307,7 @@ export const ClientDashboard: React.FC = () => {
                 <div className="w-9 h-9 rounded-full bg-purple-50 text-purple-600 flex items-center justify-center mb-2 group-hover:scale-110 transition-transform">
                   <Tag size={20} />
                 </div>
-                <span className="text-xs font-semibold text-navy-900">View Offers</span>
+                <span className="text-xs font-semibold text-navy-900">{"Voir les offres"}</span>
               </button>
 
               <button
@@ -317,7 +317,7 @@ export const ClientDashboard: React.FC = () => {
                 <div className="w-9 h-9 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center mb-2 group-hover:scale-110 transition-transform">
                   <Package size={20} />
                 </div>
-                <span className="text-xs font-semibold text-navy-900">View Orders</span>
+                <span className="text-xs font-semibold text-navy-900">{"Voir les commandes"}</span>
               </button>
 
             </div>
@@ -329,16 +329,16 @@ export const ClientDashboard: React.FC = () => {
               <div className="w-8 h-8 rounded-lg bg-blue-100 text-accent flex items-center justify-center">
                 <HelpCircle size={18} />
               </div>
-              <h3 className="text-sm font-bold text-navy-900">Need Help?</h3>
+              <h3 className="text-sm font-bold text-navy-900">{"Besoin d’aide ?"}</h3>
             </div>
             <p className="text-xs text-text-secondary leading-relaxed mb-4">
-              Our marketplace support team is here to help you with any questions or order inquiries.
+              {"L’équipe d’assistance est à votre disposition pour toute question concernant vos commandes."}
             </p>
             <button
               onClick={() => navigate('/client/support')}
               className="w-full btn-secondary text-xs font-semibold py-2"
             >
-              Contact Support
+              {"Contacter l’assistance"}
             </button>
           </div>
 
@@ -346,9 +346,9 @@ export const ClientDashboard: React.FC = () => {
           <div className="card p-5">
             <div className="mb-4 flex items-center justify-between gap-3">
               <h2 className="text-base font-bold text-navy-900">Notifications</h2>
-              <button onClick={() => navigate('/client/notifications')} className="text-xs font-semibold text-accent hover:underline">View All</button>
+              <button onClick={() => navigate('/client/notifications')} className="text-xs font-semibold text-accent hover:underline">{"Tout voir"}</button>
             </div>
-            {isClientResourcePending(clientDataLoadState.notifications) ? <p role="status" className="py-6 text-center text-xs text-text-secondary">Loading notifications…</p> : clientDataLoadState.notifications === 'error' ? <div role="alert" className="py-4 text-xs text-red-700">{clientDataLoadErrors.notifications || 'Notifications could not be loaded.'}<button onClick={() => void retryClientResource('notifications')} className="mt-2 block underline">Retry notifications</button></div> : recentNotifications.length ? <div className="divide-y divide-border">{recentNotifications.map((notification) => <div key={notification.id} className="py-3 first:pt-0 last:pb-0"><div className="flex items-start justify-between gap-3"><p className="text-xs font-bold text-navy-900">{notification.title}</p><time className="shrink-0 text-[10px] text-text-tertiary">{formatTimeAgo(notification.createdAt)}</time></div><p className="mt-1 text-xs leading-relaxed text-text-secondary">{notification.message}</p></div>)}</div> : <div className="py-6 text-center"><p className="text-xs font-bold text-navy-900">No notifications yet</p><p className="mt-1 text-[11px] text-text-secondary">Updates about offers and orders will appear here.</p></div>}
+            {isClientResourcePending(clientDataLoadState.notifications) ? <p role="status" className="py-6 text-center text-xs text-text-secondary">{"Chargement des notifications…"}</p> : clientDataLoadState.notifications === 'error' ? <div role="alert" className="py-4 text-xs text-red-700">{clientDataLoadErrors.notifications || "Impossible de charger les notifications."}<button onClick={() => void retryClientResource('notifications')} className="mt-2 block underline">{"Réessayer les notifications"}</button></div> : recentNotifications.length ? <div className="divide-y divide-border">{recentNotifications.map((notification) => <div key={notification.id} className="py-3 first:pt-0 last:pb-0"><div className="flex items-start justify-between gap-3"><p className="text-xs font-bold text-navy-900">{notification.title}</p><time className="shrink-0 text-[10px] text-text-tertiary">{formatTimeAgo(notification.createdAt)}</time></div><p className="mt-1 text-xs leading-relaxed text-text-secondary">{notification.message}</p></div>)}</div> : <div className="py-6 text-center"><p className="text-xs font-bold text-navy-900">{"Aucune notification pour le moment"}</p><p className="mt-1 text-[11px] text-text-secondary">{"Les mises à jour des offres et commandes apparaîtront ici."}</p></div>}
           </div>
         </div>
       </div>

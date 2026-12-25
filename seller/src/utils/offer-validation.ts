@@ -1,13 +1,14 @@
+import { frenchLabel } from '../../../shared/frenchLabels.ts';
 import type { PartCondition } from '../types';
 
 export type OfferCompatibilityInput = { requestedQuantity: number; requestedCondition: PartCondition; offeredQuantity: number; offeredCondition: PartCondition | '' };
 
 export function offerCompatibilityErrors(input: OfferCompatibilityInput): string[] {
   const errors: string[] = [];
-  if (input.offeredQuantity !== input.requestedQuantity) errors.push(`Offer the requested quantity of ${input.requestedQuantity}.`);
-  if (!input.offeredCondition) errors.push('Choose the part condition.');
+  if (input.offeredQuantity !== input.requestedQuantity) errors.push(`Proposez la quantité demandée, soit ${input.requestedQuantity}.`);
+  if (!input.offeredCondition) errors.push('Choisissez l’état de la pièce.');
   else if (input.requestedCondition !== 'either' && input.offeredCondition !== 'either' && input.offeredCondition !== input.requestedCondition) {
-    errors.push(`The requested condition is ${input.requestedCondition}; choose that condition or either.`);
+    errors.push(`L’état demandé est « ${frenchLabel(input.requestedCondition)} ». Choisissez cet état ou « Neuf ou occasion ».`);
   }
   return errors;
 }

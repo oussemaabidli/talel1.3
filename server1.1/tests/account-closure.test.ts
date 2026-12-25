@@ -31,8 +31,8 @@ async function makeClosureRequest(role: 'CLIENT' | 'SELLER') {
   const challengeId = `step-up-${role.toLowerCase()}`;
   const credential = await hashPassword('Valid Current Password 2026!');
   const user = {
-    id: userId, emailNormalized: `${role.toLowerCase()}@example.test`, emailVerifiedAt: null,
-    phoneNormalized: '+21612345678', phoneVerifiedAt: new Date(), identityStatus: 'ACTIVE', isActive: true,
+    id: userId, emailNormalized: `${role.toLowerCase()}@example.test`, emailVerifiedAt: new Date(),
+    identityStatus: 'ACTIVE', isActive: true,
     roles: [{ role }], credential: { passwordHash: credential },
   };
   const closureCreate = vi.fn(async () => ({ id: `closure-${role.toLowerCase()}` }));

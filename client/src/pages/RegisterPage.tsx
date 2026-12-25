@@ -53,7 +53,7 @@ const RegisterPage: React.FC = () => {
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-8 sm:px-6 sm:py-12">
       <div className="mx-auto max-w-3xl">
-        <Link to="/" className="mb-8 inline-flex items-center gap-2 text-sm font-semibold text-slate-700"><span className="grid h-9 w-9 place-items-center rounded-xl bg-emerald-600 text-white"><Store size={18} /></span>Talel Client</Link>
+        <Link to="/" className="mb-8 inline-flex items-center gap-2 text-sm font-semibold text-slate-700"><span className="grid h-9 w-9 place-items-center rounded-xl bg-emerald-600 text-white"><Store size={18} /></span>Talel · Espace client</Link>
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-9">
           {submitted ? <>
             <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-emerald-100 text-emerald-700"><Check size={27} /></div>

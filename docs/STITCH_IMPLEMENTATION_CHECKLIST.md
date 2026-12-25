@@ -68,7 +68,7 @@ These screens map to the existing central `auth/` state flow and `/seller/status
 | Existing state / route | Stitch references | Design | Existing behavior |
 | --- | --- | --- | --- |
 | Credentials / role selection / registration | Auth — Sign In, Sign Up Role, Client Registration, Seller Registration (desktop and mobile) | [ ] | [ ] |
-| Email and phone verification | Auth — Verify Email, Verify Phone, Confirm Email Change (desktop and mobile) | [ ] | [ ] |
+| Email verification and account confirmation | Auth — Verify Email, Email-confirmed Account Actions (desktop and mobile) | [ ] | [ ] |
 | Password recovery | Auth — Forgot Password, Reset Password, Reset Success (desktop and mobile) | [ ] | [ ] |
 | Account access and appeals | Auth — Account Locked, Account Suspended, Account Appeal, Session Expired (desktop and mobile) | [ ] | [ ] |
 | Security and account management | Auth — Account Closure (desktop and mobile), plus existing session/security views | [ ] | [ ] |

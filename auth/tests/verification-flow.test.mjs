@@ -2,8 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { pendingVerificationMessage } from '../src/verification-flow.ts';
 
-test('email activates the account while phone verification remains optional', () => {
-  assert.equal(pendingVerificationMessage(true, true), 'Check your email to activate your account. Phone verification is optional and can be skipped.');
-  assert.equal(pendingVerificationMessage(false, true), 'Check your email to activate your account. You can sign in without verifying your phone.');
-  assert.equal(pendingVerificationMessage(false, false), 'Your account is active. Sign in now; phone verification can be completed later.');
+test('email is the only activation step for a client or seller account', () => {
+  assert.equal(pendingVerificationMessage(true), 'Consultez votre boîte e-mail et saisissez le code de vérification pour activer votre compte.');
+  assert.equal(pendingVerificationMessage(false), 'Votre compte attend une activation par e-mail. L’envoi d’e-mails n’est pas encore configuré. Réessayez une fois le service disponible.');
 });

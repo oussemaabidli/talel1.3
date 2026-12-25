@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useStore } from '../../store/useStore';
-import { Save, ShieldCheck, DollarSign, Bell, Lock } from 'lucide-react';
+import { Save, ShieldCheck, DollarSign } from 'lucide-react';
 import { hostApi } from '../../api/host';
 
 export const HostSettings: React.FC = () => {
@@ -12,7 +12,6 @@ export const HostSettings: React.FC = () => {
   const [commissionRate, setCommissionRate] = useState(5);
   const [escrowHoldHours, setEscrowHoldHours] = useState(48);
   const [restrictDirectContact, setRestrictDirectContact] = useState(true);
-  const [requireSellerVerification, setRequireSellerVerification] = useState(true);
   const [emailAlerts, setEmailAlerts] = useState(true);
 
   useEffect(() => {
@@ -24,26 +23,25 @@ export const HostSettings: React.FC = () => {
       if (typeof values.commissionRate === 'number') setCommissionRate(values.commissionRate);
       if (typeof values.escrowHoldHours === 'number') setEscrowHoldHours(values.escrowHoldHours);
       if (typeof values.restrictDirectContact === 'boolean') setRestrictDirectContact(values.restrictDirectContact);
-      if (typeof values.requireSellerVerification === 'boolean') setRequireSellerVerification(values.requireSellerVerification);
       if (typeof values.emailAlerts === 'boolean') setEmailAlerts(values.emailAlerts);
-    }).catch((error) => addToast('error', error instanceof Error ? error.message : 'Unable to load settings.'));
+    }).catch((error) => addToast('error', error instanceof Error ? error.message : "Impossible de charger les paramètres."));
   }, [addToast]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    const settings = { platformName, supportEmail, currency, commissionRate, escrowHoldHours, restrictDirectContact, requireSellerVerification, emailAlerts };
+    const settings = { platformName, supportEmail, currency, commissionRate, escrowHoldHours, restrictDirectContact, emailAlerts };
     try {
       await Promise.all(Object.entries(settings).map(([key, value]) => hostApi(`/host/settings/${key}`, { method: 'PATCH', body: JSON.stringify({ value }) })));
-      addToast('success', 'Marketplace platform settings saved');
-    } catch (error) { addToast('error', error instanceof Error ? error.message : 'Unable to save settings.'); }
+      addToast('success', "Paramètres de la plateforme enregistrés");
+    } catch (error) { addToast('error', error instanceof Error ? error.message : "Impossible d’enregistrer les paramètres."); }
   };
 
   return (
     <div className="max-w-4xl mx-auto space-y-6 pb-16">
       <div>
-        <h1 className="text-2xl font-extrabold text-navy-900">Platform Settings & Policies</h1>
+        <h1 className="text-2xl font-extrabold text-navy-900">{"Paramètres et règles de la plateforme"}</h1>
         <p className="text-sm text-text-secondary">
-          Commission, escrow, currency, and email-alert values are policy settings only. Payment and notification integrations are not connected.
+          {"Les commissions, séquestres, devises et alertes e-mail sont des paramètres de politique uniquement. Les intégrations de paiement et de notification ne sont pas connectées."}
         </p>
       </div>
 
@@ -53,13 +51,13 @@ export const HostSettings: React.FC = () => {
           <div className="flex items-center gap-2 pb-2 border-b border-border">
             <DollarSign size={18} className="text-primary" />
             <h2 className="text-sm font-bold text-navy-900 uppercase tracking-wider">
-              Financial & Commission Rules
+              {"Règles financières et commissions"}
             </h2>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="label">Platform Fee Commission (%)</label>
+              <label className="label">{"Commission de la plateforme (%)"}</label>
               <input
                 type="number"
                 min="0"
@@ -70,12 +68,12 @@ export const HostSettings: React.FC = () => {
                 className="input-field font-bold text-navy-900"
               />
               <p className="text-[11px] text-text-secondary mt-1">
-                Stored as policy only; payout deductions require a payment integration.
+                {"Règle enregistrée uniquement ; les retenues nécessitent une intégration de paiement."}
               </p>
             </div>
 
             <div>
-              <label className="label">Escrow Policy Duration (Hours)</label>
+              <label className="label">{"Durée du séquestre (heures)"}</label>
               <input
                 type="number"
                 min="12"
@@ -85,7 +83,7 @@ export const HostSettings: React.FC = () => {
                 className="input-field"
               />
               <p className="text-[11px] text-text-secondary mt-1">
-                Stored as policy only; escrow release is not connected.
+                {"Règle enregistrée uniquement ; la libération du séquestre n’est pas connectée."}
               </p>
             </div>
           </div>
@@ -96,7 +94,7 @@ export const HostSettings: React.FC = () => {
           <div className="flex items-center gap-2 pb-2 border-b border-border">
             <ShieldCheck size={18} className="text-accent" />
             <h2 className="text-sm font-bold text-navy-900 uppercase tracking-wider">
-              Safety & Disintermediation Protection
+              {"Sécurité et prévention des échanges hors plateforme"}
             </h2>
           </div>
 
@@ -109,39 +107,25 @@ export const HostSettings: React.FC = () => {
                 className="mt-0.5 rounded text-accent"
               />
               <div>
-                <p className="text-xs font-bold text-navy-900">Enforce Contextual Communication Only</p>
+                <p className="text-xs font-bold text-navy-900">{"Limiter les échanges aux conversations liées aux demandes"}</p>
                 <p className="text-[11px] text-text-secondary mt-0.5">
-                  Block phone numbers, email addresses, social handles, and external contact links in Client and Seller marketplace messages. This does not guarantee a transaction or provide buyer protection.
+                  {"Bloquer les numéros de téléphone, adresses e-mail, identifiants sociaux et liens externes dans les messages entre clients et vendeurs. Cela ne garantit pas la transaction et n’offre pas de protection à l’acheteur."}
                 </p>
               </div>
             </label>
 
-            <label className="flex items-start gap-3 p-3 rounded-xl border border-border cursor-pointer hover:bg-surface-secondary/50">
-              <input
-                type="checkbox"
-                checked={requireSellerVerification}
-                onChange={(e) => setRequireSellerVerification(e.target.checked)}
-                className="mt-0.5 rounded text-accent"
-              />
-              <div>
-                <p className="text-xs font-bold text-navy-900">Require Business Verification for Sellers</p>
-                <p className="text-[11px] text-text-secondary mt-0.5">
-                  Only vendors approved by admin can submit quotations on client requests.
-                </p>
-              </div>
-            </label>
           </div>
         </div>
 
         {/* General Details */}
         <div className="card p-6 space-y-4">
           <h2 className="text-sm font-bold text-navy-900 uppercase tracking-wider pb-2 border-b border-border">
-            General Platform Parameters
+            {"Paramètres généraux de la plateforme"}
           </h2>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="label">Platform Brand Name</label>
+              <label className="label">{"Nom de la plateforme"}</label>
               <input
                 type="text"
                 value={platformName}
@@ -151,7 +135,7 @@ export const HostSettings: React.FC = () => {
             </div>
 
             <div>
-              <label className="label">Official Support Email</label>
+              <label className="label">{"Adresse e-mail officielle de l’assistance"}</label>
               <input
                 type="email"
                 value={supportEmail}
@@ -164,7 +148,7 @@ export const HostSettings: React.FC = () => {
 
         <div className="flex justify-end">
           <button type="submit" className="btn-primary py-3 px-6 rounded-xl font-bold flex items-center gap-2">
-            <Save size={16} /> Save Configuration
+            <Save size={16} /> {"Enregistrer la configuration"}
           </button>
         </div>
       </form>

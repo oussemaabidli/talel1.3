@@ -12,7 +12,6 @@ const productionConfig = {
   NODE_ENV: 'production',
   ALLOWED_ORIGINS: 'https://auth.example.tn,https://client.example.tn,https://seller.example.tn,https://admin.example.tn',
   DATABASE_URL: 'postgresql://offline:offline@127.0.0.1:5432/talel_server_1_1_dev',
-  DOCUMENT_STORAGE_DIR: 'D:/private-documents',
   REQUEST_IMAGE_STORAGE_DIR: 'D:/private-request-images',
   TRUST_PROXY_HOPS: '1',
   AUTH_APP_URL: 'https://auth.example.tn',

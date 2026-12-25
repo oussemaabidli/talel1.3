@@ -2,7 +2,7 @@
 
 ![Node.js](https://img.shields.io/badge/Node.js-%3E%3D20.19.0-brightgreen) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-blue) ![React](https://img.shields.io/badge/React-19-61dafb) ![TypeScript](https://img.shields.io/badge/TypeScript-5.8%2B-3178c6) ![Prisma](https://img.shields.io/badge/Prisma-6.19-2D3748) ![Status](https://img.shields.io/badge/Status-Pre--Production-orange)
 
-> A three-sided marketplace platform connecting Tunisian car owners with verified spare-parts sellers, overseen by a platform administrator. Built on Express 5, React 19, and PostgreSQL 17.
+> A three-sided marketplace platform connecting Tunisian car owners with spare-parts sellers, overseen by a platform administrator. Seller accounts are approved automatically at creation. Built on Express 5, React 19, and PostgreSQL 17.
 
 ---
 
@@ -45,7 +45,7 @@
 
 - **Car owners (Clients)** to publish spare-part requests describing what they need.
 - **Spare-parts sellers (Sellers)** to browse open requests and submit competitive offers.
-- **Platform administrators (Host)** to verify sellers, monitor activity, manage categories, and handle support.
+- **Platform administrators (Host)** to monitor account and marketplace activity, manage categories, and handle support.
 
 The platform targets the Tunisian market exclusively, with:
 - Currency: **TND (Tunisian Dinar)**, stored internally as millimes (1 TND = 1,000 millimes)
@@ -55,6 +55,8 @@ The platform targets the Tunisian market exclusively, with:
 
 > [!IMPORTANT]
 > **Talel is not ready for public production launch.** No payment gateway is implemented. TND amounts in the system represent agreed order values, not processed payments.
+>
+> The current `server1.1/` backend approves seller profiles automatically at account creation. Seller document upload and Host document review are not part of the current application; email activation and account suspension still apply.
 
 ---
 
@@ -66,7 +68,7 @@ Talel is built around a **trust-first, platform-mediated** model:
 |-----------|---------------|
 | **Demand-led discovery** | Clients post requests; sellers find them — not the other way round |
 | **Anti-disintermediation** | The server enforces contact-sharing restrictions to keep transactions on-platform |
-| **Verified supply** | Sellers must upload 4 legal documents (RNE, tax, address, authorization) and be manually approved by Host before submitting offers |
+| **Open seller access** | Seller profiles are approved automatically at account creation; active accounts can submit offers |
 | **Transparent negotiation** | All offers are time-boxed (7-day expiry), visible to the client, and atomic on acceptance |
 | **Audit trail** | Administrative actions are logged as `AuditEvent`; accepted offers create order records |
 
@@ -79,10 +81,10 @@ Talel is built around a **trust-first, platform-mediated** model:
 | Role | Portal | Description |
 |------|--------|-------------|
 | `CLIENT` | `/client/` (local Vite upstream: 3001) | Car owner who creates spare-part requests, reviews offers, and places orders |
-| `SELLER` | `/seller/` (local Vite upstream: 3002) | Spare-parts supplier who must pass business verification before trading. Can manage inventory and analytics |
-| `HOST` | `/admin/` (local Vite upstream: 3003) | Platform administrator with full oversight: user management, seller review, category management, platform settings, support chat |
+| `SELLER` | `/seller/` (local Vite upstream: 3002) | Spare-parts supplier whose account is approved automatically at creation. Can browse requests and submit offers when the account is active |
+| `HOST` | `/admin/` (local Vite upstream: 3003) | Platform administrator with full oversight: user and activity review, account suspension, category management, platform settings, support chat |
 
-All three workspaces use the same central Auth page at `/`. Registration creates a pending account, then requires email activation before sign-in. The following SMS phone-verification step is optional and can be skipped. Normal sign-in requires the account identifier and password. SMS remains required for SMS-dependent recovery and sensitive actions. The API returns the account's server-held role and the Auth page routes the browser to its workspace. The backend independently enforces that role on every protected request. Legacy password-only registration/login endpoints return `410 CENTRAL_AUTH_REQUIRED`; current identity routes are under `/api/v1/central/*` and SSO routes under `/api/v1/sso/*`.
+All three workspaces use the same central Auth page at `/`. Client and Seller registration requires email activation before sign-in; seller profile approval is automatic and independent of that activation. Phone numbers are contact details and are not verified by SMS. Password, contact, and account-closure confirmations use email codes. Normal sign-in requires the account identifier and password. The API returns the account's server-held role and the Auth page routes the browser to its workspace. The backend independently enforces that role on every protected request. Legacy password-only registration/login endpoints return `410 CENTRAL_AUTH_REQUIRED`; current identity routes are under `/api/v1/central/*` and SSO routes under `/api/v1/sso/*`.
 
 ---
 
@@ -92,15 +94,13 @@ All three workspaces use the same central Auth page at `/`. Registration creates
 CLIENT                          PLATFORM                        SELLER
   │                                                               │
   │── 1. Register & verify email ──────────────────────────────► │
-  │                                                               │── 1. Register (4-step wizard)
-  │                                                               │── 2. Upload 4 KYB documents
-  │                                                               │        ◄── HOST reviews & approves
-  │                                                               │── 3. Receives VERIFIED status
+  │                                                               │── 1. Register business details
+  │                                                               │── 2. Account is approved automatically
   │                                                               │
   │── 2. Create Request ──────────────────────────────────────── │
   │      (vehicle, part, budget, location, photos)               │
-  │                                                               │── 4. Browse open requests
-  │                                                               │── 5. Submit Offer
+  │                                                               │── 3. Browse open requests
+  │                                                               │── 4. Submit Offer
   │                                                               │      (price, quantity, warranty,
   │                                                               │       delivery terms, 7-day expiry)
   │◄── 3. Receive offer notification ──────────────────────────── │
@@ -176,7 +176,7 @@ flowchart TD
 
     subgraph Storage["Persistence"]
         DB[("PostgreSQL 17\nPort 55433 (local)\nPrisma 6")]
-        FS["Local Disk\n/var/private-documents\n/var/private-request-images"]
+        FS["Local Disk\n/var/private-request-images"]
     end
 
     B --> AUTH
@@ -224,7 +224,7 @@ talel/
 │
 ├── admin/                    # Platform admin workspace — React 19 SPA (local Vite upstream: Port 3003)
 │   ├── src/
-│   │   ├── pages/            # 14 admin pages
+│   │   ├── pages/            # 12 routed Admin pages
 │   │   ├── store/            # Zustand store (persist; mockData.ts used as initial state only)
 │   │   └── App.tsx
 │   └── package.json
@@ -314,30 +314,27 @@ talel/
 |------|-----------|------|-------------|
 | `/` | Central Auth redirect | Public | Opens the shared sign-in page with Seller context |
 | `/register` | Central Auth redirect | Public | Opens the shared registration flow for SELLER |
-| `/seller/status` | StatusPage | Public | Verification pending info page |
+| `/seller/status` | Redirect | Public | Redirects to the seller dashboard |
 | `/seller/dashboard` | Dashboard | ✅ SELLER | KPIs, revenue chart, low stock, recent activity |
 | `/seller/requests` | Requests | ✅ SELLER | Browse marketplace requests (category/brand/condition filter) |
 | `/seller/requests/:id` | RequestDetail | ✅ SELLER | Request detail for seller view |
-| `/seller/requests/:id/offer` | CreateOffer | ✅ verifiedSeller | Offer creation form |
+| `/seller/requests/:id/offer` | CreateOffer | ✅ SELLER | Offer creation form |
 | `/seller/offers` | Offers | ✅ SELLER | Tabs: All / Pending / Accepted / Rejected |
 | `/seller/orders` | Orders | ✅ SELLER | Accepted-offer order records |
-| `/seller/orders/:id` | OrderDetail | ✅ verifiedSeller | Accepted-offer order details |
+| `/seller/orders/:id` | OrderDetail | ✅ SELLER | Accepted-offer order details |
 | `/seller/inventory` | Inventory | ✅ SELLER | Parts catalog CRUD + stock adjustment |
 | `/seller/sales` | Sales | ✅ SELLER | Revenue analytics (7d/30d/90d/All) |
 | `/seller/notifications` | Notifications | ✅ SELLER | Unread count + mark read |
-| `/seller/profile` | Profile | ✅ SELLER | Edit shop info (verification status read-only) |
+| `/seller/profile` | Profile | ✅ SELLER | Edit shop information; seller access is approved automatically |
 
-#### Legacy Seller Registration Form (not used by the shared Auth entry point)
+#### Seller Registration
 
-The active public Seller registration flow is in the central Auth app. The old four-step form remains in the codebase for compatibility but is not mounted as the sign-in/registration page.
+Seller registration runs through the central Auth app and creates the business profile with automatic seller approval. Email activation is still required before sign-in. The former document submission step has been removed.
 
 1. **Compte** — name, email, phone, password (min 12 chars)
 2. **Entreprise** — shop name, legal name, RNE number, tax ID, governorate (from API), address, city
 3. **Activité** — categories (from API), products sold (new/used/both), sales type, experience years, brands
-4. **Documents** — upload `RNE_DOC`, `TAX_DOC`, `ADDRESS_DOC`, `AUTHORIZATION_DOC` (each ≤ 5 MB; PDF/JPG/PNG/WebP)
-
-> [!WARNING]
-> `representativeRole` and `storeCount` are captured in step 3 of the form but are **silently dropped** from the registration POST payload and never sent to the server.
+4. Seller profile is approved automatically; no documents are uploaded or reviewed.
 
 ---
 
@@ -353,25 +350,20 @@ The active public Seller registration flow is in the central Auth app. The old f
 | Path | Component | Auth | Description |
 |------|-----------|------|-------------|
 | `/` | Central Auth redirect | Public | Opens the shared sign-in page; only an authenticated HOST session can enter this workspace |
-| `/admin/overview` | Overview | ✅ HOST | GMV, users, 12-month chart, audit feed |
+| `/admin/overview` | Overview | ✅ HOST | GMV, users, 12-month chart, recent Seller activity |
 | `/admin/users` | Users | ✅ HOST | Master directory, suspend/activate, registration modal |
 | `/admin/clients` | Clients | ✅ HOST | Client directory |
-| `/admin/sellers` | Sellers | ✅ HOST | Seller directory + KYB verification workflow |
+| `/admin/sellers` | Sellers | ✅ HOST | Seller directory, account status, and activity inspection |
 | `/admin/requests` | Requests | ✅ HOST | Request oversight (read-only) |
 | `/admin/offers` | Offers | ✅ HOST | Offer oversight (read-only) |
-| `/admin/orders` | Orders | ✅ HOST | Order oversight + timeline modal |
-| `/admin/transactions` | Transactions | ✅ HOST | GMV ledger ("Not connected" for payments/payouts) |
+| `/admin/orders` | Orders | ✅ HOST | Read-only order oversight |
 | `/admin/reports` | Reports | ✅ HOST | Date-filtered analytics, 4 chart tabs |
 | `/admin/categories` | Categories | ✅ HOST | Full CRUD |
-| `/admin/activity` | Activity | ✅ HOST | Audit log, search/filter by role |
+| `/admin/activity` | Seller Logs | ✅ HOST | Seller-only audit log and last-login date filter |
 | `/admin/settings` | Settings | ✅ HOST | Platform policy settings |
 | `/admin/support` | Support | ✅ HOST | Client–Host support chat (8s inbox poll, 5s message poll) |
 
-**KYB Verification Flow (RegistrationDetailsModal):**
-1. Download each document (RNE, Tax, Address, Authorization)
-2. Approve or reject each with optional reason
-3. "Verify Seller" button enabled only when all 4 docs are `APPROVED`
-4. Rejection of any document automatically sets seller verification to `REJECTED`
+Seller profiles are approved when created. Hosts can inspect seller registration and account activity, and can suspend or reactivate the account.
 
 ---
 
@@ -404,7 +396,7 @@ flowchart TD
     env["src/config/env.ts\n(Zod-validated env)"]
     health["src/health/routes.ts\n(/health, /health/ready)"]
     auth["src/auth/\n(session, password, rate-limit,\nrequireRole, routes)"]
-    mkt["src/marketplace/\n(request, offer, order,\ncommunication, profile,\nadmin, host-compat,\nimage, document routes)"]
+    mkt["src/marketplace/\n(request, offer, order,\ncommunication, profile,\nadmin, host-compat,\nrequest-image routes)"]
     worker["src/marketplace/\noffer-expiration-worker.ts\n(60s sweep)"]
     db["src/db/prisma.ts\n(Prisma singleton)"]
     storage["src/storage/\nprivate-document-storage.ts"]
@@ -517,8 +509,8 @@ erDiagram
 | `ClientVehicle` | Saved vehicles | `make`, `model`, `year`, `engineCode` |
 | `SellerProfile` | Seller business | `shopName`, `legalName`, `rneNumber`, `taxIdentifier`, `verificationStatus` |
 | `SellerCategory` | Seller ↔ category junction | `sellerId`, `categoryId` |
-| `SellerDocument` | KYB documents | `kind` (RNE_DOC/TAX_DOC/ADDRESS_DOC/AUTHORIZATION_DOC), `status`, `sha256` |
-| `SellerVerificationEvent` | KYB audit trail | `event`, `actorId`, `reason` |
+| `SellerDocument` | Legacy seller document metadata retained for history | `kind`, `status`, `sha256`; current upload and review routes are removed |
+| `SellerVerificationEvent` | Legacy seller approval audit history | `event`, `actorId`, `reason` |
 | `Category` | Part categories | `name`, `slug`, `isActive` |
 | `Governorate` | Tunisian regions | `name`, `code` (24 rows seeded) |
 | `PlatformSetting` | Platform config | `key`, `value`, `lastModifiedBy` |
@@ -571,11 +563,11 @@ Base path: `http://localhost:3000/api/v1` through the local one-origin gateway, 
 
 ### Central Identity and Authentication
 
-All registration and login flows use the central Auth app and `/central/*` API family. Registration creates a pending account, then requires email activation before sign-in. The next step offers optional SMS phone verification, which can be skipped or completed later from account security settings. Normal login verifies the password and creates the central SSO session directly without SMS. SMS OTP remains available for recovery and sensitive-action flows that require it. Exact route request/response schemas are defined in `server1.1/src/auth/central-routes.ts`.
+All registration and login flows use the central Auth app and `/central/*` API family. Client and Seller registration creates a pending account that requires email activation before sign-in. Phone numbers remain contact details and do not go through SMS verification. Sensitive account actions and contact changes are confirmed through email. Host emergency recovery may send an SMS completion notice. Normal login verifies the password and creates the central SSO session directly. Exact route request/response schemas are defined in `server1.1/src/auth/central-routes.ts`.
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| GET | `/central/capabilities` | None | Reports whether required email and SMS delivery is configured |
+| GET | `/central/capabilities` | None | Reports whether email and Host emergency SMS delivery are configured |
 | POST | `/central/register` | None | Begin public CLIENT or SELLER registration and verification |
 | POST | `/central/login` | None | Verify password and establish central SSO session; return the server-held role |
 | POST | `/central/login/otp` | None | Retired; returns `410 LOGIN_OTP_REMOVED` |
@@ -626,12 +618,12 @@ The old password-only registration/login endpoints remain only as disabled compa
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| GET | `/seller/requests` | verifiedSeller | Open requests where seller has not yet made an offer |
-| GET | `/seller/requests/:id` | verifiedSeller | Request detail from seller perspective |
-| POST | `/seller/offers` | verifiedSeller | Create offer (7-day expiry; 1 pending offer per request enforced by DB) |
-| GET | `/seller/offers` | verifiedSeller | Seller's offers (auto-sweeps expired) |
-| PUT | `/seller/offers/:id` | verifiedSeller | Edit pending offer (before expiry and acceptance) |
-| PATCH | `/seller/offers/:id` | verifiedSeller | Withdraw offer (PENDING → WITHDRAWN only) |
+| GET | `/seller/requests` | SELLER | Open requests where seller has not yet made an offer |
+| GET | `/seller/requests/:id` | SELLER | Request detail from seller perspective |
+| POST | `/seller/offers` | SELLER | Create offer (7-day expiry; 1 pending offer per request enforced by DB) |
+| GET | `/seller/offers` | SELLER | Seller's offers (auto-sweeps expired) |
+| PUT | `/seller/offers/:id` | SELLER | Edit pending offer (before expiry and acceptance) |
+| PATCH | `/seller/offers/:id` | SELLER | Withdraw offer (PENDING → WITHDRAWN only) |
 
 ### Client — Offers
 
@@ -647,8 +639,8 @@ The old password-only registration/login endpoints remain only as disabled compa
 |--------|------|------|-------------|
 | GET | `/client/orders` | CLIENT | Paginated client orders |
 | GET | `/client/orders/:id` | CLIENT | Order detail (request, offer, seller) |
-| GET | `/seller/orders` | verifiedSeller | Seller order records |
-| GET | `/seller/orders/:id` | verifiedSeller | Order record detail (request, offer, client) |
+| GET | `/seller/orders` | SELLER | Seller order records |
+| GET | `/seller/orders/:id` | SELLER | Order record detail (request, offer, client) |
 
 ### Notifications
 
@@ -675,16 +667,6 @@ The old password-only registration/login endpoints remain only as disabled compa
 | GET | `/host/support/conversations/:id/messages` | HOST | Messages in conversation |
 | POST | `/host/support/conversations/:id/messages` | HOST | Reply (notifies client) |
 
-### Seller — Documents
-
-| Method | Path | Auth | Description |
-|--------|------|------|-------------|
-| POST | `/seller/documents?kind=...` | SELLER | Upload doc (`RNE_DOC`\|`TAX_DOC`\|`ADDRESS_DOC`\|`AUTHORIZATION_DOC`); max 5 MiB; PDF/JPEG/PNG/WebP; resets verification to PENDING |
-| GET | `/seller/documents` | SELLER | List seller documents |
-| DELETE | `/seller/documents/:kind` | SELLER | Delete PENDING or REJECTED doc only |
-| GET | `/seller/documents/:documentId/content` | SELLER | Download (owner only) |
-| GET | `/admin/seller-documents/:documentId/content` | HOST | Download (host only) |
-
 ### Seller — Inventory
 
 | Method | Path | Auth | Description |
@@ -710,9 +692,6 @@ The old password-only registration/login endpoints remain only as disabled compa
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
 | GET | `/admin/dashboard` | HOST | Summary counts |
-| GET | `/admin/sellers/pending-verification` | HOST | Sellers awaiting KYB |
-| POST | `/admin/sellers/:id/verification` | HOST | Set VERIFIED/REJECTED (requires all 4 docs APPROVED for VERIFIED) |
-| PATCH | `/admin/seller-documents/:docId/review` | HOST | APPROVED/REJECTED (auto-sets seller to REJECTED if doc rejected) |
 | PATCH | `/admin/sellers/:id/status` | HOST | Suspend/activate seller |
 | GET | `/admin/requests` | HOST | All requests (oversight) |
 | GET | `/admin/orders` | HOST | All orders (oversight) |
@@ -722,22 +701,19 @@ The old password-only registration/login endpoints remain only as disabled compa
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| GET | `/host/dashboard` | HOST | 12-month rolling metrics, charts, audit |
+| GET | `/host/dashboard` | HOST | 12-month rolling metrics, charts, recent Seller activity |
 | GET | `/host/reports` | HOST | Date-bounded analytics |
 | GET/PATCH | `/host/users` | HOST | User list + suspend (deletes sessions on suspend) |
 | GET | `/host/users/:id/registration` | HOST | User registration details |
 | GET | `/host/sellers` | HOST | Seller directory |
-| PATCH | `/host/sellers/:id/verification` | HOST | Verification action |
-| GET | `/host/sellers/:id/documents` | HOST | Seller documents |
-| GET | `/host/sellers/:id/documents/:docId/file` | HOST | Download document |
-| PATCH | `/host/sellers/:id/documents/:docId/review` | HOST | Review document |
+| GET | `/host/sellers/inactivity?before=...` | HOST | Paginated active Sellers with no successful login since the selected date |
 | GET | `/host/requests` | HOST | All requests |
 | GET | `/host/offers` | HOST | All offers |
 | GET | `/host/orders` | HOST | All orders |
 | GET | `/host/transactions` | HOST | GMV ledger |
 | GET/POST/PATCH/DELETE | `/host/categories` | HOST | Category CRUD |
-| GET | `/host/activity` | HOST | Audit log |
-| GET/PATCH | `/host/settings` | HOST | Platform settings (commissionRate, escrowHoldHours, restrictDirectContact, requireSellerVerification, platformName, supportEmail, emailAlerts) |
+| GET | `/host/activity` | HOST | Seller-actor audit events |
+| GET/PATCH | `/host/settings` | HOST | Platform settings (commissionRate, escrowHoldHours, restrictDirectContact, platformName, supportEmail, emailAlerts) |
 
 ---
 
@@ -746,7 +722,7 @@ The old password-only registration/login endpoints remain only as disabled compa
 | Feature | Status | Frontend | Backend | Known Issues |
 |---------|--------|----------|---------|-------------|
 | Client registration & login | ✅ Implemented | `client/src/pages/LoginPage`, `RegisterPage` | `src/auth/routes.ts` | — |
-| Seller registration (4-step) | ✅ Implemented | `seller/src/pages/RegisterPage` | `src/auth/routes.ts` | `representativeRole` and `storeCount` dropped from payload (🔧 bug) |
+| Seller registration | ✅ Implemented | Central Auth page | `server1.1/src/auth/central-routes.ts` | Seller profile is approved automatically at account creation |
 | Host login | ✅ Implemented | `admin/src/pages/LoginPage` | `src/auth/routes.ts` | — |
 | Session management | ✅ Implemented | Zustand store | `src/auth/session.ts` | — |
 | Spare-part request creation | ✅ Implemented | `client/src/pages/ClientCreateRequest` | `src/marketplace/request-routes.ts` | Garage autofill not wired (⚠️ partial) |
@@ -758,21 +734,19 @@ The old password-only registration/login endpoints remain only as disabled compa
 | Client–Seller messaging | Removed | — | Marketplace conversation routes and creation removed; historical records retained |
 | Client–Host support conversations | ✅ Implemented | `ClientSupport`, `HostSupport` | `src/marketplace/communication-routes.ts` | — |
 | In-app notifications | ✅ Implemented | `ClientNotifications`, `seller/Notifications` | `communication-routes.ts` | — |
-| Seller verification (KYB) | ✅ Implemented | `admin/RegistrationDetailsModal` | `admin-routes.ts`, `host-compat-routes.ts` | — |
-| Seller document upload | ✅ Implemented | `seller/pages/RegisterPage` (step 4) | `seller-document-routes.ts` | — |
+| Seller approval | ✅ Implemented | Central Auth page | `server1.1/src/auth/central-routes.ts` | Automatic at account creation; email activation remains required |
 | Seller inventory management | ✅ Implemented | `seller/src/pages/Inventory` | `seller-business-routes.ts` | No Host UI for inventory |
 | Seller analytics / sales | ✅ Implemented | `seller/src/pages/Sales` | `seller-business-routes.ts` | — |
 | Admin dashboard | ✅ Implemented | `admin/Overview` | `host-compat-routes.ts` | — |
 | Admin user management | ✅ Implemented | `admin/Users`, `admin/Clients` | `host-compat-routes.ts` | — |
-| Admin seller verification | ✅ Implemented | `admin/Sellers` | `admin-routes.ts` | — |
 | Admin category CRUD | ✅ Implemented | `admin/Categories` | `host-compat-routes.ts` | — |
 | Admin platform settings | ✅ Implemented | `admin/Settings` | `host-compat-routes.ts` | Settings are policy-only; no payment integration |
 | Admin reports & analytics | ✅ Implemented | `admin/Reports` | `host-compat-routes.ts` | — |
-| Audit log | ✅ Implemented | `admin/Activity` | `host-compat-routes.ts` | — |
+| Seller audit log | ✅ Implemented | `admin/Seller Logs` | `host-compat-routes.ts` | Includes a last-activity date filter for inactive Sellers |
 | Support chat (client ↔ host) | ✅ Implemented | `ClientSupport`, `admin/Support` | `communication-routes.ts` | — |
-| Seller dashboard | ✅ Implemented | `seller/Dashboard` | `seller-business-routes.ts` | "Verified Seller" badge renders unconditionally (🔧 bug) |
+| Seller dashboard | ✅ Implemented | `seller/Dashboard` | `seller-business-routes.ts` | Seller approval is automatic at signup |
 | Client garage / saved vehicles | ⚠️ Partial | Profile stores vehicles in DB, but create-request form does NOT autofill them | `profile-routes.ts` | Garage autofill not implemented |
-| Payment processing | ❌ Not Implemented | Transactions page shows "Not connected" | No payment routes exist | Planned future feature |
+| Payment processing | ❌ Not Implemented | No payment or payout ledger is connected | No payment routes exist | Planned future feature |
 | Payout records | ❌ Not Implemented | Explicitly "Not connected" in admin UI | — | Planned future feature |
 | Real-time push notifications | ❌ Not Implemented | Polling only (5–8s intervals) | No WebSocket/SSE | Planned future feature |
 | VIN lookup | ❌ Not Implemented | — | — | Mentioned in docs |
@@ -820,7 +794,7 @@ Registration/Login
 | **SQL injection** | Prevented via Prisma parameterized queries |
 | **Body size limit** | `express.json({ limit: '256kb' })` |
 | **File type validation** | MIME type + magic byte check on upload |
-| **File size limit** | 5 MiB for documents, 5 MiB for request images |
+| **File size limit** | 5 MiB for request images |
 | **Error responses** | No stack traces in production (`createErrorHandler`) |
 
 ### Rate Limiting
@@ -837,7 +811,7 @@ Registration/Login
 |-----|----------|-------|
 | In-memory rate limiting | Medium | Resets on restart; ineffective with multiple instances |
 | Local disk file storage | Medium | Not shared across instances; files must be backed up separately |
-| No antivirus scanning on uploads | Medium | Uploaded documents and images are not scanned for malware |
+| No antivirus scanning on uploads | Medium | Request images are not scanned for malware |
 | `sameSite=none` in production | Low | Requires careful CORS configuration; needed for cross-origin cookie delivery |
 
 ---
@@ -848,7 +822,6 @@ Talel uses **local disk storage** for two categories of private files:
 
 | Category | Env Variable | Default Path | Access Control |
 |----------|-------------|-------------|----------------|
-| Seller KYB documents | `DOCUMENT_STORAGE_DIR` | `./var/private-documents` | Seller (own) or HOST only |
 | Client request images | `REQUEST_IMAGE_STORAGE_DIR` | `./var/private-request-images` | Request owner only |
 
 ### Storage Details
@@ -856,7 +829,8 @@ Talel uses **local disk storage** for two categories of private files:
 - Files are stored with **UUID filenames** (not original names) to prevent path traversal
 - **SHA-256 integrity check** on every download — corrupt or tampered files are rejected
 - Files are served directly by Express (not through a CDN or object storage)
-- Upload is **raw binary** (not multipart/form-data) for images; standard form for documents
+- Request image uploads use raw binary (not multipart/form-data)
+- Legacy seller document rows and private files are retained for history; the current app has no upload or review route for them
 
 ### Production Limitations
 
@@ -914,8 +888,8 @@ npm test
 | Feature Area | Status | Notes |
 |-------------|--------|-------|
 | Core marketplace flow | 🟢 Working | Request → Offer → Order → Completion cycle implemented |
-| Authentication | 🟡 Partial | Central Auth, password sign-in, role-based routing, SSO and session checks are implemented; email is needed for registration activation and password recovery, SMS for optional phone verification and SMS-dependent recovery/sensitive actions, and live cross-app SSO remains unverified |
-| Seller KYB verification | 🟢 Working | 4-document upload + admin review workflow complete |
+| Authentication | 🟡 Partial | Central Auth, password sign-in, role-based routing, SSO and session checks are implemented; email is needed for Client/Seller activation, password recovery and sensitive actions, Host emergency recovery may use SMS, and live cross-app SSO remains unverified |
+| Seller approval | 🟢 Working | Seller profiles are approved automatically at account creation; email activation still applies |
 | Client–Host support & notifications | 🟡 Partial | Support inbox uses polling; no email/push |
 | Seller inventory | 🟢 Working | Full CRUD with stock adjustment |
 | Admin oversight | 🟢 Working | Full dashboard, reports, audit log |
@@ -933,10 +907,6 @@ npm test
 
 ## 17. Known Issues & Technical Debt
 
-1. **🔧 "Verified Seller" badge renders unconditionally** (`seller/src/pages/Dashboard`) — The badge is shown regardless of actual `verificationStatus`. Misleads unverified sellers.
-
-3. **🔧 `representativeRole` and `storeCount` dropped from registration** (`seller/src/pages/RegisterPage`) — Form captures these fields in step 3 but the POST body builder omits them. Data is silently lost.
-
 4. **⚠️ Garage autofill missing** (`client/src/pages/ClientCreateRequest`) — Vehicles saved to `ClientProfile` via PATCH are not available as autofill in the create-request wizard. User must re-enter vehicle details every time.
 
 6. **⚠️ Header search bar is decorative** (`client/`) — The desktop search input in the header has no `onChange` handler and never submits. It is non-functional.
@@ -953,9 +923,9 @@ npm test
 
 12. **⚠️ Zustand store mock mutation methods** (`admin/`) — `acceptOffer`, `rejectOffer`, and similar methods from the prototype era still exist in the admin store but are never called. Tech debt but harmless.
 
-13. **⚠️ Local file storage not production-ready** — Both `DOCUMENT_STORAGE_DIR` and `REQUEST_IMAGE_STORAGE_DIR` write to local disk. Multi-instance deployments will have split file stores.
+13. **⚠️ Local request-image storage not production-ready** — `REQUEST_IMAGE_STORAGE_DIR` writes to local disk. Multi-instance deployments will have split file stores.
 
-14. **⚠️ No antivirus scanning** — Uploaded documents and images are validated for type/size but not scanned for malware.
+14. **⚠️ No antivirus scanning** — Request images are validated for type/size but not scanned for malware.
 
 ---
 
@@ -966,8 +936,6 @@ npm test
 | Priority | Issue | File |
 |----------|-------|------|
 | 🔴 Critical | Run GitHub Actions and fix any PostgreSQL integration/permission failures | `.github/workflows/ci.yml` |
-| 🔴 High | Fix "Verified Seller" badge (check actual status) | `seller/src/pages/Dashboard` |
-| 🔴 High | Fix `representativeRole`/`storeCount` dropped from registration | `seller/src/pages/RegisterPage` |
 | 🟡 Medium | Remove decorative header search or implement it | `client/src/` |
 | 🟡 Medium | Remove Algerian fallback mock data | `seller/src/` |
 | 🟡 Medium | Add "Expired" tab to seller offers | `seller/src/pages/Offers` |
@@ -1121,7 +1089,6 @@ All variables are defined in `server1.1/.env.example`.
 | `LOG_LEVEL` | No | `info` | Log verbosity (`debug`, `info`, `warn`, `error`) |
 | `SESSION_TTL_HOURS` | No | `720` | Session lifetime in hours (30 days) |
 | `ALLOWED_ORIGINS` | Yes | See below | Comma-separated list of allowed CORS origins |
-| `DOCUMENT_STORAGE_DIR` | Yes | `./var/private-documents` | Absolute or relative path for seller KYB documents |
 | `REQUEST_IMAGE_STORAGE_DIR` | Yes | `./var/private-request-images` | Absolute or relative path for client request photos |
 | `DATABASE_URL` | Yes | — | PostgreSQL connection string (Prisma format) |
 | `TEST_DATABASE_URL` | Integration tests only | — | Separate test database connection string |
@@ -1149,7 +1116,7 @@ Run all workspaces and the shared API behind one local browser entry point:
 npm run dev:all
 ```
 
-Open `http://localhost:3000`. Sign in once at `/` with your identifier and password; the Auth app uses the role returned by `server1.1` to open Client at `/client/`, Seller at `/seller/`, or Host/Admin at `/admin/`. Account creation can proceed before email or SMS delivery is configured, but email activation is required before sign-in. Users may skip the following phone-verification step and use the account with an unverified phone; SMS remains part of SMS-dependent recovery and sensitive account actions. The role is never accepted as an authorization claim from the browser. The command runs the existing Vite apps and API on internal development ports behind a local gateway. Ctrl+C stops the gateway and its child servers.
+Open `http://localhost:3000`. Sign in once at `/` with your identifier and password; the Auth app uses the role returned by `server1.1` to open Client at `/client/`, Seller at `/seller/`, or Host/Admin at `/admin/`. Account creation can proceed before email delivery is configured, but email activation is required before sign-in. Phone numbers stay unverified contact details. Password, contact, and account closure confirmations use email. The role is never accepted as an authorization claim from the browser. The command runs the existing Vite apps and API on internal development ports behind a local gateway. Ctrl+C stops the gateway and its child servers.
 
 The individual per-app development commands below remain available. This is a local development topology; production routing, HTTPS and exact SSO callbacks still need explicit deployment configuration.
 
@@ -1240,11 +1207,11 @@ The created user will have the single `HOST` role and can sign in at `http://loc
 
 **Solution:** For a database error, check `DATABASE_URL` and PostgreSQL. For `DATABASE_SCHEMA_NOT_READY`, apply the pending migrations with the guarded environment-specific database command after confirming the migration role owns the required schema objects.
 
-### "Verification required" shown even though seller is verified
+### Seller cannot access the marketplace after signup
 
-**Symptom:** Seller portal shows verification badge but seller cannot perform verified actions.
+**Symptom:** A new seller has completed registration but cannot sign in or use seller routes.
 
-**Solution:** The Zustand store (with `persist`) may have cached stale state. Clear `localStorage` in the browser and log in again.
+**Solution:** Seller approval is automatic, but email activation and an active account are still required. Complete email activation or ask the Host to reactivate a suspended account.
 
 ### Standalone Admin Vite server won't start on port 3003
 
@@ -1333,7 +1300,7 @@ This README was produced from a systematic code investigation of the entire Tale
 
 - `src/main.ts`, `src/app.ts`, `src/config/env.ts`
 - `src/auth/routes.ts`, `session.ts`, `store.ts`, `authorize.ts`, `password.ts`, `rate-limit.ts`, `context.d.ts`
-- `src/marketplace/request-routes.ts`, `offer-routes.ts`, `order-routes.ts`, `communication-routes.ts`, `profile-routes.ts`, `admin-routes.ts`, `seller-document-routes.ts`, `seller-business-routes.ts`, `request-image-routes.ts`, `host-compat-routes.ts`
+- `src/marketplace/request-routes.ts`, `offer-routes.ts`, `order-routes.ts`, `communication-routes.ts`, `profile-routes.ts`, `admin-routes.ts`, `seller-business-routes.ts`, `request-image-routes.ts`, `host-compat-routes.ts`
 - `src/marketplace/offer-expiration-worker.ts`
 - `src/health/routes.ts`
 - `src/http/middleware/error-handler.ts`, `not-found.ts`, `require-origin.ts`
@@ -1366,7 +1333,7 @@ This README was produced from a systematic code investigation of the entire Tale
 
 - `package.json`, `vite.config.ts`
 - `src/App.tsx`
-- All files in `src/pages/` (14 admin pages)
+- All files in `src/pages/` (12 routed Admin pages, plus the unused `LoginPage` component)
 - `src/store/` (Zustand store with persist + mockData.ts)
 
 ### Infrastructure & CI

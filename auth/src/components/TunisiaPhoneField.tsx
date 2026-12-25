@@ -62,7 +62,7 @@ export function TunisiaPhoneField({
           inputMode={mode === 'identifier' ? undefined : 'tel'}
           required={required}
           maxLength={64}
-          placeholder={placeholder ?? 'Enter your number'}
+          placeholder={placeholder ?? "Saisissez votre numéro"}
           className="field-input auth-phone-number"
           value={entry}
           onChange={(event) => updateEntry(event.target.value)}

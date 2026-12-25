@@ -1,3 +1,4 @@
+import { frenchLabel } from '../../../../shared/frenchLabels.ts';
 import React, { useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useStore } from '../../store/useStore';
@@ -29,21 +30,21 @@ export const ClientOrderDetail: React.FC = () => {
         deliveryPhone: raw.request?.deliveryPhone ?? '',
       });
     }).catch((error) => {
-      if (current) addToast('error', error instanceof Error ? error.message : 'Could not load the latest order details.');
+      if (current) addToast('error', error instanceof Error ? error.message : "Impossible de charger les derniers détails de la commande.");
     });
     return () => { current = false; };
   }, [id, updateOrder, addToast, currentClient.id, clientSessionGeneration]);
 
   if (!order) {
-    if (isClientResourcePending(clientDataLoadState.orders)) return <div role="status" className="card mx-auto my-12 max-w-lg p-12 text-center text-sm text-text-secondary">Loading order…</div>;
-    if (clientDataLoadState.orders === 'error') return <div role="alert" className="card mx-auto my-12 max-w-lg p-8 text-center text-sm text-red-800">{clientDataLoadErrors.orders || 'Orders could not be loaded.'}<button onClick={() => void retryClientResource('orders')} className="ml-2 font-semibold underline">Retry orders</button></div>;
+    if (isClientResourcePending(clientDataLoadState.orders)) return <div role="status" className="card mx-auto my-12 max-w-lg p-12 text-center text-sm text-text-secondary">{"Chargement de la commande…"}</div>;
+    if (clientDataLoadState.orders === 'error') return <div role="alert" className="card mx-auto my-12 max-w-lg p-8 text-center text-sm text-red-800">{clientDataLoadErrors.orders || "Impossible de charger les commandes."}<button onClick={() => void retryClientResource('orders')} className="ml-2 font-semibold underline">{"Réessayer les commandes"}</button></div>;
     return (
       <div className="card p-12 text-center max-w-lg mx-auto my-12">
         <AlertCircle size={36} className="text-danger mx-auto mb-3" />
-        <h2 className="text-lg font-bold text-navy-900">Order Not Found</h2>
-        <p className="text-xs text-text-secondary mt-1">This order does not exist or was deleted.</p>
+        <h2 className="text-lg font-bold text-navy-900">{"Commande introuvable"}</h2>
+        <p className="text-xs text-text-secondary mt-1">{"Cette commande n’existe pas ou a été supprimée."}</p>
         <button onClick={() => navigate('/client/orders')} className="btn-secondary mt-4">
-          Back to Orders
+          {"Retour aux commandes"}
         </button>
       </div>
     );
@@ -57,11 +58,11 @@ export const ClientOrderDetail: React.FC = () => {
           onClick={() => navigate('/client/orders')}
           className="tds-page-banner__back text-xs font-semibold flex items-center gap-1 mb-2 transition-colors"
         >
-          <ChevronLeft size={16} /> Back to Orders
+          <ChevronLeft size={16} /> {"Retour aux commandes"}
         </button>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div><h1 className="text-2xl font-extrabold text-navy-900">{order.partName}</h1><p className="mt-1 text-xs text-text-secondary">Order #{order.id} · Placed {formatDate(order.createdAt)}</p></div>
-          <span className="text-xs text-text-secondary">Payment and invoices are not enabled.</span>
+          <div><h1 className="text-2xl font-extrabold text-navy-900">{order.partName}</h1><p className="mt-1 text-xs text-text-secondary">{"Commande n°"}{order.id} {"· Passée le"} {formatDate(order.createdAt)}</p></div>
+          <span className="text-xs text-text-secondary">{"Les paiements et factures ne sont pas activés."}</span>
         </div>
       </div>
 
@@ -72,8 +73,8 @@ export const ClientOrderDetail: React.FC = () => {
           {/* Part and Seller Card */}
           <div className="card p-6 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-border">
-              <h3 className="text-sm font-bold text-navy-900">Purchased Item</h3>
-              <span className="text-xs text-text-tertiary">Req #{order.requestId}</span>
+              <h3 className="text-sm font-bold text-navy-900">{"Article acheté"}</h3>
+              <span className="text-xs text-text-tertiary">{"Demande n°"}{order.requestId}</span>
             </div>
 
             <div className="flex items-start gap-4">
@@ -83,54 +84,54 @@ export const ClientOrderDetail: React.FC = () => {
               <div className="space-y-1">
                 <p className="text-base font-bold text-navy-900">{order.partName}</p>
                 <p className="text-xs text-text-secondary">
-                  Brand: <span className="font-semibold text-navy-900">{order.partBrand}</span> • Ref: {order.referenceNumber || 'OEM Standard'}
+                  {"Marque :"} <span className="font-semibold text-navy-900">{order.partBrand}</span> {"• Réf."} {order.referenceNumber || "Norme OEM"}
                 </p>
                 <div className="flex gap-2 text-xs pt-1">
                   <span className="px-2 py-0.5 rounded bg-slate-100 font-medium capitalize">
-                    Condition: {order.condition}
+                    {"État :"} {frenchLabel(order.condition)}
                   </span>
                   <span className="px-2 py-0.5 rounded bg-slate-100 font-medium">
-                    Quantity: {order.quantity}
+                    {"Quantité :"} {order.quantity}
                   </span>
                 </div>
               </div>
             </div>
 
             <div className="pt-3 border-t border-border flex items-center justify-between text-xs">
-              <span className="text-text-secondary">Seller:</span>
+              <span className="text-text-secondary">{"Vendeur :"}</span>
               <span className="font-bold text-navy-900">{order.sellerShop}</span>
             </div>
             <div className="flex items-center justify-between text-xs">
-              <span className="text-text-secondary">Delivery Destination:</span>
-              <span className="font-semibold text-navy-900">{order.location} ({order.deliveryMethod})</span>
+              <span className="text-text-secondary">{"Destination de livraison :"}</span>
+              <span className="font-semibold text-navy-900">{order.location} ({frenchLabel(order.deliveryMethod)})</span>
             </div>
-            {order.deliveryPhone && <div className="flex items-center justify-between text-xs"><span className="text-text-secondary">Delivery phone:</span><a className="font-semibold text-navy-900" href={`tel:${order.deliveryPhone}`}>{order.deliveryPhone}</a></div>}
+            {order.deliveryPhone && <div className="flex items-center justify-between text-xs"><span className="text-text-secondary">{"Téléphone de livraison :"}</span><a className="font-semibold text-navy-900" href={`tel:${order.deliveryPhone}`}>{order.deliveryPhone}</a></div>}
           </div>
 
           {/* Pricing Summary */}
           <div className="card p-6 space-y-3">
             <h3 className="text-sm font-bold text-navy-900 pb-2 border-b border-border">
-              Financial Summary
+              {"Synthèse financière"}
             </h3>
             <div className="space-y-2 text-xs">
               <div className="flex justify-between text-text-secondary">
-                <span>Part Price ({formatCurrency(order.price)} × {order.quantity}):</span>
+                <span>{"Prix de la pièce ("}{formatCurrency(order.price)} × {order.quantity}):</span>
                 <span className="font-semibold text-navy-900">{formatCurrency(order.price * order.quantity)}</span>
               </div>
               <div className="flex justify-between text-text-secondary">
-                <span>Shipping / Courier:</span>
+                <span>{"Expédition / transporteur :"}</span>
                 <span className="font-semibold text-navy-900">
-                  {order.deliveryCost === 0 ? 'Free' : formatCurrency(order.deliveryCost)}
+                  {order.deliveryCost === 0 ? "Gratuit" : formatCurrency(order.deliveryCost)}
                 </span>
               </div>
               <div className="flex justify-between text-text-secondary">
-                <span>Platform payment protection:</span>
-                <span className="font-semibold text-slate-600">Not enabled</span>
+                <span>{"Protection des paiements sur la plateforme :"}</span>
+                <span className="font-semibold text-slate-600">{"Non activé"}</span>
               </div>
             </div>
 
             <div className="pt-3 border-t border-border flex justify-between items-baseline">
-              <span className="text-sm font-bold text-navy-900">Order Total (not paid through Talel):</span>
+              <span className="text-sm font-bold text-navy-900">{"Total de la commande (non payé via Talel) :"}</span>
               <span className="text-xl font-extrabold text-navy-900">
                 {formatCurrency(order.totalAmount)}
               </span>

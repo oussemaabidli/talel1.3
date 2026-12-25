@@ -62,11 +62,8 @@ describe('registration response enumeration protection', () => {
     expect(duplicate.status).toBe(202);
     expect(accepted.body.data).toEqual(expect.objectContaining({
       status: 'PENDING_VERIFICATION',
-      message: 'If these details can be registered, the account will be created pending email activation. Phone verification comes afterward and is optional.',
+      message: 'If these details can be registered, the account will be created pending email activation.',
       emailChallengeId: expect.stringMatching(/^[A-Za-z0-9_-]{24}$/),
-      phoneChallengeId: null,
-      phoneVerificationAvailable: false,
-      phoneVerificationRequired: false,
       emailVerificationRequired: true,
       emailVerificationAvailable: true,
     }));
@@ -74,9 +71,6 @@ describe('registration response enumeration protection', () => {
       status: accepted.body.data.status,
       message: accepted.body.data.message,
       emailChallengeId: expect.stringMatching(/^[A-Za-z0-9_-]{24}$/),
-      phoneChallengeId: null,
-      phoneVerificationAvailable: false,
-      phoneVerificationRequired: false,
       emailVerificationRequired: true,
       emailVerificationAvailable: true,
     }));
@@ -92,11 +86,8 @@ describe('registration response enumeration protection', () => {
     expect(response.status).toBe(202);
     expect(response.body.data).toMatchObject({
       status: 'PENDING_VERIFICATION',
-      phoneVerificationAvailable: false,
-      phoneVerificationRequired: false,
       emailVerificationRequired: true,
       emailVerificationAvailable: false,
-      phoneChallengeId: null,
     });
     expect(tx.user.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ phoneNormalized: null }) }));
     expect(tx.authChallenge.create).toHaveBeenCalledWith({ data: expect.objectContaining({ purpose: 'VERIFY_EMAIL', status: 'CREATED' }) });
@@ -134,7 +125,7 @@ describe('registration response enumeration protection', () => {
     const response = await request(app()).post('/api/v1/central/verify-email').send({ token });
 
     expect(response.status).toBe(200);
-    expect(response.body.data).toEqual({ verified: true, phoneVerificationAvailable: false, phoneChallengeId: null });
+    expect(response.body.data).toEqual({ verified: true });
     expect(prismaMock.authChallenge.findUnique).toHaveBeenCalledWith({ where: { tokenHash: hashOpaqueToken(token) } });
     expect(tx.user.update).toHaveBeenCalledWith(expect.objectContaining({ data: { identityStatus: 'ACTIVE', pendingExpiresAt: null } }));
   });
@@ -157,7 +148,7 @@ describe('registration response enumeration protection', () => {
     const response = await request(app()).post('/api/v1/central/verify-email').send({ challengeId, code });
 
     expect(response.status).toBe(200);
-    expect(response.body.data).toEqual({ verified: true, phoneVerificationAvailable: false, phoneChallengeId: null });
+    expect(response.body.data).toEqual({ verified: true });
     expect(prismaMock.authChallenge.findUnique).toHaveBeenCalledWith({ where: { id: challengeId } });
     expect(tx.authChallenge.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: challengeId, attempts: { lt: 5 } }) }));
   });

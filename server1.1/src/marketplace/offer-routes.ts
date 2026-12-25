@@ -3,9 +3,9 @@ import { Router } from 'express';
 import { z } from 'zod';
 import type { AppConfig } from '../config/env.js';
 import { requireRole } from '../auth/authorize.js';
-import { isSellerCommerciallyApproved } from '../domain/seller-verification.js';
 import type { AuthStore } from '../auth/store.js';
 import { getPrismaClient } from '../db/prisma.js';
+import { createInAppNotification } from '../notifications/user-notification.js';
 import { millimesToTnd, tndToMillimes } from '../domain/money.js';
 import { publicRequestStatus, withoutNestedRequestVin } from './request-privacy.js';
 import { clientOfferLabels } from './offer-privacy.js';
@@ -136,8 +136,8 @@ async function expireOffers(prisma: PrismaClient, where: Prisma.OfferWhereInput,
       const changed = await tx.offer.updateMany({ where: { id: offer.id, status: 'PENDING', expiresAt: { lte: now } }, data: { status: 'EXPIRED' } });
       if (changed.count) {
         await tx.offerEvent.create({ data: { offerId: offer.id, fromState: 'PENDING', toState: 'EXPIRED', note: 'Offer expired.' } });
-        await tx.notification.create({ data: { userId: offer.sellerId, type: 'OFFER_EXPIRED', title: 'Offer expired', message: 'Your offer expired before the Client responded.', link: '/seller/offers' } });
-        await tx.notification.create({ data: { userId: offer.request.clientId, type: 'OFFER_EXPIRED', title: 'Offer expired', message: 'A seller offer on your request has expired.', link: '/client/offers' } });
+        await createInAppNotification(tx, config, { userId: offer.sellerId, type: 'OFFER_EXPIRED', title: 'Offre expirée', message: 'Votre offre a expiré avant que le client ne réponde.', link: '/seller/offers' });
+        await createInAppNotification(tx, config, { userId: offer.request.clientId, type: 'OFFER_EXPIRED', title: 'Offre expirée', message: 'Une offre de vendeur liée à votre demande a expiré.', link: '/client/offers' });
       }
     }
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }));
@@ -145,7 +145,7 @@ async function expireOffers(prisma: PrismaClient, where: Prisma.OfferWhereInput,
 
 export function createOfferRouter(config: AppConfig, dependencies: { authStore?: AuthStore; prisma?: PrismaClient; now?: () => Date } = {}) {
   const router = Router();
-  const sellerOnly = requireRole(config, 'SELLER', { verifiedSeller: true, ...(dependencies.authStore ? { store: dependencies.authStore } : {}) });
+  const sellerOnly = requireRole(config, 'SELLER', { ...(dependencies.authStore ? { store: dependencies.authStore } : {}) });
   const clientOnly = requireRole(config, 'CLIENT', { ...(dependencies.authStore ? { store: dependencies.authStore } : {}) });
   const db = () => dependencies.prisma ?? (config.DATABASE_URL ? getPrismaClient(config.DATABASE_URL) : null);
   const now = dependencies.now ?? (() => new Date());
@@ -221,8 +221,6 @@ export function createOfferRouter(config: AppConfig, dependencies: { authStore?:
     const input = parsed.data;
     try {
       const offer = await serializable(() => prisma.$transaction(async (tx) => {
-        const seller = await tx.sellerProfile.findUnique({ where: { userId: sellerId }, select: { verificationStatus: true } });
-        if (!seller || !isSellerCommerciallyApproved(seller.verificationStatus)) return { kind: 'unverified' as const };
         const target = await tx.marketplaceRequest.findUnique({ where: { id: input.requestId } });
         if (!target || !['PUBLISHED', 'OFFERS_RECEIVED'].includes(target.status)) return { kind: 'closed' as const };
         if (target.clientId === sellerId) return { kind: 'self' as const };
@@ -245,10 +243,9 @@ export function createOfferRouter(config: AppConfig, dependencies: { authStore?:
         });
         await tx.offerEvent.create({ data: { offerId: created.id, actorId: sellerId, toState: 'PENDING' } });
         await tx.marketplaceRequest.updateMany({ where: { id: input.requestId, status: 'PUBLISHED' }, data: { status: 'OFFERS_RECEIVED' } });
-        await tx.notification.create({ data: { userId: target.clientId, type: 'OFFER_RECEIVED', title: 'New offer received', message: `A seller made an offer for ${target.partName}.`, link: `/client/requests/${target.id}` } });
+        await createInAppNotification(tx, config, { userId: target.clientId, type: 'OFFER_RECEIVED', title: 'Nouvelle offre reçue', message: `Un vendeur a proposé une offre pour ${target.partName}.`, link: `/client/requests/${target.id}` });
         return { kind: 'created' as const, offer: created };
       }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }));
-      if (offer.kind === 'unverified') { error(response, 403, 'SELLER_VERIFICATION_REQUIRED', 'A verified seller account is required.'); return; }
       if (offer.kind === 'closed') { error(response, 409, 'REQUEST_NOT_OPEN', 'This request is no longer accepting offers.'); return; }
       if (offer.kind === 'self') { error(response, 403, 'OWN_REQUEST', 'You cannot offer on your own request.'); return; }
       if (offer.kind === 'mismatch') { error(response, 400, 'OFFER_MISMATCH', 'Offer quantity and condition must match the request.'); return; }
@@ -388,7 +385,7 @@ export function createOfferRouter(config: AppConfig, dependencies: { authStore?:
         const changed = await tx.offer.updateMany({ where: { id: offerId, status: 'PENDING' }, data: { status: 'REJECTED' } });
         if (!changed.count) return 'conflict' as const;
         await tx.offerEvent.create({ data: { offerId, actorId: clientId, fromState: 'PENDING', toState: 'REJECTED' } });
-        await tx.notification.create({ data: { userId: current.sellerId, type: 'OFFER_REJECTED', title: 'Offer declined', message: 'The Client declined your offer.', link: '/seller/offers' } });
+        await createInAppNotification(tx, config, { userId: current.sellerId, type: 'OFFER_REJECTED', title: 'Offre refusée', message: 'Le client a refusé votre offre.', link: '/seller/offers' });
         return 'rejected' as const;
       }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }));
       if (result === 'missing') { error(response, 404, 'OFFER_NOT_FOUND', 'Offer was not found.'); return; }
@@ -431,9 +428,9 @@ export function createOfferRouter(config: AppConfig, dependencies: { authStore?:
           const closed = await tx.offer.updateMany({ where: { id: competitor.id, status: 'PENDING' }, data: { status: 'REJECTED' } });
           if (!closed.count) continue;
           await tx.offerEvent.create({ data: { offerId: competitor.id, actorId: clientId, fromState: 'PENDING', toState: 'REJECTED', note: 'Another offer was accepted.' } });
-          await tx.notification.create({ data: { userId: competitor.sellerId, type: 'OFFER_CLOSED', title: 'Request filled', message: 'Another seller offer was accepted for this request.', link: '/seller/offers' } });
+          await createInAppNotification(tx, config, { userId: competitor.sellerId, type: 'OFFER_CLOSED', title: 'Demande satisfaite', message: 'Une offre d’un autre vendeur a été acceptée pour cette demande.', link: '/seller/offers' });
         }
-        await tx.notification.create({ data: { userId: current.sellerId, type: 'OFFER_ACCEPTED', title: 'Offer accepted', message: 'The Client accepted your offer.', link: `/seller/orders/${order.id}` } });
+        await createInAppNotification(tx, config, { userId: current.sellerId, type: 'OFFER_ACCEPTED', title: 'Offre acceptée', message: 'Le client a accepté votre offre.', link: `/seller/orders/${order.id}` });
         return { kind: 'accepted' as const, order };
       }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }));
       if (result.kind === 'missing') { error(response, 404, 'OFFER_NOT_FOUND', 'Offer was not found.'); return; }

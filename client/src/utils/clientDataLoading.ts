@@ -84,10 +84,11 @@ export function createClientResourceLoader(dependencies: ResourceLoaderDependenc
           dependencies.onAuthenticationFailure();
           return;
         }
+        const resourceLabel = { requests: 'les demandes', offers: 'les offres', orders: 'les commandes', notifications: 'les notifications' }[resource];
         const rawMessage = error instanceof Error && error.message ? error.message : '';
         const message = /unexpected error occurred|failed to fetch|networkerror|load failed/i.test(rawMessage)
-          ? `Could not load ${resource}. The marketplace service may be unavailable. Check your connection and retry.`
-          : rawMessage || `Could not load ${resource}. Check your connection and retry.`;
+          ? `Impossible de charger ${resourceLabel}. Le service est peut-être indisponible. Vérifiez votre connexion et réessayez.`
+          : rawMessage || `Impossible de charger ${resourceLabel}. Vérifiez votre connexion et réessayez.`;
         dependencies.setStatus(resource, 'error', message);
       } finally {
         inFlight.delete(key);

@@ -21,7 +21,7 @@ test('Client blank and one-sided budgets remain distinct from zero', () => {
   assert.deepEqual(validateRequestBudgetRange('0', ''), { valid: true, minBudget: '0', maxBudget: null });
   assert.deepEqual(validateRequestBudgetRange('', '125.750'), { valid: true, minBudget: null, maxBudget: '125.750' });
   assert.notEqual(formatTndAmount('0'), formatTndAmount(null));
-  assert.equal(formatTndBudgetRange(null, null), 'Not specified');
+  assert.equal(formatTndBudgetRange(null, null), 'Non précisé');
 });
 
 test('Client rejects reversed, negative, malformed, over-precise and over-limit budgets', () => {
@@ -39,7 +39,7 @@ test('Client range formatter is exact, consistent, and sorts decimal amounts wit
   assert.notEqual(formatted, formatTndAmount('125.751'));
   assert.equal(formatTndBudgetRange('125.750', '999999.999'), `${formatted} – ${formatTndAmount('999999.999')}`);
   assert.equal(formatTndBudgetRange('0', '0'), `${formatTndAmount('0')} – ${formatTndAmount('0')}`);
-  assert.equal(formatTndBudgetRange(null, '125.750'), `Not specified – ${formatted}`);
+  assert.equal(formatTndBudgetRange(null, '125.750'), `Non précisé – ${formatted}`);
   assert.ok(compareTndAmountsDescending('125.750', '125.5') < 0);
   assert.ok(compareTndAmountsDescending('125.5', null) < 0);
 });

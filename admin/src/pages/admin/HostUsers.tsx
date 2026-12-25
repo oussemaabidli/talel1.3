@@ -1,3 +1,4 @@
+import { frenchLabel } from '../../../../shared/frenchLabels.ts';
 import React, { useState } from 'react';
 import { useStore } from '../../store/useStore';
 import { SearchInput, Avatar, ConfirmModal } from '../../components/ui';
@@ -34,9 +35,9 @@ export const HostUsers: React.FC = () => {
       try {
         await hostApi(`/host/users/${encodeURIComponent(user.id)}/status`, { method: 'PATCH', body: JSON.stringify({ isActive: !user.isActive }) });
         toggleUserStatus(confirmToggleId);
-        addToast('success', 'User account status updated');
+        addToast('success', "Statut du compte utilisateur mis à jour");
         setConfirmToggleId(null);
-      } catch (error) { addToast('error', error instanceof Error ? error.message : 'Unable to update account.'); }
+      } catch (error) { addToast('error', error instanceof Error ? error.message : "Impossible de mettre à jour le compte."); }
     }
   };
 
@@ -44,21 +45,21 @@ export const HostUsers: React.FC = () => {
     <div className="space-y-6 max-w-7xl mx-auto pb-16">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold text-navy-900">Talel Admin — User Management</h1>
+          <h1 className="text-2xl font-extrabold text-navy-900">{"Talel Administration — Gestion des utilisateurs"}</h1>
           <p className="text-sm text-text-secondary">
-            Manage buyer accounts, verified store suppliers, and account statuses across the platform.
+            {"Gérez les comptes acheteurs, les boutiques vérifiées et les statuts des comptes sur la plateforme."}
           </p>
         </div>
       </div>
 
       {/* Filter and Search Bar */}
       <div className="card p-4 flex flex-col sm:flex-row items-center gap-3 justify-between">
-        <div className="w-full sm:max-w-xs"><h2 className="mb-2 text-sm font-bold text-navy-900">Filter &amp; Search</h2>
+        <div className="w-full sm:max-w-xs"><h2 className="mb-2 text-sm font-bold text-navy-900">{"Filtres et recherche"}</h2>
         <div className="w-full sm:w-80">
           <SearchInput
             value={search}
             onChange={setSearch}
-            placeholder="Search user name, email, or ID..."
+            placeholder={"Rechercher par nom, e-mail ou identifiant utilisateur…"}
           />
         </div>
         </div>
@@ -70,7 +71,7 @@ export const HostUsers: React.FC = () => {
               roleFilter === 'all' ? 'bg-navy-900 text-white' : 'bg-surface-secondary text-text-secondary hover:text-navy-900'
             }`}
           >
-            All ({allUsers.length})
+            {"Tous ("}{allUsers.length})
           </button>
           <button
             onClick={() => setRoleFilter('client')}
@@ -93,14 +94,14 @@ export const HostUsers: React.FC = () => {
 
       {/* Users Table */}
       <div className="card overflow-hidden">
-        <header className="flex items-end justify-between gap-4 border-b border-border p-5"><div><h2 className="text-base font-bold text-navy-900">Records &amp; Activity</h2><p className="mt-1 text-xs text-text-secondary">Client and supplier account access.</p></div><span className="font-mono text-xs text-text-secondary">{filteredUsers.length} USERS</span></header>
+        <header className="flex items-end justify-between gap-4 border-b border-border p-5"><div><h2 className="text-base font-bold text-navy-900">{"Dossiers et activité"}</h2><p className="mt-1 text-xs text-text-secondary">{"Accès aux comptes clients et fournisseurs."}</p></div><span className="font-mono text-xs text-text-secondary">{filteredUsers.length} {"UTILISATEURS"}</span></header>
         <div className="overflow-x-auto">
           <table className="w-full text-left">
             <thead>
               <tr className="border-b border-border text-[11px] font-semibold text-text-secondary uppercase bg-surface-secondary/50">
-                <th className="py-3 px-4">User</th>
-                <th className="py-3 px-4">Role</th>
-                <th className="py-3 px-4">Status</th>
+                <th className="py-3 px-4">{"Utilisateur"}</th>
+                <th className="py-3 px-4">{"Rôle"}</th>
+                <th className="py-3 px-4">{"Statut"}</th>
                 <th className="py-3 px-4 text-right">Actions</th>
               </tr>
             </thead>
@@ -112,7 +113,7 @@ export const HostUsers: React.FC = () => {
                       <Avatar name={u.displayName} size="sm" />
                       <div>
                         <p className="font-bold text-navy-900 text-xs">{u.displayName}</p>
-                        <p className="text-[11px] text-text-secondary">{u.subtext} · Joined {formatDate(u.createdAt)}</p>
+                        <p className="text-[11px] text-text-secondary">{u.subtext} {"· Inscrit le"} {formatDate(u.createdAt)}</p>
                       </div>
                     </div>
                   </td>
@@ -120,15 +121,15 @@ export const HostUsers: React.FC = () => {
                     <span className={`px-2 py-0.5 rounded-full font-bold uppercase text-[10px] ${
                       u.role === 'seller' ? 'bg-green-100 text-green-800' : 'bg-blue-100 text-blue-800'
                     }`}>
-                      {u.role}
+                      {frenchLabel(u.role)}
                     </span>
-                    <span className="mt-1 block text-[10px] text-text-secondary">{u.isVerified ? 'Verified' : 'Pending verification'} · {u.city || 'Location not provided'}, Tunisia</span>
+                    <span className="mt-1 block text-[10px] text-text-secondary">{u.role === 'seller' ? "Approuvé automatiquement" : "Compte client"} · {u.city || "Localisation non renseignée"}{", Tunisie"}</span>
                   </td>
                   <td className="py-3.5 px-4 text-xs">
                     <span className={`px-2 py-0.5 rounded-full font-semibold text-[11px] ${
                       u.isActive ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'
                     }`}>
-                      {u.isActive ? 'Active' : 'Suspended'}
+                      {u.isActive ? "Actif" : "Suspendu"}
                     </span>
                   </td>
                   <td className="py-3.5 px-4 text-right">
@@ -140,7 +141,7 @@ export const HostUsers: React.FC = () => {
                           : 'border-green-200 text-green-700 bg-green-50 hover:bg-green-100'
                       }`}
                     >
-                      {u.isActive ? 'Suspend' : 'Activate'}
+                      {u.isActive ? "Suspendre" : "Activer"}
                     </button>
                   </td>
                 </tr>
@@ -155,9 +156,9 @@ export const HostUsers: React.FC = () => {
         isOpen={!!confirmToggleId}
         onClose={() => setConfirmToggleId(null)}
         onConfirm={handleToggle}
-        title="Toggle User Status"
-        message="Are you sure you want to change this user account status? Suspended users will not be able to transact."
-        confirmText="Confirm Status Change"
+        title={"Modifier le statut de l’utilisateur"}
+        message={"Voulez-vous modifier le statut de ce compte ? Les utilisateurs suspendus ne pourront plus effectuer de transactions."}
+        confirmText={"Confirmer le changement de statut"}
         variant="primary"
       />
     </div>

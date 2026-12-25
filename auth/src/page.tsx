@@ -1,3 +1,4 @@
+import { frenchApiMessage } from '../../shared/frenchMessages.ts';
 import { useEffect, useState, type FormEvent } from 'react';
 import { workspaceForRoles } from './workspace-routing.mjs';
 import { getAuthActionAvailability, type AuthCapabilities, type AuthCapabilityStatus } from './availability';
@@ -12,17 +13,15 @@ import {
   CheckIcon,
   InfoIcon,
   MailCheckIcon,
-  MailIcon,
-  PhoneIcon,
   StoreIcon,
 } from './components/Icons';
 
 const apiBase = new URL(import.meta.env.VITE_API_BASE_URL || '/api/v1', window.location.origin).toString().replace(/\/$/, '');
 const initialParams = new URLSearchParams(window.location.search);
 const accountActionNotice = initialParams.get('notice') === 'password-changed'
-  ? 'Password changed. Sign in with your new password.'
+  ? 'Mot de passe modifié. Connectez-vous avec votre nouveau mot de passe.'
   : initialParams.get('notice') === 'account-closed'
-    ? 'Your Talel account has been closed.'
+    ? 'Votre compte Talel a été fermé.'
     : '';
 const requestedContinue = initialParams.get('continue') ?? '';
 function safeContinue(value: string): string {
@@ -49,8 +48,8 @@ function readRememberedIdentifier(): string {
 async function api(path: string, body?: unknown, method = 'POST') {
   const response = await fetch(`${apiBase}${path}`, { method, credentials: 'include', ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }) });
   const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(result?.error?.message ?? 'The request could not be completed.');
-  return result.data;
+  if (!response.ok) throw new Error(frenchApiMessage(result?.error?.message, 'Impossible de terminer la demande.'));
+  return result.data && typeof result.data.message === 'string' ? { ...result.data, message: frenchApiMessage(result.data.message) } : result.data;
 }
 
 export function AuthPage() {
@@ -62,12 +61,8 @@ export function AuthPage() {
   const [step, setStep] = useState<'credentials' | 'registered' | 'email-verified' | 'forgot' | 'reset' | 'reset-done'>('credentials');
   const [message, setMessage] = useState(accountActionNotice);
   const [busy, setBusy] = useState(false);
-  const [phoneChallengeId, setPhoneChallengeId] = useState('');
   const [emailChallengeId, setEmailChallengeId] = useState('');
-  const [phoneVerificationAvailable, setPhoneVerificationAvailable] = useState(false);
   const [emailDeliveryAvailable, setEmailDeliveryAvailable] = useState(false);
-  const [accountPhoneVerified, setAccountPhoneVerified] = useState(false);
-  const [phoneSetupStage, setPhoneSetupStage] = useState(false);
   const [capabilities, setCapabilities] = useState<AuthCapabilities | null>(null);
   const [capabilityStatus, setCapabilityStatus] = useState<AuthCapabilityStatus>('loading');
   const [loginIdentifier, setLoginIdentifier] = useState(() => readRememberedIdentifier());
@@ -81,8 +76,8 @@ export function AuthPage() {
   useEffect(() => {
     let active = true;
     void api('/central/capabilities', undefined, 'GET').then((data) => {
-      if (active && typeof data?.smsConfigured === 'boolean' && typeof data?.emailConfigured === 'boolean') {
-        setCapabilities({ smsConfigured: data.smsConfigured, emailConfigured: data.emailConfigured });
+      if (active && typeof data?.emailConfigured === 'boolean') {
+        setCapabilities({ emailConfigured: data.emailConfigured });
         setCapabilityStatus('ready');
       } else if (active) {
         setCapabilityStatus('unavailable');
@@ -98,14 +93,9 @@ export function AuthPage() {
     const endpoint = path === '/verify-contact' ? '/central/contact-change/verify-email' : '/central/verify-email';
     void api(endpoint, { token: emailToken }).then((data) => {
       window.history.replaceState({}, '', '/');
-      if (endpoint === '/central/verify-email') {
-        setPhoneSetupStage(true);
-        setPhoneChallengeId(String(data.phoneChallengeId ?? ''));
-        setPhoneVerificationAvailable(data.phoneVerificationAvailable === true && Boolean(data.phoneChallengeId));
-      }
       setStep('email-verified');
-      setMessage(data?.message ?? (endpoint.includes('contact-change') ? 'Your new email is verified and active.' : 'Your email is verified.'));
-    }).catch((error: unknown) => setMessage(error instanceof Error ? error.message : 'Email verification failed.'));
+      setMessage(data?.message ?? (endpoint.includes('contact-change') ? "Votre nouvelle adresse e-mail est vérifiée et active." : "Votre adresse e-mail est vérifiée."));
+    }).catch((error: unknown) => setMessage(error instanceof Error ? error.message : "La vérification de l’adresse e-mail a échoué."));
   }, [emailToken]);
 
   useEffect(() => { if (window.location.pathname === '/reset-password' && emailToken) setStep('reset'); }, [emailToken]);
@@ -115,7 +105,7 @@ export function AuthPage() {
       if (!data?.authenticated) return;
       const destination = continueTo || workspaceForRoles(data.roles);
       if (destination) { window.location.replace(destination); return; }
-      setMessage('This account does not have one recognized workspace role. Contact Talel support.');
+      setMessage("Ce compte ne possède pas un rôle reconnu unique. Contactez l’assistance Talel.");
     }).catch(() => undefined);
   }, []);
 
@@ -140,7 +130,7 @@ export function AuthPage() {
       const passwordValue = String(form.get('password') ?? '');
       const confirmValue = String(form.get('confirmPassword') ?? '');
       if (passwordValue !== confirmValue) {
-        setMessage('The passwords do not match.');
+        setMessage("Les mots de passe ne correspondent pas.");
         return;
       }
     }
@@ -150,15 +140,13 @@ export function AuthPage() {
         const submittedEmail = String(form.get('email') ?? '').trim();
         const data = await api('/central/register', { role, email: form.get('email'), phone: form.get('phone'), password: form.get('password'), name: form.get('name'), ...(role === 'SELLER' ? { shopName: form.get('shopName'), businessPhone: form.get('businessPhone'), businessEmail: form.get('businessEmail'), address: form.get('address'), city: form.get('city') } : {}) });
         setVerificationTarget(submittedEmail);
-        setPhoneChallengeId(String(data.phoneChallengeId ?? ''));
         setEmailChallengeId(String(data.emailChallengeId ?? ''));
-        setPhoneVerificationAvailable(false);
         setEmailDeliveryAvailable(data.emailVerificationAvailable === true);
         setOtpResetCounter((count) => count + 1);
         setStep('registered');
         setMessage(data?.message ?? (data.emailVerificationAvailable === true
-          ? 'Your account was created. Enter the email code to activate it; phone verification comes afterward and is optional.'
-          : 'Your account was created but remains inactive. Email delivery is not configured yet, so a verification code cannot be sent.'));
+          ? "Votre compte a été créé. Saisissez le code reçu par e-mail pour l’activer."
+          : "Votre compte a été créé mais reste inactif. L’envoi d’e-mails n’est pas encore configuré, aucun code de vérification ne peut être envoyé."));
       } else {
         const identifierValue = String(form.get('identifier') ?? '').trim();
         try {
@@ -169,41 +157,23 @@ export function AuthPage() {
         }
         const data = await api('/central/login', { identifier: form.get('identifier'), password: form.get('password') });
         if (data.status === 'PENDING_VERIFICATION') {
-          setVerificationTarget(identifierValue);
-          setPhoneChallengeId(String(data.phoneChallengeId ?? ''));
+          setVerificationTarget(identifierValue.includes('@') ? identifierValue : '');
           setEmailChallengeId(String(data.emailChallengeId ?? ''));
-          const phoneAvailable = data.phoneVerificationAvailable === true && Boolean(data.phoneChallengeId);
-          const emailRequired = data.emailVerificationRequired !== false;
-          setPhoneVerificationAvailable(phoneAvailable);
           setEmailDeliveryAvailable(data.emailVerificationAvailable === true);
           setOtpResetCounter((count) => count + 1);
           setStep('registered');
-          setMessage(data.emailVerificationAvailable === true
-            ? pendingVerificationMessage(phoneAvailable, emailRequired)
-            : 'Your account is awaiting email activation. Email delivery is not configured yet; check again after it is set up.');
+          setMessage(pendingVerificationMessage(data.emailVerificationAvailable === true));
           return;
         }
-        if (data.authenticated !== true) throw new Error('Sign-in could not be completed. Please try again.');
+        if (data.authenticated !== true) throw new Error("Impossible de terminer la connexion. Réessayez.");
         if (continueTo) window.location.assign(continueTo);
         else {
           const destination = workspaceForRoles(data?.roles);
-          if (!destination) throw new Error('Your account does not have exactly one recognized workspace role. Contact Talel support.');
+          if (!destination) throw new Error("Votre compte ne possède pas un rôle reconnu unique. Contactez l’assistance Talel.");
           window.location.assign(destination);
         }
       }
-    } catch (error) { setMessage(error instanceof Error ? error.message : 'The request could not be completed.'); }
-    finally { setBusy(false); }
-  }
-
-  async function verifyPhone(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setBusy(true); setMessage('');
-    const form = new FormData(event.currentTarget);
-    try {
-      await api('/central/verify-phone', { challengeId: phoneChallengeId, code: form.get('code') });
-      setPhoneVerificationAvailable(false);
-      setAccountPhoneVerified(true);
-      setMessage('Your phone is verified. You can now sign in.');
-    } catch (error) { setMessage(error instanceof Error ? error.message : 'Phone verification failed.'); }
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Impossible de terminer la demande."); }
     finally { setBusy(false); }
   }
 
@@ -211,25 +181,12 @@ export function AuthPage() {
     event.preventDefault(); setBusy(true); setMessage('');
     const form = new FormData(event.currentTarget);
     try {
-      const data = await api('/central/verify-email', { challengeId: emailChallengeId, code: form.get('code') });
-      setPhoneSetupStage(true);
-      setPhoneChallengeId(String(data.phoneChallengeId ?? ''));
-      setPhoneVerificationAvailable(data.phoneVerificationAvailable === true && Boolean(data.phoneChallengeId));
+      await api('/central/verify-email', { challengeId: emailChallengeId, code: form.get('code') });
       setOtpResetCounter((count) => count + 1);
       setStep('email-verified');
-      setMessage('Your email is verified.');
-    } catch (error) { setMessage(error instanceof Error ? error.message : 'Email verification failed.'); }
+      setMessage("Votre adresse e-mail est vérifiée.");
+    } catch (error) { setMessage(error instanceof Error ? error.message : "La vérification de l’adresse e-mail a échoué."); }
     finally { setBusy(false); }
-  }
-
-  function skipOptionalPhoneVerification() {
-    setPhoneVerificationAvailable(false);
-    setStep('credentials');
-    setMode('login');
-    setPhoneSetupStage(false);
-    setMessage(accountPhoneVerified
-      ? 'Your phone is verified. Sign in with your email and password.'
-      : 'Phone verification skipped. Your account is active, and your phone remains unverified. Sign in with your email and password.');
   }
 
   async function refreshEmailDelivery() {
@@ -237,27 +194,25 @@ export function AuthPage() {
     try {
       const data = await api('/central/capabilities', undefined, 'GET');
       const available = data?.emailConfigured === true;
-      setCapabilities({ smsConfigured: data?.smsConfigured === true, emailConfigured: available });
+      setCapabilities({ emailConfigured: available });
       setCapabilityStatus('ready');
       setEmailDeliveryAvailable(available);
       setMessage(available
-        ? 'Email delivery is ready. Request a new verification code below.'
-        : 'Email delivery is not ready yet. Your account remains pending; try again after email service is configured.');
-    } catch (error) { setMessage(error instanceof Error ? error.message : 'Email delivery status could not be checked.'); }
+        ? "L’envoi d’e-mails est disponible. Demandez un nouveau code ci-dessous."
+        : "L’envoi d’e-mails n’est pas encore disponible. Votre compte reste en attente. Réessayez une fois le service configuré.");
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Impossible de vérifier l’état du service d’envoi d’e-mails."); }
     finally { setBusy(false); }
   }
 
-  async function resendVerification(channel: 'sms' | 'email', challengeOverride?: string) {
-    const id = challengeOverride || (channel === 'sms' ? phoneChallengeId : emailChallengeId);
-    if (!id) { setMessage('Verification cannot be resent for this request. Return to sign in and try again.'); return; }
+  async function resendVerification(challengeOverride?: string) {
+    const id = challengeOverride || emailChallengeId;
+    if (!id) { setMessage("Impossible de renvoyer le code pour cette demande. Revenez à la connexion et réessayez."); return; }
     setBusy(true); setMessage('');
     try {
       await api(`/central/challenges/${encodeURIComponent(id)}/resend`, {});
       setOtpResetCounter((count) => count + 1);
-      setMessage(channel === 'sms'
-        ? 'If this phone verification request is still valid, a new SMS code has been requested.'
-        : 'If this email verification request is still valid, a new email code has been requested.');
-    } catch (error) { setMessage(error instanceof Error ? error.message : 'A new verification message could not be requested.'); }
+      setMessage("Si cette demande de vérification est toujours valide, un nouveau code a été demandé.");
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Impossible de demander un nouveau message de vérification."); }
     finally { setBusy(false); }
   }
 
@@ -272,9 +227,9 @@ export function AuthPage() {
         setMessage(data.message);
       } else {
         await api('/central/password/reset', { token: emailToken, password: form.get('password') });
-        window.history.replaceState({}, '', '/'); setStep('reset-done'); setMessage('Password updated. Sign in again with your new password.');
+        window.history.replaceState({}, '', '/'); setStep('reset-done'); setMessage("Mot de passe mis à jour. Reconnectez-vous avec votre nouveau mot de passe.");
       }
-    } catch (error) { setMessage(error instanceof Error ? error.message : 'The request could not be completed.'); }
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Impossible de terminer la demande."); }
     finally { setBusy(false); }
   }
 
@@ -285,29 +240,29 @@ export function AuthPage() {
       {/* SIGN IN (Image 1) */}
       {step === 'credentials' && mode === 'login' && (
         <div className="auth-card-content">
-          <h2 className="auth-card-title">Welcome back.</h2>
-          <p className="auth-card-subtitle">Sign in to continue your Talel experience.</p>
+          <h2 className="auth-card-title">{"Bon retour."}</h2>
+          <p className="auth-card-subtitle">{"Connectez-vous pour accéder à votre espace Talel."}</p>
 
           <form className="auth-form" onSubmit={submit}>
           <TunisiaPhoneField
             id="login-identifier"
             name="identifier"
-            label="Email address or phone number"
+            label={"Adresse e-mail ou téléphone"}
             mode="identifier"
             required
             initialValue={loginIdentifier}
             onValueChange={setLoginIdentifier}
-            placeholder="name@company.tn or 20 000 000"
+            placeholder={"nom@entreprise.tn ou 20 000 000"}
           />
 
             <PasswordInput
-              label="Password"
+              label={"Mot de passe"}
               name="password"
               autoComplete="current-password"
               minLength={12}
               maxLength={128}
               required
-              placeholder="Enter your password"
+              placeholder={"Saisissez votre mot de passe"}
             />
 
             <div className="auth-meta-row">
@@ -318,14 +273,14 @@ export function AuthPage() {
                   checked={rememberMe}
                   onChange={(event) => setRememberMe(event.target.checked)}
                 />
-                <span>Remember me</span>
+                <span>{"Se souvenir de moi"}</span>
               </label>
               <button
                 type="button"
                 className="btn-link"
                 onClick={() => { setStep('forgot'); setMessage(''); }}
               >
-                Forgot password?
+                {"Mot de passe oublié ?"}
               </button>
             </div>
 
@@ -336,16 +291,16 @@ export function AuthPage() {
               className="btn-primary"
               disabled={busy || !credentialAvailability.available}
             >
-              {busy ? 'Please wait…' : 'Sign in'}
+              {busy ? "Veuillez patienter…" : "Se connecter"}
             </button>
           </form>
 
           <hr className="auth-divider" />
 
           <div className="auth-switch-prompt">
-            <span>New to Talel?</span>
+            <span>{"Nouveau sur Talel ?"}</span>
             <button type="button" className="btn-link" onClick={openRegister}>
-              Create an account
+              {"Créer un compte"}
             </button>
           </div>
 
@@ -355,10 +310,10 @@ export function AuthPage() {
       {/* REGISTER STEP 1: ACCOUNT TYPE SELECTOR (Image 5) */}
       {step === 'credentials' && mode === 'register' && registerStage === 'select-role' && (
         <>
-          <h2 className="auth-card-title">How would you like to join Talel?</h2>
-          <p className="auth-card-subtitle">Select your account type to get started.</p>
+          <h2 className="auth-card-title">{"Comment souhaitez-vous rejoindre Talel ?"}</h2>
+          <p className="auth-card-subtitle">{"Sélectionnez votre type de compte pour commencer."}</p>
 
-          <div className="role-cards" role="radiogroup" aria-label="Account type">
+          <div className="role-cards" role="radiogroup" aria-label={"Type de compte"}>
             <button
               type="button"
               role="radio"
@@ -370,8 +325,8 @@ export function AuthPage() {
                 <CarIcon width={20} height={20} />
               </span>
               <span className="role-card-text">
-                <span className="role-card-title">I&apos;m looking for parts.</span>
-                <span className="role-card-desc">Find automotive parts and connect with businesses you can trust.</span>
+                <span className="role-card-title">{"Je recherche des pièces."}</span>
+                <span className="role-card-desc">{"Trouvez des pièces automobiles auprès de professionnels de confiance."}</span>
               </span>
               <span className="role-card-radio" aria-hidden="true">
                 {role === 'CLIENT' && <CheckIcon width={12} height={12} />}
@@ -389,8 +344,8 @@ export function AuthPage() {
                 <StoreIcon width={20} height={20} />
               </span>
               <span className="role-card-text">
-                <span className="role-card-title">I&apos;m a business.</span>
-                <span className="role-card-desc">Register your automotive business and connect with customers looking for your products and services.</span>
+                <span className="role-card-title">{"Je suis une entreprise."}</span>
+                <span className="role-card-desc">{"Inscrivez votre entreprise automobile et échangez avec les clients qui recherchent vos produits et services."}</span>
               </span>
               <span className="role-card-radio" aria-hidden="true">
                 {role === 'SELLER' && <CheckIcon width={12} height={12} />}
@@ -403,16 +358,16 @@ export function AuthPage() {
             className="btn-primary"
             onClick={() => { setRegisterStage('form'); setMessage(''); }}
           >
-            <span>Continue</span>
+            <span>{"Continuer"}</span>
             <ArrowRightIcon width={16} height={16} aria-hidden="true" />
           </button>
 
           <hr className="auth-divider" />
 
           <div className="auth-switch-prompt">
-            <span>Already have an account?</span>
+            <span>{"Déjà inscrit ?"}</span>
             <button type="button" className="btn-link" onClick={openLogin}>
-              Sign in
+              {"Se connecter"}
             </button>
           </div>
         </>
@@ -421,83 +376,83 @@ export function AuthPage() {
       {/* REGISTER STEP 2: ACCOUNT DETAILS FORM (Image 4) */}
       {step === 'credentials' && mode === 'register' && registerStage === 'form' && (
         <>
-          <h2 className="auth-card-title">Create your account.</h2>
-          <p className="auth-card-subtitle">Join Talel and make finding automotive parts easier.</p>
+          <h2 className="auth-card-title">{"Créez votre compte."}</h2>
+          <p className="auth-card-subtitle">{"Rejoignez Talel pour trouver plus facilement vos pièces automobiles."}</p>
 
           <div className="register-role-pill">
-            <span>Account type: <strong>{role === 'SELLER' ? 'Automotive Business (Seller)' : 'Buyer (Client)'}</strong></span>
+            <span>{"Type de compte :"} <strong>{role === 'SELLER' ? "Professionnel de l’automobile (vendeur)" : "Acheteur (client)"}</strong></span>
             <button
               type="button"
               className="btn-link"
               onClick={() => { setRegisterStage('select-role'); setMessage(''); }}
             >
-              Change
+              {"Modifier"}
             </button>
           </div>
 
           <form className="auth-form" onSubmit={submit}>
             <div className="field-group">
-              <label htmlFor="reg-name" className="field-label">Full name</label>
-              <input id="reg-name" name="name" autoComplete="name" required placeholder="e.g. Amine Ben Ali" className="field-input" />
+              <label htmlFor="reg-name" className="field-label">{"Nom complet"}</label>
+              <input id="reg-name" name="name" autoComplete="name" required placeholder={"p. ex. Amine Ben Ali"} className="field-input" />
             </div>
 
             {role === 'SELLER' && (
               <>
                 <div className="field-group">
-                  <label htmlFor="reg-shop" className="field-label">Business name</label>
-                  <input id="reg-shop" name="shopName" required placeholder="e.g. Auto Pièces Tunis" className="field-input" />
+                  <label htmlFor="reg-shop" className="field-label">{"Raison sociale"}</label>
+                  <input id="reg-shop" name="shopName" required placeholder={"p. ex. Auto Pièces Tunis"} className="field-input" />
                 </div>
                 <div className="field-grid-2">
-                  <TunisiaPhoneField id="reg-bphone" name="businessPhone" label="Business phone" placeholder="71 000 000" />
+                  <TunisiaPhoneField id="reg-bphone" name="businessPhone" label={"Téléphone professionnel"} placeholder="71 000 000" />
                   <div className="field-group">
-                    <label htmlFor="reg-bemail" className="field-label">Business email</label>
+                    <label htmlFor="reg-bemail" className="field-label">{"E-mail professionnel"}</label>
                     <input id="reg-bemail" name="businessEmail" type="email" placeholder="contact@company.tn" className="field-input" />
                   </div>
                 </div>
                 <div className="field-grid-2">
                   <div className="field-group">
-                    <label htmlFor="reg-city" className="field-label">City</label>
+                    <label htmlFor="reg-city" className="field-label">{"Ville"}</label>
                     <input id="reg-city" name="city" placeholder="Tunis" className="field-input" />
                   </div>
                   <div className="field-group">
-                    <label htmlFor="reg-address" className="field-label">Address</label>
-                    <input id="reg-address" name="address" placeholder="Street & number" className="field-input" />
+                    <label htmlFor="reg-address" className="field-label">{"Adresse"}</label>
+                    <input id="reg-address" name="address" placeholder={"Rue et numéro"} className="field-input" />
                   </div>
                 </div>
               </>
             )}
 
             <div className="field-group">
-              <label htmlFor="reg-email" className="field-label">Email address</label>
+              <label htmlFor="reg-email" className="field-label">{"Adresse e-mail"}</label>
               <input id="reg-email" name="email" type="email" autoComplete="email" required placeholder="amine@example.tn" className="field-input" />
             </div>
 
             <TunisiaPhoneField
               id="reg-phone"
               name="phone"
-              label="Phone number"
+              label={"Numéro de téléphone"}
               required
               placeholder="20 123 456"
             />
 
             <PasswordInput
-              label="Password"
+              label={"Mot de passe"}
               name="password"
               autoComplete="new-password"
               minLength={12}
               maxLength={128}
               required
-              placeholder="Create a strong password (12+ characters)"
+              placeholder={"Créez un mot de passe robuste (12 caractères ou plus)"}
             />
 
             <PasswordInput
-              label="Confirm password"
+              label={"Confirmer le mot de passe"}
               name="confirmPassword"
               autoComplete="new-password"
               minLength={12}
               maxLength={128}
               required
-              placeholder="Re-enter your password"
+              placeholder={"Saisissez à nouveau votre mot de passe"}
             />
 
             {noticeText && <p className="status-banner" role="status">{noticeText}</p>}
@@ -507,20 +462,20 @@ export function AuthPage() {
               className="btn-primary"
               disabled={busy || !credentialAvailability.available}
             >
-              {busy ? 'Creating account…' : 'Create account'}
+              {busy ? "Création du compte…" : "Créer un compte"}
             </button>
           </form>
 
           <p className="field-hint" style={{ marginTop: 12 }}>
-            Host accounts are provisioned separately and cannot register here.
+            {"Les comptes administrateurs sont créés séparément et ne peuvent pas être inscrits ici."}
           </p>
 
           <hr className="auth-divider" />
 
           <div className="auth-switch-prompt">
-            <span>Already have an account?</span>
+            <span>{"Déjà inscrit ?"}</span>
             <button type="button" className="btn-link" onClick={openLogin}>
-              Sign in
+              {"Se connecter"}
             </button>
           </div>
         </>
@@ -529,28 +484,28 @@ export function AuthPage() {
       {/* FORGOT PASSWORD (Image 3) */}
       {step === 'forgot' && (
         <>
-          <h2 className="auth-card-title">Reset your password.</h2>
-          <p className="auth-card-subtitle">Enter your registered email address to receive password reset instructions.</p>
+          <h2 className="auth-card-title">{"Réinitialisez votre mot de passe."}</h2>
+          <p className="auth-card-subtitle">{"Saisissez votre adresse e-mail pour recevoir les instructions de réinitialisation."}</p>
 
           <div className="info-callout">
             <InfoIcon width={18} height={18} className="info-callout-icon" aria-hidden="true" />
             <span>
               {recoveryAvailability.available
-                ? 'If an eligible account exists, we will send a short-lived reset link to your registered email address.'
+                ? "Si un compte éligible existe, un lien temporaire sera envoyé à votre adresse e-mail."
                 : recoveryAvailability.message}
             </span>
           </div>
 
           <form className="auth-form" onSubmit={submitRecovery}>
             <div className="field-group">
-              <label htmlFor="forgot-email" className="field-label">Email address</label>
+              <label htmlFor="forgot-email" className="field-label">{"Adresse e-mail"}</label>
               <input
                 id="forgot-email"
                 name="email"
                 type="email"
                 autoComplete="email"
                 required
-                placeholder="e.g. mechanic@garage.tn"
+                placeholder={"p. ex. mecanicien@garage.tn"}
                 className="field-input"
               />
             </div>
@@ -558,7 +513,7 @@ export function AuthPage() {
             {message && <p className="status-banner" role="status">{message}</p>}
 
             <button type="submit" className="btn-primary" disabled={busy || !recoveryAvailability.available}>
-              <span>{busy ? 'Please wait…' : 'Send reset instructions'}</span>
+              <span>{busy ? "Veuillez patienter…" : "Envoyer les instructions de réinitialisation"}</span>
               <ArrowRightIcon width={16} height={16} aria-hidden="true" />
             </button>
           </form>
@@ -568,7 +523,7 @@ export function AuthPage() {
           <div className="auth-switch-prompt">
             <button type="button" className="btn-link" onClick={openLogin}>
               <ArrowLeftIcon width={14} height={14} aria-hidden="true" />
-              <span>Back to sign in</span>
+              <span>{"Retour à la connexion"}</span>
             </button>
           </div>
         </>
@@ -577,22 +532,22 @@ export function AuthPage() {
       {/* RESET PASSWORD (FROM EMAIL LINK) */}
       {step === 'reset' && (
         <>
-          <h2 className="auth-card-title">Choose a new password.</h2>
-          <p className="auth-card-subtitle">Create a new password of at least 12 characters for your Talel account.</p>
+          <h2 className="auth-card-title">{"Choisissez un nouveau mot de passe."}</h2>
+          <p className="auth-card-subtitle">{"Créez un mot de passe d’au moins 12 caractères pour votre compte Talel."}</p>
 
           <form className="auth-form" onSubmit={submitRecovery}>
             <PasswordInput
-              label="New password"
+              label={"Nouveau mot de passe"}
               name="password"
               autoComplete="new-password"
               minLength={12}
               maxLength={128}
               required
-              placeholder="Minimum 12 characters"
+              placeholder={"12 caractères minimum"}
             />
             {message && <p className="status-banner" role="status">{message}</p>}
             <button type="submit" className="btn-primary" disabled={busy}>
-              {busy ? 'Updating…' : 'Update password'}
+              {busy ? "Mise à jour…" : "Modifier le mot de passe"}
             </button>
           </form>
         </>
@@ -603,11 +558,11 @@ export function AuthPage() {
           <div className="auth-card-icon-badge" aria-hidden="true">
             <CheckIcon width={20} height={20} />
           </div>
-          <h2 className="auth-card-title">Password updated</h2>
-          <p className="auth-card-subtitle">Your password has been changed. Sign in with your new credentials.</p>
+          <h2 className="auth-card-title">{"Mot de passe mis à jour"}</h2>
+          <p className="auth-card-subtitle">{"Votre mot de passe a été modifié. Connectez-vous avec vos nouveaux identifiants."}</p>
           {message && <p className="status-banner" role="status" style={{ marginBottom: 18 }}>{message}</p>}
           <button type="button" className="btn-primary" onClick={openLogin}>
-            Sign in
+            {"Se connecter"}
           </button>
         </>
       )}
@@ -618,29 +573,18 @@ export function AuthPage() {
           <div className="auth-card-icon-badge" aria-hidden="true">
             <MailCheckIcon width={20} height={20} />
           </div>
-          <h2 className="auth-card-title">Verify your account</h2>
+          <h2 className="auth-card-title">{"Vérifiez votre compte"}</h2>
           <p className="auth-card-subtitle">
             {verificationTarget
-              ? <>Enter the 6-digit code sent to <strong>{verificationTarget}</strong>.</>
-              : 'Email verification is required to activate your account. Phone verification is optional afterward.'}
+              ? <>{"Saisissez le code à 6 chiffres envoyé à"} <strong>{verificationTarget}</strong>.</>
+              : "La vérification de votre adresse e-mail est nécessaire pour activer votre compte."}
           </p>
-
-          <div className="channel-tabs" role="tablist" aria-label="Verification step">
-            <button type="button" role="tab" aria-selected="true" className="channel-tab active">
-              <MailIcon width={15} height={15} aria-hidden="true" />
-              <span>Email</span>
-            </button>
-            <button type="button" role="tab" aria-selected="false" disabled className="channel-tab">
-              <PhoneIcon width={15} height={15} aria-hidden="true" />
-              <span>Phone</span>
-            </button>
-          </div>
 
           {message && <p className="status-banner" role="status" style={{ marginBottom: 16 }}>{message}</p>}
 
           {emailDeliveryAvailable ? (
             <form className="auth-form" onSubmit={verifyEmailCode}>
-              <OtpCodeInput name="code" label="Verification code" resetSignal={otpResetCounter} />
+              <OtpCodeInput name="code" label={"Code de vérification"} resetSignal={otpResetCounter} />
 
               <div className="otp-meta-row">
                 <CodeExpiryTimer resetKey={`email-${emailChallengeId}-${otpResetCounter}`} />
@@ -649,25 +593,25 @@ export function AuthPage() {
                     type="button"
                     className="btn-link"
                     disabled={busy}
-                    onClick={() => void resendVerification('email')}
+                    onClick={() => void resendVerification()}
                   >
-                    {busy ? 'Sending…' : 'Resend code'}
+                    {busy ? "Envoi…" : "Renvoyer le code"}
                   </button>
                 )}
               </div>
 
               <button type="submit" className="btn-primary" disabled={busy}>
-                <span>{busy ? 'Verifying…' : 'Verify & Continue'}</span>
+                <span>{busy ? "Vérification…" : "Vérifier et continuer"}</span>
                 <ArrowRightIcon width={16} height={16} aria-hidden="true" />
               </button>
             </form>
           ) : (
             <div className="auth-form">
               <p className="field-hint">
-                <strong>Step 2 of 3:</strong> Email delivery is not ready yet. Check email setup or return to sign in later.
+                <strong>{"Étape 2 sur 2 :"}</strong> {"L’envoi d’e-mails n’est pas encore disponible. Vérifiez la configuration ou reconnectez-vous plus tard."}
               </p>
               <button type="button" className="btn-secondary" disabled={busy} onClick={() => void refreshEmailDelivery()}>
-                Check email setup again
+                {"Vérifier à nouveau l’envoi d’e-mails"}
               </button>
             </div>
           )}
@@ -677,85 +621,26 @@ export function AuthPage() {
           <div className="auth-switch-prompt">
             <button type="button" className="btn-link muted" onClick={openLogin}>
               <ArrowLeftIcon width={14} height={14} aria-hidden="true" />
-              <span>Back to sign in</span>
+              <span>{"Retour à la connexion"}</span>
             </button>
           </div>
         </>
       )}
 
-      {/* EMAIL VERIFIED + OPTIONAL PHONE OTP (Images 2 & 6) */}
+      {/* EMAIL VERIFIED */}
       {step === 'email-verified' && (
         <>
           <div className="auth-card-icon-badge" aria-hidden="true">
             <MailCheckIcon width={20} height={20} />
           </div>
-          <h2 className="auth-card-title">{phoneSetupStage ? 'Verify your account' : 'Email verified'}</h2>
-          <p className="auth-card-subtitle">
-            {phoneSetupStage
-              ? 'Step 3 of 3: Verify your phone (optional). You can skip this and use your account with an unverified phone.'
-              : 'Your email is verified and your account is active.'}
-          </p>
-
-          {phoneSetupStage && (
-            <div className="channel-tabs" role="tablist" aria-label="Verification step">
-              <button type="button" role="tab" aria-selected="false" disabled className="channel-tab">
-                <MailIcon width={15} height={15} aria-hidden="true" />
-                <span>Email</span>
-              </button>
-              <button type="button" role="tab" aria-selected="true" className="channel-tab active">
-                <PhoneIcon width={15} height={15} aria-hidden="true" />
-                <span>Phone</span>
-              </button>
-            </div>
-          )}
+          <h2 className="auth-card-title">{"Adresse e-mail vérifiée"}</h2>
+          <p className="auth-card-subtitle">{"Votre adresse e-mail est vérifiée et votre compte est actif."}</p>
 
           {message && <p className="status-banner" role="status" style={{ marginBottom: 16 }}>{message}</p>}
 
-          {phoneSetupStage ? (
-            <div className="auth-form">
-              {phoneVerificationAvailable ? (
-                <form className="auth-form" onSubmit={verifyPhone}>
-                  <OtpCodeInput name="code" label="6-digit SMS code" resetSignal={otpResetCounter} />
-                  <div className="otp-meta-row">
-                    <CodeExpiryTimer resetKey={`phone-${phoneChallengeId}-${otpResetCounter}`} />
-                    {phoneChallengeId && (
-                      <button
-                        type="button"
-                        className="btn-link"
-                        disabled={busy}
-                        onClick={() => void resendVerification('sms')}
-                      >
-                        Resend code
-                      </button>
-                    )}
-                  </div>
-                  <button type="submit" className="btn-primary" disabled={busy}>
-                    <span>{busy ? 'Verifying…' : 'Verify & Continue'}</span>
-                    <ArrowRightIcon width={16} height={16} aria-hidden="true" />
-                  </button>
-                </form>
-              ) : (
-                !accountPhoneVerified && (
-                  <p className="field-hint">
-                    Phone verification is not available right now. You can continue and verify later in Account Security.
-                  </p>
-                )
-              )}
-
-              <button
-                type="button"
-                className={phoneVerificationAvailable ? 'btn-secondary' : 'btn-primary'}
-                disabled={busy}
-                onClick={skipOptionalPhoneVerification}
-              >
-                {accountPhoneVerified ? 'Continue to sign in' : 'Skip phone verification and continue'}
-              </button>
-            </div>
-          ) : (
-            <button type="button" className="btn-primary" onClick={openLogin}>
-              Sign in
-            </button>
-          )}
+          <button type="button" className="btn-primary" onClick={openLogin}>
+            {"Se connecter"}
+          </button>
         </>
       )}
 

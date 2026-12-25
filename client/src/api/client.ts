@@ -40,7 +40,7 @@ export async function clientApi<T>(path: string, options: RequestInit = {}): Pro
     if (response.status === 204) return undefined as T;
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
-      throw new ApiError(clientApiErrorMessage(payload, response.status, 'The request failed.'), response.status, payload?.error?.code);
+      throw new ApiError(clientApiErrorMessage(payload, response.status, 'La demande a échoué. Réessayez.'), response.status, payload?.error?.code);
     }
     return payload.data as T;
   };
@@ -52,7 +52,7 @@ export async function clientApiBlob(path: string): Promise<Blob> {
   const response = await fetchClientResponse(`${CLIENT_API_BASE}${path}`, { credentials: 'include' });
   if (!response.ok) {
     const payload = await response.json().catch(() => ({}));
-    throw new ApiError(clientApiErrorMessage(payload, response.status, 'The photo could not be loaded.'), response.status, payload?.error?.code);
+    throw new ApiError(clientApiErrorMessage(payload, response.status, 'Impossible de charger la photo.'), response.status, payload?.error?.code);
   }
   return response.blob();
 }

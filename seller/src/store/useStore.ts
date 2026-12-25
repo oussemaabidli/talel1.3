@@ -19,9 +19,8 @@ interface AppState {
   // Auth
   currentRole: UserRole;
   isAuthenticated: boolean;
-  isSellerVerified: boolean;
   setRole: (role: UserRole) => void;
-  login: (role: UserRole, verified?: boolean) => void;
+  login: (role: UserRole) => void;
   logout: () => void;
 
   // Clients & Sellers
@@ -87,10 +86,9 @@ export const useStore = create<AppState>()(
       // ---------- Auth ----------
       currentRole: 'client',
       isAuthenticated: false,
-      isSellerVerified: false,
       setRole: (role) => set({ currentRole: role }),
-      login: (role, verified = false) => set({ currentRole: role, isAuthenticated: true, isSellerVerified: role === 'seller' && verified }),
-      logout: () => set({ isAuthenticated: false, isSellerVerified: false }),
+      login: (role) => set({ currentRole: role, isAuthenticated: true }),
+      logout: () => set({ isAuthenticated: false }),
 
       // ---------- Users ----------
       clients: mockClients,
@@ -152,8 +150,8 @@ export const useStore = create<AppState>()(
           id: `notif-${Date.now()}`,
           userId: request?.clientId || '',
           type: 'offer_received',
-          title: 'New Offer Received',
-          message: `${offer.sellerShop} sent you an offer for ${offer.partName}`,
+          title: "Nouvelle offre reçue",
+          message: `${offer.sellerShop} vous a envoyé une offre pour ${offer.partName}`,
           link: `/client/offers/${offer.id}`,
           isRead: false,
           createdAt: new Date().toISOString(),
@@ -235,8 +233,8 @@ export const useStore = create<AppState>()(
           id: `notif-s${Date.now()}`,
           userId: offer.sellerId,
           type: 'offer_accepted',
-          title: 'Offer Accepted!',
-          message: `Your offer for ${offer.partName} has been accepted. New order #${orderId} created.`,
+          title: "Offre acceptée !",
+          message: `Votre offre pour ${offer.partName} a été acceptée. La commande n°${orderId} a été créée.`,
           link: `/seller/orders/${orderId}`,
           isRead: false,
           createdAt: now,

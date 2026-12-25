@@ -4,9 +4,9 @@ import type { AppConfig } from '../config/env.js';
 import { getPrismaClient } from '../db/prisma.js';
 import { hashSessionToken, readApplicationSessionToken } from './session.js';
 import { PrismaAuthStore, type AuthStore } from './store.js';
-import { canonicalSellerVerificationState, isSellerCommerciallyApproved } from '../domain/seller-verification.js';
+import { canonicalSellerVerificationState } from '../domain/seller-verification.js';
 
-export function requireRole(config: AppConfig, requiredRole: UserRole, options: { verifiedSeller?: boolean; store?: AuthStore } = {}): RequestHandler {
+export function requireRole(config: AppConfig, requiredRole: UserRole, options: { store?: AuthStore } = {}): RequestHandler {
   return async (request, response, next) => {
     const application = requiredRole === 'HOST' ? 'ADMIN' : requiredRole;
     const token = readApplicationSessionToken(request, application);
@@ -28,10 +28,6 @@ export function requireRole(config: AppConfig, requiredRole: UserRole, options: 
       const roles = user.roles.map(({ role }) => role);
       if (!roles.includes(requiredRole)) {
         response.status(403).json({ error: { code: 'ROLE_REQUIRED', message: 'This account cannot use this route.' } });
-        return;
-      }
-      if (options.verifiedSeller && (!user.sellerProfile || !isSellerCommerciallyApproved(user.sellerProfile.verificationStatus))) {
-        response.status(403).json({ error: { code: 'SELLER_VERIFICATION_REQUIRED', message: 'A verified seller account is required.' } });
         return;
       }
       request.auth = {

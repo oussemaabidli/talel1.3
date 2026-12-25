@@ -32,10 +32,10 @@ function app(includeChallengeSecret = true) {
 
 function challenge() {
   return {
-    id: 'verify-phone-challenge',
+    id: 'verify-email-resend-challenge',
     userId: 'pending-user',
-    purpose: 'VERIFY_PHONE',
-    identifier: '+21620123456',
+    purpose: 'VERIFY_EMAIL',
+    identifier: 'person@example.tn',
     actionScope: null,
     status: 'CREATED',
     attempts: 0,
@@ -46,9 +46,7 @@ function challenge() {
     user: {
       id: 'pending-user',
       emailNormalized: 'person@example.tn',
-      phoneNormalized: '+21620123456',
       emailVerifiedAt: null,
-      phoneVerifiedAt: null,
       pendingExpiresAt: new Date(Date.now() + 24 * 60 * 60_000),
       identityStatus: 'PENDING_VERIFICATION',
       isActive: true,
@@ -76,7 +74,7 @@ describe('verification challenge resend cooldown', () => {
     prismaMock.notificationOutbox.findFirst.mockResolvedValue({ createdAt: new Date(Date.now() - 10_000) });
 
     const server = app();
-    const coolingDown = await request(server).post('/api/v1/central/challenges/verify-phone-challenge/resend').send({});
+    const coolingDown = await request(server).post('/api/v1/central/challenges/verify-email-resend-challenge/resend').send({});
     prismaMock.authChallenge.findUnique.mockResolvedValueOnce(null);
     const unknown = await request(server).post('/api/v1/central/challenges/opaque-placeholder/resend').send({});
 
@@ -96,7 +94,7 @@ describe('verification challenge resend cooldown', () => {
     });
     prismaMock.notificationOutbox.findFirst.mockResolvedValue({ createdAt: new Date(Date.now() - 61_000) });
 
-    const response = await request(app()).post('/api/v1/central/challenges/verify-phone-challenge/resend').send({});
+    const response = await request(app()).post('/api/v1/central/challenges/verify-email-resend-challenge/resend').send({});
 
     expect(response.status).toBe(202);
     expect(response.body).toEqual({ data: { accepted: true } });
@@ -111,12 +109,12 @@ describe('verification challenge resend cooldown', () => {
     const tx = { authChallenge: { updateMany }, notificationOutbox: { create: outboxCreate } };
     prismaMock.$transaction.mockImplementation(async (operation: (transaction: typeof tx) => Promise<unknown>) => operation(tx));
 
-    const response = await request(app()).post('/api/v1/central/challenges/verify-phone-challenge/resend').send({});
+    const response = await request(app()).post('/api/v1/central/challenges/verify-email-resend-challenge/resend').send({});
 
     expect(response.status).toBe(202);
     expect(response.body.data).toEqual({ accepted: true });
     expect(updateMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: expect.objectContaining({ id: 'verify-phone-challenge', status: 'CREATED', resendCount: 0 }),
+      where: expect.objectContaining({ id: 'verify-email-resend-challenge', status: 'CREATED', resendCount: 0 }),
       data: expect.objectContaining({ status: 'CREATED', resendCount: { increment: 1 } }),
     }));
     expect(outboxCreate).toHaveBeenCalledOnce();

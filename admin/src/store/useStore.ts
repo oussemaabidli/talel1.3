@@ -4,12 +4,12 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type {
-  UserRole, SparePartRequest, Offer, Order, Transaction,
+  UserRole, SparePartRequest, Offer, Order,
   Notification, InventoryItem, Category,
   ActivityLog, Client, Seller, RequestStatus, OfferStatus
 } from '../types';
 import {
-  mockRequests, mockOffers, mockOrders, mockTransactions,
+  mockRequests, mockOffers, mockOrders,
   mockClientNotifications, mockSellerNotifications,
   mockInventory, mockCategories, mockActivityLogs,
   mockClient, mockSeller, mockClients, mockSellers
@@ -51,12 +51,6 @@ interface AppState {
   orders: Order[];
   addOrder: (order: Order) => void;
   updateOrder: (id: string, updates: Partial<Order>) => void;
-
-  // Transactions
-  transactions: Transaction[];
-  transactionPagination: { page: number; limit: number; total: number };
-  transactionTotals: { grossOrderValueTnd: string; orderCount: number };
-  addTransaction: (transaction: Transaction) => void;
 
   // Notifications
   clientNotifications: Notification[];
@@ -158,8 +152,8 @@ export const useStore = create<AppState>()(
           id: `notif-${Date.now()}`,
           userId: request?.clientId || '',
           type: 'offer_received',
-          title: 'New Offer Received',
-          message: `${offer.sellerShop} sent you an offer for ${offer.partName}`,
+          title: "Nouvelle offre reçue",
+          message: `${offer.sellerShop} vous a envoyé une offre pour ${offer.partName}`,
           link: `/client/offers/${offer.id}`,
           isRead: false,
           createdAt: new Date().toISOString(),
@@ -222,27 +216,13 @@ export const useStore = create<AppState>()(
           createdAt: now,
         };
 
-        // Create transaction
-        const txn: Transaction = {
-          id: `TXN-${3000 + state.transactions.length + 1}`,
-          orderId,
-          clientId: request.clientId,
-          clientName: request.clientName,
-          sellerId: offer.sellerId,
-          sellerName: offer.sellerName,
-          amount: newOrder.totalAmount,
-          platformFee: Math.round(newOrder.totalAmount * 0.05),
-          sellerAmount: newOrder.totalAmount - Math.round(newOrder.totalAmount * 0.05),
-          createdAt: now,
-        };
-
         // Seller notification
         const sellerNotif: Notification = {
           id: `notif-s${Date.now()}`,
           userId: offer.sellerId,
           type: 'offer_accepted',
-          title: 'Offer Accepted!',
-          message: `Your offer for ${offer.partName} has been accepted. New order #${orderId} created.`,
+          title: "Offre acceptée !",
+          message: `Votre offre pour ${offer.partName} a été acceptée. La commande n°${orderId} a été créée.`,
           link: `/seller/orders/${orderId}`,
           isRead: false,
           createdAt: now,
@@ -262,7 +242,6 @@ export const useStore = create<AppState>()(
           offers: state.offers.map(o => o.id === offerId ? { ...o, status: 'accepted' as OfferStatus } : o),
           requests: state.requests.map(r => r.id === offer.requestId ? { ...r, status: 'offer_accepted' as RequestStatus } : r),
           orders: [newOrder, ...state.orders],
-          transactions: [txn, ...state.transactions],
           sellerNotifications: [sellerNotif, ...state.sellerNotifications],
           activityLogs: [log, ...state.activityLogs],
         });
@@ -280,14 +259,6 @@ export const useStore = create<AppState>()(
       updateOrder: (id, updates) => set((state) => ({
         orders: state.orders.map(o => o.id === id ? { ...o, ...updates } : o)
       })),
-      // ---------- Transactions ----------
-      transactions: mockTransactions,
-      transactionPagination: { page: 1, limit: 50, total: mockTransactions.length },
-      transactionTotals: { grossOrderValueTnd: '0', orderCount: mockTransactions.length },
-      addTransaction: (transaction) => set((state) => ({
-        transactions: [transaction, ...state.transactions]
-      })),
-
       // ---------- Notifications ----------
       clientNotifications: mockClientNotifications,
       sellerNotifications: mockSellerNotifications,

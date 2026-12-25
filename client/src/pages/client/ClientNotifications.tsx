@@ -7,7 +7,7 @@ import { isClientResourcePending } from '../../utils/clientDataLoading';
 import { retryClientResource } from '../../utils/clientDataRuntime';
 import { formatTimeAgo } from '../../utils/helpers';
 import {
-  Bell, Check, CheckCheck, Tag, ArrowRight, ShieldCheck, LogOut
+  Bell, Check, CheckCheck, Tag, ArrowRight
 } from 'lucide-react';
 
 export const ClientNotifications: React.FC = () => {
@@ -15,23 +15,18 @@ export const ClientNotifications: React.FC = () => {
   const { clientNotifications, markNotificationRead, markAllNotificationsRead, clientDataLoadState, clientDataLoadErrors, addToast } = useStore();
 
   const handleMarkAll = async () => {
-    try { await clientApiRoutes.markAllRead(); markAllNotificationsRead('client'); addToast('success', 'All notifications marked as read'); }
-    catch (e) { addToast('error', e instanceof Error ? e.message : 'Could not update notifications.'); }
+    try { await clientApiRoutes.markAllRead(); markAllNotificationsRead('client'); addToast('success', "Toutes les notifications ont été marquées comme lues"); }
+    catch (e) { addToast('error', e instanceof Error ? e.message : "Impossible de mettre à jour les notifications."); }
   };
   const handleMarkRead = async (id: string) => {
     try { await clientApiRoutes.markRead(id); markNotificationRead(id); }
-    catch (e) { addToast('error', e instanceof Error ? e.message : 'Could not update notification.'); }
+    catch (e) { addToast('error', e instanceof Error ? e.message : "Impossible de mettre à jour la notification."); }
   };
 
   const getIcon = (type: string) => {
     switch (type) {
       case 'offer_received':
         return <Tag size={16} className="text-purple-600" />;
-      case 'DEVICE_SIGNED_IN':
-        return <ShieldCheck size={16} className="text-blue-600" />;
-      case 'DEVICE_SIGNED_OUT':
-      case 'DEVICE_SESSION_REVOKED':
-        return <LogOut size={16} className="text-amber-600" />;
       default:
         return <Bell size={16} className="text-primary" />;
     }
@@ -42,9 +37,9 @@ export const ClientNotifications: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold text-navy-900">Notification Center</h1>
+          <h1 className="text-2xl font-extrabold text-navy-900">{"Centre de notifications"}</h1>
           <p className="text-sm text-text-secondary">
-            Stay informed about quotes, platform updates, and account sign-in activity.
+            {"Suivez vos devis, les mises à jour de la plateforme et les connexions à votre compte."}
           </p>
         </div>
 
@@ -53,18 +48,18 @@ export const ClientNotifications: React.FC = () => {
             onClick={handleMarkAll}
             className="btn-secondary text-xs flex items-center gap-1.5 self-start sm:self-auto"
           >
-            <CheckCheck size={15} /> Mark All as Read
+            <CheckCheck size={15} /> {"Tout marquer comme lu"}
           </button>
         )}
       </div>
 
       {/* Notifications List */}
       <div className="card overflow-hidden">
-        {isClientResourcePending(clientDataLoadState.notifications) ? <div role="status" className="card py-16 text-center text-sm text-text-secondary">Loading notifications…</div> : clientDataLoadState.notifications === 'error' ? <div role="alert" className="card border border-red-200 bg-red-50 p-8 text-center text-sm text-red-800">{clientDataLoadErrors.notifications || 'Notifications could not be loaded.'} <button onClick={() => void retryClientResource('notifications')} className="ml-2 underline font-semibold">Retry notifications</button></div> : clientNotifications.length === 0 ? (
+        {isClientResourcePending(clientDataLoadState.notifications) ? <div role="status" className="card py-16 text-center text-sm text-text-secondary">{"Chargement des notifications…"}</div> : clientDataLoadState.notifications === 'error' ? <div role="alert" className="card border border-red-200 bg-red-50 p-8 text-center text-sm text-red-800">{clientDataLoadErrors.notifications || "Impossible de charger les notifications."} <button onClick={() => void retryClientResource('notifications')} className="ml-2 underline font-semibold">{"Réessayer les notifications"}</button></div> : clientNotifications.length === 0 ? (
           <div className="py-16 text-center">
             <Bell size={36} className="text-slate-300 mx-auto mb-2" />
-            <h3 className="text-sm font-bold text-navy-900">All caught up!</h3>
-            <p className="text-xs text-text-secondary mt-0.5">You have no unread notifications.</p>
+            <h3 className="text-sm font-bold text-navy-900">{"Vous êtes à jour !"}</h3>
+            <p className="text-xs text-text-secondary mt-0.5">{"Vous n’avez aucune notification non lue."}</p>
           </div>
         ) : (
           <div className="divide-y divide-border">
@@ -105,14 +100,14 @@ export const ClientNotifications: React.FC = () => {
                       }}
                       className="px-3 py-1.5 rounded-lg border border-border text-xs font-semibold text-accent hover:bg-accent-light transition-colors flex items-center gap-1"
                     >
-                      View <ArrowRight size={13} />
+                      {"Voir"} <ArrowRight size={13} />
                     </button>
                   )}
 
                   {!n.isRead && (
                     <button
                       onClick={() => void handleMarkRead(n.id)}
-                      title="Mark as read"
+                      title={"Marquer comme lu"}
                       className="p-1.5 rounded-lg text-text-tertiary hover:text-navy-900 hover:bg-surface-secondary"
                     >
                       <Check size={16} />

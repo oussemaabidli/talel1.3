@@ -20,7 +20,7 @@ export const ClientProfile: React.FC = () => {
 
   const runProfileMutation = async (operation: () => Promise<void>) => {
     const ran = await mutationGate.run(async () => { setIsSaving(true); try { await operation(); } finally { setIsSaving(false); } });
-    if (!ran) addToast('info', 'A profile or vehicle save is already in progress. Please try again when it finishes.');
+    if (!ran) addToast('info', "Un enregistrement de profil ou de véhicule est déjà en cours. Réessayez une fois terminé.");
   };
 
   const [name, setName] = useState(currentClient.name);
@@ -44,15 +44,15 @@ export const ClientProfile: React.FC = () => {
     e.preventDefault();
     const session = getClientSessionSnapshot();
     await runProfileMutation(async () => {
-      try { const saved = await clientApiRoutes.profile({ name, phone: currentClient.phone, city, address, vehicles: currentClient.savedVehicles }); if (!isClientSessionCurrent(session)) return; updateClient({ name: saved.name, city: saved.city ?? '', address: saved.address ?? '' }); addToast('success', 'Profile updated successfully'); }
-      catch (e) { addToast('error', e instanceof Error ? e.message : 'Profile could not be saved.'); }
+      try { const saved = await clientApiRoutes.profile({ name, phone: currentClient.phone, city, address, vehicles: currentClient.savedVehicles }); if (!isClientSessionCurrent(session)) return; updateClient({ name: saved.name, city: saved.city ?? '', address: saved.address ?? '' }); addToast('success', "Profil mis à jour"); }
+      catch (e) { addToast('error', e instanceof Error ? e.message : "Impossible d’enregistrer le profil."); }
     });
   };
 
   const handleAddVehicle = async () => {
     const vin = newVin.trim().toUpperCase();
     if (vin && !/^[A-HJ-NPR-Z0-9]{17}$/.test(vin)) {
-      addToast('error', 'Enter a valid 17-character VIN, or leave the field blank.');
+      addToast('error', "Saisissez un VIN valide de 17 caractères ou laissez le champ vide.");
       return;
     }
     const newVehicle: Vehicle = {
@@ -67,8 +67,8 @@ export const ClientProfile: React.FC = () => {
     const savedVehicles = [...currentClient.savedVehicles, newVehicle];
     const session = getClientSessionSnapshot();
     await runProfileMutation(async () => {
-      try { const saved = await clientApiRoutes.profile({ name: currentClient.name, phone: currentClient.phone, city: currentClient.city, address: currentClient.address, vehicles: savedVehicles }); if (!isClientSessionCurrent(session)) return; updateClient({ savedVehicles: saved.vehicles }); setNewVin(''); setIsAddVehicleOpen(false); addToast('success', `${newBrand} ${newModel} added to your garage`); }
-      catch (e) { addToast('error', e instanceof Error ? e.message : 'Vehicle could not be saved.'); }
+      try { const saved = await clientApiRoutes.profile({ name: currentClient.name, phone: currentClient.phone, city: currentClient.city, address: currentClient.address, vehicles: savedVehicles }); if (!isClientSessionCurrent(session)) return; updateClient({ savedVehicles: saved.vehicles }); setNewVin(''); setIsAddVehicleOpen(false); addToast('success', `${newBrand} ${newModel} ajouté à votre garage`); }
+      catch (e) { addToast('error', e instanceof Error ? e.message : "Impossible d’enregistrer le véhicule."); }
     });
   };
 
@@ -79,9 +79,9 @@ export const ClientProfile: React.FC = () => {
         const saved = await clientApiRoutes.profile({ vehicles: currentClient.savedVehicles });
         if (!isClientSessionCurrent(session)) return;
         updateClient({ savedVehicles: saved.vehicles });
-        addToast('success', 'Saved vehicles are stored in your Talel account.');
+        addToast('success', "Les véhicules enregistrés sont conservés dans votre compte Talel.");
       } catch (e) {
-        addToast('error', e instanceof Error ? e.message : 'Saved vehicles could not be stored.');
+        addToast('error', e instanceof Error ? e.message : "Impossible d’enregistrer les véhicules.");
       }
     });
   };
@@ -103,15 +103,15 @@ export const ClientProfile: React.FC = () => {
       && request.vehicle.year === vehicle.year);
     if (possibleLinks.length) {
       const references = possibleLinks.map((request) => request.id);
-      addToast('error', `Vehicle removal is blocked while active marketplace requests may use it. Requests: ${references.join(', ')}.`);
+      addToast('error', `Le retrait du véhicule est bloqué tant que des demandes actives peuvent l’utiliser. Demandes : ${references.join(', ')}.`);
       setVehicleToRemove(null);
       return;
     }
     const savedVehicles = currentClient.savedVehicles.filter(v => v.id !== vehicleId);
     const session = getClientSessionSnapshot();
     await runProfileMutation(async () => {
-      try { const saved = await clientApiRoutes.profile({ name: currentClient.name, phone: currentClient.phone, city: currentClient.city, address: currentClient.address, vehicles: savedVehicles }); if (!isClientSessionCurrent(session)) return; updateClient({ savedVehicles: saved.vehicles }); setVehicleToRemove(null); addToast('info', 'Vehicle removed from garage'); }
-      catch (e) { addToast('error', e instanceof Error ? e.message : 'Vehicle could not be removed.'); }
+      try { const saved = await clientApiRoutes.profile({ name: currentClient.name, phone: currentClient.phone, city: currentClient.city, address: currentClient.address, vehicles: savedVehicles }); if (!isClientSessionCurrent(session)) return; updateClient({ savedVehicles: saved.vehicles }); setVehicleToRemove(null); addToast('info', "Véhicule retiré du garage"); }
+      catch (e) { addToast('error', e instanceof Error ? e.message : "Impossible de retirer le véhicule."); }
     });
   };
 
@@ -120,7 +120,7 @@ export const ClientProfile: React.FC = () => {
       <div>
         <h1 className="text-2xl font-extrabold text-navy-900">{currentClient.name}</h1>
         <p className="text-sm text-text-secondary">
-          Manage your account profile, delivery addresses, and saved garage vehicles.
+          {"Gérez votre profil, vos adresses de livraison et les véhicules de votre garage."}
         </p>
       </div>
 
@@ -132,16 +132,16 @@ export const ClientProfile: React.FC = () => {
           <p className="text-xs text-text-secondary">{currentClient.email}{currentClient.city ? ` • ${currentClient.city}` : ''}</p>
           <div className="mt-3 flex flex-wrap gap-2 justify-center sm:justify-start">
             <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${currentClient.isVerified ? 'bg-green-50 text-green-800' : 'bg-amber-50 text-amber-900'}`}>
-              {currentClient.isVerified ? 'Account verified' : 'Verification pending'}
+              {currentClient.isVerified ? "Compte vérifié" : "Vérification en attente"}
             </span>
             <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-800">
-              {currentClient.savedVehicles.length} saved {currentClient.savedVehicles.length === 1 ? 'vehicle' : 'vehicles'}
+              {currentClient.savedVehicles.length} {"enregistré"} {currentClient.savedVehicles.length === 1 ? "véhicule" : "véhicules"}
             </span>
           </div>
-          <div className="mt-4 max-w-sm" aria-label={`Profile completion ${profileCompletion} percent`}>
-            <div className="mb-1.5 flex justify-between text-xs"><span className="font-semibold text-text-secondary">Profile completion</span><span className="font-bold text-text-primary">{profileCompletion}%</span></div>
+          <div className="mt-4 max-w-sm" aria-label={`Profil complété à ${profileCompletion} %`}>
+            <div className="mb-1.5 flex justify-between text-xs"><span className="font-semibold text-text-secondary">{"Profil complété"}</span><span className="font-bold text-text-primary">{profileCompletion}%</span></div>
             <div className="h-2 overflow-hidden rounded-full bg-slate-200"><div className="h-full rounded-full bg-accent transition-[width]" style={{ width: `${profileCompletion}%` }} /></div>
-            <p className="mt-1 text-[11px] text-text-secondary">Completion is separate from account verification.</p>
+            <p className="mt-1 text-[11px] text-text-secondary">{"La réalisation est distincte de la vérification du compte."}</p>
           </div>
         </div>
       </div>
@@ -149,12 +149,12 @@ export const ClientProfile: React.FC = () => {
       {/* Main Settings Form */}
       <form onSubmit={handleSaveProfile} className="card p-6 space-y-6">
         <h3 className="text-sm font-bold text-navy-900 uppercase tracking-wider pb-2 border-b border-border">
-          Personal Information
+          {"Informations personnelles"}
         </h3>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label className="label" htmlFor="client-profile-name">Full Name</label>
+            <label className="label" htmlFor="client-profile-name">{"Nom complet"}</label>
             <input
               id="client-profile-name"
               type="text"
@@ -166,7 +166,7 @@ export const ClientProfile: React.FC = () => {
           </div>
 
           <div>
-            <label className="label" htmlFor="client-profile-email">Email Address</label>
+            <label className="label" htmlFor="client-profile-email">{"Adresse e-mail"}</label>
             <input
               id="client-profile-email"
               type="email"
@@ -177,7 +177,7 @@ export const ClientProfile: React.FC = () => {
           </div>
 
           <div>
-            <label className="label" htmlFor="client-profile-phone">Phone Number</label>
+            <label className="label" htmlFor="client-profile-phone">{"Numéro de téléphone"}</label>
             <input
               id="client-profile-phone"
               type="text"
@@ -188,7 +188,7 @@ export const ClientProfile: React.FC = () => {
           </div>
 
           <div>
-            <label className="label" htmlFor="client-profile-city">City / Region</label>
+            <label className="label" htmlFor="client-profile-city">{"Ville / région"}</label>
             <input
               id="client-profile-city"
               type="text"
@@ -199,7 +199,7 @@ export const ClientProfile: React.FC = () => {
           </div>
 
           <div className="sm:col-span-2">
-            <label className="label" htmlFor="client-profile-address">Default Shipping Address</label>
+            <label className="label" htmlFor="client-profile-address">{"Adresse de livraison par défaut"}</label>
             <input
               id="client-profile-address"
               type="text"
@@ -212,7 +212,7 @@ export const ClientProfile: React.FC = () => {
 
         <div className="flex justify-end pt-3 border-t border-border">
           <button type="submit" disabled={isSaving} className="btn-primary flex items-center gap-2">
-            <Save size={16} /> Save Changes
+            <Save size={16} /> {"Enregistrer les modifications"}
           </button>
         </div>
       </form>
@@ -231,18 +231,18 @@ export const ClientProfile: React.FC = () => {
         <div className="flex flex-col gap-3 border-b border-border pb-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h3 className="text-sm font-bold text-navy-900 uppercase tracking-wider">
-              My Garage (Saved Vehicles)
+              {"Mon garage (véhicules enregistrés)"}
             </h3>
             <p className="text-xs text-text-secondary mt-0.5">
-              Easily autofill part requests by selecting your saved vehicles.
+              {"Sélectionnez un véhicule enregistré pour remplir plus facilement vos demandes."}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => void handleSaveVehicles()} disabled={isSaving} className="btn-secondary text-xs py-2 px-3 flex items-center gap-1.5">
-              <Save size={15} /> {isSaving ? 'Saving…' : 'Save vehicles'}
+              <Save size={15} /> {isSaving ? "Enregistrement…" : "Enregistrer les véhicules"}
             </button>
             <button type="button" onClick={() => setIsAddVehicleOpen(true)} disabled={isSaving} className="btn-accent text-xs py-2 px-3 flex items-center gap-1.5">
-              <Plus size={15} /> Add Vehicle
+              <Plus size={15} /> {"Ajouter un véhicule"}
             </button>
           </div>
         </div>
@@ -276,8 +276,8 @@ export const ClientProfile: React.FC = () => {
                 }}
                 disabled={isSaving}
                 className="p-1 text-text-tertiary hover:text-danger rounded-lg transition-colors"
-                title="Remove vehicle"
-                aria-label={`Remove ${v.brand} ${v.model} from garage`}
+                title={"Retirer le véhicule"}
+                aria-label={`Retirer ${v.brand} ${v.model} du garage`}
               >
                 <Trash2 size={16} />
               </button>
@@ -290,11 +290,11 @@ export const ClientProfile: React.FC = () => {
       <Modal
         isOpen={isAddVehicleOpen}
         onClose={() => setIsAddVehicleOpen(false)}
-        title="Add Vehicle to Garage"
+        title={"Ajouter un véhicule au garage"}
       >
         <div className="space-y-4">
           <div>
-            <label className="label" htmlFor="garage-brand">Brand</label>
+            <label className="label" htmlFor="garage-brand">{"Marque"}</label>
             <select
               id="garage-brand"
               value={newBrand}
@@ -311,7 +311,7 @@ export const ClientProfile: React.FC = () => {
           </div>
 
           <div>
-            <label className="label" htmlFor="garage-model">Model</label>
+            <label className="label" htmlFor="garage-model">{"Modèle"}</label>
             <select
               id="garage-model"
               value={newModel}
@@ -326,7 +326,7 @@ export const ClientProfile: React.FC = () => {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="label" htmlFor="garage-year">Year</label>
+              <label className="label" htmlFor="garage-year">{"Année"}</label>
               <input
                 id="garage-year"
                 type="number"
@@ -338,11 +338,11 @@ export const ClientProfile: React.FC = () => {
               />
             </div>
             <div>
-              <label className="label" htmlFor="garage-engine">Engine / Trim</label>
+              <label className="label" htmlFor="garage-engine">{"Motorisation / finition"}</label>
               <input
                 id="garage-engine"
                 type="text"
-                placeholder="e.g. 1.6L TDI"
+                placeholder={"p. ex. 1.6L TDI"}
                 value={newEngine}
                 onChange={(e) => setNewEngine(e.target.value)}
                 className="input-field"
@@ -351,7 +351,7 @@ export const ClientProfile: React.FC = () => {
           </div>
 
           <div>
-            <label className="label" htmlFor="garage-vin">VIN (optional)</label>
+            <label className="label" htmlFor="garage-vin">{"VIN (facultatif)"}</label>
             <input
               id="garage-vin"
               type="text"
@@ -362,10 +362,10 @@ export const ClientProfile: React.FC = () => {
               value={newVin}
               onChange={(e) => setNewVin(e.target.value.toUpperCase().replace(/[^A-HJ-NPR-Z0-9]/g, ''))}
               className="input-field font-mono uppercase tracking-wider"
-              placeholder="17-character VIN"
+              placeholder={"VIN de 17 caractères"}
               aria-describedby="garage-vin-help"
             />
-            <p id="garage-vin-help" className="mt-1 text-xs text-text-secondary">Enter all 17 characters to use this vehicle in a part request.</p>
+            <p id="garage-vin-help" className="mt-1 text-xs text-text-secondary">{"Saisissez les 17 caractères pour utiliser ce véhicule dans une demande."}</p>
           </div>
 
           <div className="flex justify-end gap-2 pt-3 border-t border-border">
@@ -374,7 +374,7 @@ export const ClientProfile: React.FC = () => {
               onClick={() => setIsAddVehicleOpen(false)}
               className="btn-secondary text-xs"
             >
-              Cancel
+              {"Annuler"}
             </button>
             <button
               type="button"
@@ -382,17 +382,17 @@ export const ClientProfile: React.FC = () => {
               disabled={isSaving}
               className="btn-primary text-xs flex items-center gap-1.5"
             >
-              <Plus size={15} /> Add to Garage
+              <Plus size={15} /> {"Ajouter au garage"}
             </button>
           </div>
         </div>
       </Modal>
 
-      <Modal isOpen={vehicleToRemove !== null} onClose={() => setVehicleToRemove(null)} title="Remove vehicle from garage">
-        <p className="text-sm text-text-secondary">Remove {vehicleToRemove?.brand} {vehicleToRemove?.model} from your saved vehicles? Existing requests and orders retain their recorded vehicle details.</p>
+      <Modal isOpen={vehicleToRemove !== null} onClose={() => setVehicleToRemove(null)} title={"Retirer le véhicule du garage"}>
+        <p className="text-sm text-text-secondary">{"Retirer"} {vehicleToRemove?.brand} {vehicleToRemove?.model} {"de vos véhicules enregistrés ? Les demandes et commandes existantes conservent leurs informations."}</p>
         <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-          <button type="button" className="btn-secondary" disabled={isSaving} onClick={() => setVehicleToRemove(null)}>Keep vehicle</button>
-          <button type="button" className="btn-danger" disabled={isSaving || !vehicleToRemove} onClick={() => { if (vehicleToRemove) void handleDeleteVehicle(vehicleToRemove.id); }}>{isSaving ? 'Removing…' : 'Remove vehicle'}</button>
+          <button type="button" className="btn-secondary" disabled={isSaving} onClick={() => setVehicleToRemove(null)}>{"Conserver le véhicule"}</button>
+          <button type="button" className="btn-danger" disabled={isSaving || !vehicleToRemove} onClick={() => { if (vehicleToRemove) void handleDeleteVehicle(vehicleToRemove.id); }}>{isSaving ? "Suppression…" : "Retirer le véhicule"}</button>
         </div>
       </Modal>
     </div>

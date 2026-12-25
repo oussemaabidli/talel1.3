@@ -18,7 +18,7 @@ function cleanName(value: string) { return value.normalize('NFKC').split(/[\\/]/
 export function createRequestImageRouter(config: AppConfig, dependencies: { authStore?: AuthStore; prisma?: PrismaClient; storage?: PrivateDocumentStorage } = {}) {
   const router = Router();
   const clientOnly = requireRole(config, 'CLIENT', { ...(dependencies.authStore ? { store: dependencies.authStore } : {}) });
-  const sellerOnly = requireRole(config, 'SELLER', { verifiedSeller: true, ...(dependencies.authStore ? { store: dependencies.authStore } : {}) });
+  const sellerOnly = requireRole(config, 'SELLER', { ...(dependencies.authStore ? { store: dependencies.authStore } : {}) });
   const db = () => dependencies.prisma ?? (config.DATABASE_URL ? getPrismaClient(config.DATABASE_URL) : null);
   const storage = () => dependencies.storage ?? createLocalPrivateDocumentStorage(config.REQUEST_IMAGE_STORAGE_DIR);
   const uploadBody = raw({ type: [...IMAGE_TYPES], limit: IMAGE_MAX_BYTES });

@@ -11,7 +11,7 @@ function fail(response: import('express').Response, status: number, code: string
 
 export function createSellerBusinessRouter(config: AppConfig, dependencies: { authStore?: AuthStore; prisma?: PrismaClient; logger?: Pick<Logger, 'error'> } = {}) {
   const router = Router();
-  const sellerOnly = requireRole(config, 'SELLER', { verifiedSeller: true, ...(dependencies.authStore ? { store: dependencies.authStore } : {}) });
+  const sellerOnly = requireRole(config, 'SELLER', { ...(dependencies.authStore ? { store: dependencies.authStore } : {}) });
   const db = () => dependencies.prisma ?? (config.DATABASE_URL ? getPrismaClient(config.DATABASE_URL) : null);
 
   router.get('/seller/dashboard', sellerOnly, async (request, response, next) => {

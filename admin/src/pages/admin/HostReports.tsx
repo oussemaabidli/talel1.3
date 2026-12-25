@@ -1,3 +1,4 @@
+import { frenchCatalogText } from '../../../../shared/frenchLabels.ts';
 import React, { useEffect, useState } from 'react';
 import { useStore } from '../../store/useStore';
 import { formatCurrency } from '../../utils/helpers';
@@ -31,16 +32,16 @@ export const HostReports: React.FC = () => {
     from.setUTCDate(from.getUTCDate() - (dateFilter === '30d' ? 30 : dateFilter === '90d' ? 90 : 365));
     const query = new URLSearchParams({ from: from.toISOString(), to: to.toISOString() });
     hostApi<HostReport>(`/host/reports?${query}`).then((data) => { if (active) setReport(data); })
-      .catch((error) => { if (active) addToast('error', error instanceof Error ? error.message : 'Unable to load reports.'); });
+      .catch((error) => { if (active) addToast('error', error instanceof Error ? error.message : "Impossible de charger les rapports."); });
     return () => { active = false; };
   }, [dateFilter, addToast]);
 
   const revenueChartData = (report?.monthlyOrders ?? []).map((row) => ({
-    name: new Date(`${row.month}-01T00:00:00Z`).toLocaleString('en', { month: 'short', year: '2-digit', timeZone: 'UTC' }),
+    name: new Date(`${row.month}-01T00:00:00Z`).toLocaleString('fr-TN', { month: 'short', year: '2-digit', timeZone: 'UTC' }),
     value: Number(row.orderValueTnd),
   }));
   const ordersChartData = (report?.monthlyOrders ?? []).map((row) => ({
-    name: new Date(`${row.month}-01T00:00:00Z`).toLocaleString('en', { month: 'short', year: '2-digit', timeZone: 'UTC' }),
+    name: new Date(`${row.month}-01T00:00:00Z`).toLocaleString('fr-TN', { month: 'short', year: '2-digit', timeZone: 'UTC' }),
     value: row.orderCount,
   }));
   const requestsByCategory = (report?.requestsByCategory ?? []).map((row) => ({ name: row.name, value: row.count }));
@@ -51,9 +52,9 @@ export const HostReports: React.FC = () => {
       {/* Header */}
       <div className="tds-page-banner flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold text-navy-900">Platform Analytics & Intelligence</h1>
+          <h1 className="text-2xl font-extrabold text-navy-900">{"Analyses et indicateurs de la plateforme"}</h1>
           <p className="text-sm text-text-secondary">
-            Order value is not payment revenue. No payments, commissions, refunds, or settlements are processed by Talel.
+            {"La valeur des commandes ne correspond pas à des revenus encaissés. Talel ne traite aucun paiement, commission, remboursement ou règlement."}
           </p>
         </div>
 
@@ -74,10 +75,10 @@ export const HostReports: React.FC = () => {
       {/* Report Category Switcher */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
-          { id: 'revenue', label: 'Order Value', icon: DollarSign },
-          { id: 'orders', label: 'Order Volume', icon: Package },
-          { id: 'categories', label: 'Categories Share', icon: Layers },
-          { id: 'parts', label: 'Top Requested Parts', icon: BarChart3 },
+          { id: 'revenue', label: "Valeur des commandes", icon: DollarSign },
+          { id: 'orders', label: "Valeur des commandes", icon: Package },
+          { id: 'categories', label: "Répartition des catégories", icon: Layers },
+          { id: 'parts', label: "Pièces les plus demandées", icon: BarChart3 },
         ].map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
@@ -111,8 +112,8 @@ export const HostReports: React.FC = () => {
           <div>
             <div className="flex justify-between items-baseline mb-6">
               <div>
-                <h2 className="text-base font-bold text-navy-900">Recorded Order Value (TND)</h2>
-                <p className="text-xs text-text-secondary">Total value recorded for marketplace orders. This is not collected revenue.</p>
+                <h2 className="text-base font-bold text-navy-900">{"Valeur des commandes enregistrées (TND)"}</h2>
+                <p className="text-xs text-text-secondary">{"Valeur totale enregistrée des commandes de la plateforme. Il ne s’agit pas de revenus encaissés."}</p>
               </div>
               <span className="text-sm font-extrabold text-navy-900">{formatCurrency(Number(report?.orders?.orderValueTnd ?? 0))}</span>
             </div>
@@ -125,7 +126,7 @@ export const HostReports: React.FC = () => {
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
                   <XAxis dataKey="name" stroke="#94A3B8" />
                   <YAxis stroke="#94A3B8" tickFormatter={(v) => `${v / 1000}k`} />
-                  <Tooltip formatter={(val: any) => [`${val.toLocaleString()} TND`, 'Order value']} />
+                  <Tooltip formatter={(val: any) => [`${val.toLocaleString('fr-TN')} TND`, 'Order value']} />
                   <Area type="monotone" dataKey="value" stroke="#DC2626" strokeWidth={3} fill="#FEE2E2" />
                 </AreaChart>
               </ResponsiveContainer>
@@ -137,10 +138,10 @@ export const HostReports: React.FC = () => {
           <div>
             <div className="flex justify-between items-baseline mb-6">
               <div>
-                <h2 className="text-base font-bold text-navy-900">Orders Transacted</h2>
-                <p className="text-xs text-text-secondary">Orders created in the selected date range</p>
+                <h2 className="text-base font-bold text-navy-900">{"Commandes enregistrées"}</h2>
+                <p className="text-xs text-text-secondary">{"Commandes créées sur la période choisie"}</p>
               </div>
-              <span className="text-sm font-extrabold text-navy-900">Total: {report?.orders?.count ?? 0} Orders</span>
+              <span className="text-sm font-extrabold text-navy-900">Total: {report?.orders?.count ?? 0} {"commandes"}</span>
             </div>
 
             <div className="h-80 w-full">
@@ -161,8 +162,8 @@ export const HostReports: React.FC = () => {
           <div>
             <div className="flex justify-between items-baseline mb-6">
               <div>
-                <h2 className="text-base font-bold text-navy-900">Request Share by Category</h2>
-                <p className="text-xs text-text-secondary">Distribution of inbound buyer searches</p>
+                <h2 className="text-base font-bold text-navy-900">{"Répartition des demandes par catégorie"}</h2>
+                <p className="text-xs text-text-secondary">{"Répartition des recherches des acheteurs"}</p>
               </div>
             </div>
 
@@ -193,9 +194,9 @@ export const HostReports: React.FC = () => {
                   <div key={cat.name} className="flex items-center justify-between text-xs">
                     <div className="flex items-center gap-2">
                       <span className="w-3 h-3 rounded-full" style={{ backgroundColor: COLORS[i % COLORS.length] }} />
-                      <span className="font-semibold text-navy-900">{cat.name}</span>
+                      <span className="font-semibold text-navy-900">{frenchCatalogText(cat.name)}</span>
                     </div>
-                    <span className="font-bold text-text-secondary">{cat.value} requests</span>
+                    <span className="font-bold text-text-secondary">{cat.value} {"demandes"}</span>
                   </div>
                 ))}
               </div>
@@ -207,8 +208,8 @@ export const HostReports: React.FC = () => {
           <div>
             <div className="flex justify-between items-baseline mb-6">
               <div>
-                <h2 className="text-base font-bold text-navy-900">Most In-Demand Spare Parts</h2>
-                <p className="text-xs text-text-secondary">Ranked by requests submitted in platform</p>
+                <h2 className="text-base font-bold text-navy-900">{"Pièces automobiles les plus recherchées"}</h2>
+                <p className="text-xs text-text-secondary">{"Classement par demandes publiées sur la plateforme"}</p>
               </div>
             </div>
 

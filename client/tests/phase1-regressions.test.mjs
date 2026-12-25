@@ -11,9 +11,9 @@ import { createMutationGate } from '../src/utils/mutationGate.ts';
 import { clientApiErrorMessage, CLIENT_API_CONNECTION_ERROR } from '../src/utils/clientApiErrors.ts';
 
 test('Client API failures show safe marketplace availability guidance', () => {
-  assert.equal(clientApiErrorMessage({ error: { code: 'INTERNAL_ERROR', message: 'An unexpected error occurred.' } }, 500, 'Request failed.'), 'The marketplace service is temporarily unavailable. Check your connection and retry in a moment.');
-  assert.equal(clientApiErrorMessage({ error: { message: 'Sign in again.' } }, 401, 'Request failed.'), 'Sign in again.');
-  assert.equal(CLIENT_API_CONNECTION_ERROR, 'Could not reach the marketplace. Check your connection and retry.');
+  assert.equal(clientApiErrorMessage({ error: { code: 'INTERNAL_ERROR', message: 'An unexpected error occurred.' } }, 500, 'Request failed.'), 'Le service est temporairement indisponible. Vérifiez votre connexion et réessayez dans un instant.');
+  assert.equal(clientApiErrorMessage({ error: { message: 'Sign in again.' } }, 401, 'Demande échouée.'), 'Demande échouée.');
+  assert.equal(CLIENT_API_CONNECTION_ERROR, 'Impossible de joindre la plateforme. Vérifiez votre connexion et réessayez.');
 });
 
 test('logout reset clears private records and migration/persistence discard previous accounts', () => {
@@ -281,6 +281,6 @@ test('session restoration expires only on 401 and leaves transient failures retr
   assert.equal(cleared, 1);
 
   const forbidden = await restoreClientSession(async () => { throw Object.assign(new Error('Forbidden'), { status: 403 }); }, () => { cleared += 1; });
-  assert.deepEqual(forbidden, { kind: 'error', message: 'This account does not have access to the Client portal.' });
+  assert.deepEqual(forbidden, { kind: 'error', message: 'Ce compte n’a pas accès à l’espace client.' });
   assert.equal(cleared, 1);
 });

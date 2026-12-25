@@ -22,7 +22,7 @@ const LoginPage: React.FC = () => {
       login('host');
       navigate('/admin/overview');
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Unable to sign in.');
+      setError(cause instanceof Error ? cause.message : "Impossible de se connecter.");
     } finally {
       setBusy(false);
     }
@@ -40,23 +40,23 @@ const LoginPage: React.FC = () => {
       <div className="flex-1 flex items-center justify-center p-6">
         <div className="max-w-md w-full">
           <div className="text-center mb-10">
-            <h1 className="text-3xl font-bold text-white mb-3">Admin Portal</h1>
-            <p className="text-gray-400 text-base">Sign in to access platform management and system operations.</p>
+            <h1 className="text-3xl font-bold text-white mb-3">{"Espace d’administration"}</h1>
+            <p className="text-gray-400 text-base">{"Connectez-vous pour accéder à la gestion de la plateforme et de ses opérations."}</p>
           </div>
 
           <form onSubmit={handleLogin} className="w-full bg-navy-800 border-2 border-white/10 rounded-2xl p-6 text-left">
             <div className="w-14 h-14 bg-amber-500 rounded-xl flex items-center justify-center mb-5">
               <Shield size={26} className="text-white" />
             </div>
-            <h2 className="text-xl font-bold text-white mb-2">Platform Administrator</h2>
-            <p className="text-gray-400 text-sm mb-5 leading-relaxed">Sign in with an account provisioned with the Host role.</p>
-            <label className="block text-xs text-gray-300 mb-1" htmlFor="host-email">Email</label>
+            <h2 className="text-xl font-bold text-white mb-2">{"Administrateur de la plateforme"}</h2>
+            <p className="text-gray-400 text-sm mb-5 leading-relaxed">{"Connectez-vous avec un compte disposant du rôle administrateur."}</p>
+            <label className="block text-xs text-gray-300 mb-1" htmlFor="host-email">{"E-mail"}</label>
             <input id="host-email" autoComplete="username" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="w-full rounded-lg bg-white px-3 py-2.5 text-sm text-slate-900 mb-4" />
-            <label className="block text-xs text-gray-300 mb-1" htmlFor="host-password">Password</label>
+            <label className="block text-xs text-gray-300 mb-1" htmlFor="host-password">{"Mot de passe"}</label>
             <input id="host-password" autoComplete="current-password" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} className="w-full rounded-lg bg-white px-3 py-2.5 text-sm text-slate-900 mb-4" />
             {error && <p role="alert" className="text-sm text-red-300 mb-3">{error}</p>}
             <button disabled={busy} type="submit" className="w-full flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-white disabled:opacity-60">
-              {busy ? 'Signing in…' : 'Sign in'} <ArrowRight size={16} />
+              {busy ? "Connexion…" : "Se connecter"} <ArrowRight size={16} />
             </button>
           </form>
         </div>

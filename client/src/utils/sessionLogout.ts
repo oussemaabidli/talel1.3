@@ -1,4 +1,4 @@
-const SERVER_LOGOUT_WARNING = 'Talel could not confirm sign-out. Please retry before switching workspaces.';
+const SERVER_LOGOUT_WARNING = 'Talel n’a pas pu confirmer la déconnexion. Réessayez avant de changer d’espace.';
 
 export async function finishClientLogout(
   serverLogout: () => Promise<unknown>,

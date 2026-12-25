@@ -14,13 +14,11 @@ const ssoCallbackPath = talelSsoCallbackPath(appBasePath);
 // Lazy load pages
 const HostOverview = lazy(() => import('./pages/admin/HostOverview'));
 const HostUsers = lazy(() => import('./pages/admin/HostUsers'));
-const HostAccountReviews = lazy(() => import('./pages/admin/HostAccountReviews'));
 const HostClients = lazy(() => import('./pages/admin/HostClients'));
 const HostSellers = lazy(() => import('./pages/admin/HostSellers'));
 const HostRequests = lazy(() => import('./pages/admin/HostRequests'));
 const HostOffers = lazy(() => import('./pages/admin/HostOffers'));
 const HostOrders = lazy(() => import('./pages/admin/HostOrders'));
-const HostTransactions = lazy(() => import('./pages/admin/HostTransactions'));
 const HostReports = lazy(() => import('./pages/admin/HostReports'));
 const HostCategories = lazy(() => import('./pages/admin/HostCategories'));
 const HostActivity = lazy(() => import('./pages/admin/HostActivity'));
@@ -31,7 +29,7 @@ const PageLoader = () => (
   <div className="flex items-center justify-center h-64">
     <div className="flex flex-col items-center gap-3">
       <div className="w-8 h-8 border-3 border-accent border-t-transparent rounded-full animate-spin" />
-      <p className="text-sm text-text-secondary">Loading...</p>
+      <p className="text-sm text-text-secondary">{"Chargement…"}</p>
     </div>
   </div>
 );
@@ -56,7 +54,7 @@ const App: React.FC = () => {
       if (callbackStarted.current) return;
       callbackStarted.current = true;
       void completeTalelSso('ADMIN', API_BASE).then(() => window.location.replace(appBasePath))
-        .catch((error: unknown) => { setSsoError(error instanceof Error ? error.message : 'Sign-in could not be completed.'); setAuthReady(true); });
+        .catch((error: unknown) => { setSsoError(error instanceof Error ? error.message : 'Impossible de terminer la connexion.'); setAuthReady(true); });
       return;
     }
     let mounted = true;
@@ -69,13 +67,13 @@ const App: React.FC = () => {
         useStore.getState().logout();
         setSessionError('');
       } else {
-        setSessionError('Talel could not check your Host session. Check your connection and try again.');
+        setSessionError("Talel n’a pas pu vérifier votre session administrateur. Vérifiez votre connexion et réessayez.");
       }
     }).finally(() => { if (mounted) setAuthReady(true); });
     return () => { mounted = false; };
   }, [sessionCheckAttempt]);
 
-  if (ssoError) return <main className="grid min-h-screen place-items-center p-6"><section role="alert" className="max-w-md rounded-xl border border-border bg-white p-6 text-center shadow-sm"><h1 className="text-lg font-semibold">Host sign-in could not be completed</h1><p className="mt-2 text-sm text-slate-600">{ssoError}</p><button className="btn-primary mt-5" onClick={() => window.location.assign('/')}>Try again</button></section></main>;
+  if (ssoError) return <main className="grid min-h-screen place-items-center p-6"><section role="alert" className="max-w-md rounded-xl border border-border bg-white p-6 text-center shadow-sm"><h1 className="text-lg font-semibold">{"Impossible de terminer la connexion administrateur"}</h1><p className="mt-2 text-sm text-slate-600">{ssoError}</p><button className="btn-primary mt-5" onClick={() => window.location.assign('/')}>{"Réessayer"}</button></section></main>;
 
   return (
     <BrowserRouter>
@@ -85,7 +83,7 @@ const App: React.FC = () => {
         {authReady && sessionError ? (
           <main className="grid min-h-screen place-items-center p-6">
             <section role="alert" className="max-w-md rounded-xl border border-border bg-white p-6 text-center shadow-sm">
-              <h1 className="text-lg font-semibold text-slate-900">Host session unavailable</h1>
+              <h1 className="text-lg font-semibold text-slate-900">{"Session administrateur indisponible"}</h1>
               <p className="mt-2 text-sm text-slate-600">{sessionError}</p>
               <button
                 type="button"
@@ -96,7 +94,7 @@ const App: React.FC = () => {
                   setSessionCheckAttempt((attempt) => attempt + 1);
                 }}
               >
-                Try again
+                {"Réessayer"}
               </button>
             </section>
           </main>
@@ -110,13 +108,11 @@ const App: React.FC = () => {
             <Route index element={<Navigate to="overview" />} />
             <Route path="overview" element={<HostOverview />} />
             <Route path="users" element={<HostUsers />} />
-            <Route path="account-reviews" element={<HostAccountReviews />} />
             <Route path="clients" element={<HostClients />} />
             <Route path="sellers" element={<HostSellers />} />
             <Route path="requests" element={<HostRequests />} />
             <Route path="offers" element={<HostOffers />} />
             <Route path="orders" element={<HostOrders />} />
-            <Route path="transactions" element={<HostTransactions />} />
             <Route path="reports" element={<HostReports />} />
             <Route path="categories" element={<HostCategories />} />
             <Route path="activity" element={<HostActivity />} />

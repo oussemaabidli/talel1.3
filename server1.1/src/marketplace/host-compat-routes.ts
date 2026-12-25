@@ -5,10 +5,8 @@ import type { AppConfig } from '../config/env.js';
 import { requireRole } from '../auth/authorize.js';
 import type { AuthStore } from '../auth/store.js';
 import { getPrismaClient } from '../db/prisma.js';
-import { canTransitionSellerVerification, canonicalSellerVerificationState, type SellerVerificationState } from '../domain/seller-verification.js';
+import { canonicalSellerVerificationState } from '../domain/seller-verification.js';
 import { millimesToTnd } from '../domain/money.js';
-import { createHash } from 'node:crypto';
-import { createLocalPrivateDocumentStorage, DOCUMENT_MIME_TYPES, sniffDocumentMime } from '../storage/private-document-storage.js';
 
 function fail(response: import('express').Response, status: number, code: string, message: string) { response.status(status).json({ error: { code, message } }); }
 function id(request: import('express').Request, key: string) { const value = request.params[key]; return Array.isArray(value) ? value[0] ?? '' : value ?? ''; }
@@ -29,7 +27,7 @@ export function createHostCompatRouter(config: AppConfig, dependencies: { authSt
         prisma.order.aggregate({ _sum: { totalMinor: true } }),
         prisma.category.findMany({ where: { isActive: true }, select: { name: true, _count: { select: { requests: true } } }, orderBy: { name: 'asc' }, take: 10 }),
         prisma.order.findMany({ orderBy: { createdAt: 'desc' }, take: 8, include: { client: { select: { email: true, clientProfile: { select: { name: true } } } }, seller: { select: { email: true, sellerProfile: { select: { shopName: true } } } }, offer: { select: { partName: true } } } }),
-        prisma.auditEvent.findMany({ orderBy: { createdAt: 'desc' }, take: 8, include: { actor: { select: { email: true } } } }),
+        prisma.auditEvent.findMany({ where: { actor: { is: { roles: { some: { role: 'SELLER' } } } } }, orderBy: { createdAt: 'desc' }, take: 8, include: { actor: { select: { email: true } } } }),
       ]);
       const monthlyRows = await prisma.$queryRaw<Array<{ month: Date; orderCount: bigint; valueMinor: bigint }>>`SELECT date_trunc('month', "createdAt") AS month, COUNT(*)::bigint AS "orderCount", COALESCE(SUM("totalMinor"), 0)::bigint AS "valueMinor" FROM "Order" WHERE "createdAt" >= now() - interval '12 months' GROUP BY 1 ORDER BY 1`;
       response.status(200).json({ data: {
@@ -89,6 +87,78 @@ export function createHostCompatRouter(config: AppConfig, dependencies: { authSt
     } catch (caught) { next(caught); }
   });
 
+  router.get('/host/users/:userId/activity', hostOnly, async (request, response, next) => {
+    const prisma = database(response); if (!prisma) return;
+    const userId = id(request, 'userId');
+    const role = typeof request.query.role === 'string' ? request.query.role.toUpperCase() : '';
+    if (role !== 'CLIENT' && role !== 'SELLER') { fail(response, 400, 'VALIDATION_ERROR', 'Choose a client or seller activity view.'); return; }
+    try {
+      const user = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { email: true, roles: { select: { role: true } }, clientProfile: { select: { name: true } }, sellerProfile: { select: { name: true, shopName: true } } },
+      });
+      if (!user || !user.roles.some((item) => item.role === role)) { fail(response, 404, 'USER_NOT_FOUND', 'Client or seller was not found.'); return; }
+
+      const requestDetails = {
+        id: true, partName: true, oemReference: true, vehicleMake: true, vehicleModel: true, vehicleEngine: true, vehicleYear: true,
+        condition: true, quantity: true, minBudgetMinor: true, maxBudgetMinor: true, deliveryMethod: true, location: true,
+        description: true, status: true, createdAt: true, updatedAt: true, cancellationReason: true,
+        category: { select: { name: true } }, _count: { select: { offers: true } },
+      } as const;
+
+      const requestsPromise = role === 'CLIENT'
+        ? prisma.marketplaceRequest.findMany({ where: { clientId: userId }, orderBy: { createdAt: 'desc' }, select: requestDetails }).then((items) => items.map((item) => ({
+          id: item.id, partName: item.partName, category: item.category.name, referenceNumber: item.oemReference, vehicleMake: item.vehicleMake,
+          vehicleModel: item.vehicleModel, vehicleEngine: item.vehicleEngine, vehicleYear: item.vehicleYear, condition: item.condition.toLowerCase(),
+          quantity: item.quantity, minBudget: item.minBudgetMinor === null ? null : millimesToTnd(item.minBudgetMinor),
+          maxBudget: item.maxBudgetMinor === null ? null : millimesToTnd(item.maxBudgetMinor), deliveryMethod: item.deliveryMethod,
+          location: item.location, description: item.description, status: item.status.toLowerCase(), createdAt: item.createdAt,
+          updatedAt: item.updatedAt, cancellationReason: item.cancellationReason, offersCount: item._count.offers,
+        })))
+        : prisma.offer.findMany({ where: { sellerId: userId }, orderBy: { createdAt: 'desc' }, select: {
+          id: true, partName: true, brand: true, referenceNumber: true, condition: true, unitPriceMinor: true, quantity: true,
+          deliveryFeeMinor: true, warranty: true, estimatedDelivery: true, description: true, status: true, createdAt: true, expiresAt: true,
+          request: { select: requestDetails },
+        } }).then((items) => items.map((offer) => ({
+          id: offer.request.id, partName: offer.request.partName, category: offer.request.category.name, referenceNumber: offer.request.oemReference,
+          vehicleMake: offer.request.vehicleMake, vehicleModel: offer.request.vehicleModel, vehicleEngine: offer.request.vehicleEngine,
+          vehicleYear: offer.request.vehicleYear, condition: offer.request.condition.toLowerCase(), quantity: offer.request.quantity,
+          minBudget: offer.request.minBudgetMinor === null ? null : millimesToTnd(offer.request.minBudgetMinor),
+          maxBudget: offer.request.maxBudgetMinor === null ? null : millimesToTnd(offer.request.maxBudgetMinor), deliveryMethod: offer.request.deliveryMethod,
+          location: offer.request.location, description: offer.request.description, status: offer.request.status.toLowerCase(),
+          createdAt: offer.request.createdAt, updatedAt: offer.request.updatedAt, cancellationReason: offer.request.cancellationReason,
+          offersCount: offer.request._count.offers,
+          sellerOffer: { id: offer.id, partName: offer.partName, brand: offer.brand, referenceNumber: offer.referenceNumber, condition: offer.condition.toLowerCase(),
+            price: millimesToTnd(offer.unitPriceMinor), quantity: offer.quantity, deliveryCost: millimesToTnd(offer.deliveryFeeMinor), warranty: offer.warranty,
+            estimatedDelivery: offer.estimatedDelivery, description: offer.description, status: offer.status.toLowerCase(), createdAt: offer.createdAt, expiresAt: offer.expiresAt },
+        })));
+
+      const [requests, rawOrders] = await Promise.all([
+        requestsPromise,
+        prisma.order.findMany({ where: role === 'CLIENT' ? { clientId: userId } : { sellerId: userId }, orderBy: { createdAt: 'desc' }, select: {
+          id: true, clientId: true, sellerId: true, requestId: true, status: true, totalMinor: true, createdAt: true, updatedAt: true,
+          request: { select: { id: true, partName: true, location: true, deliveryMethod: true, status: true } },
+          client: { select: { email: true, clientProfile: { select: { name: true } } } },
+          seller: { select: { email: true, sellerProfile: { select: { name: true, shopName: true } } } },
+          offer: { select: { partName: true, brand: true, referenceNumber: true, condition: true, quantity: true, unitPriceMinor: true, deliveryFeeMinor: true } },
+        } }),
+      ]);
+
+      const orders = rawOrders.map((order) => ({
+        id: order.id, requestId: order.requestId, status: order.status.toLowerCase(), createdAt: order.createdAt, updatedAt: order.updatedAt,
+        totalAmount: millimesToTnd(order.totalMinor), requestStatus: order.request.status.toLowerCase(), partName: order.offer.partName,
+        partBrand: order.offer.brand, referenceNumber: order.offer.referenceNumber, condition: order.offer.condition.toLowerCase(),
+        quantity: order.offer.quantity, price: millimesToTnd(order.offer.unitPriceMinor), deliveryCost: millimesToTnd(order.offer.deliveryFeeMinor),
+        location: order.request.location, deliveryMethod: order.request.deliveryMethod,
+        clientName: order.client.clientProfile?.name ?? order.client.email,
+        sellerName: order.seller.sellerProfile?.name ?? order.seller.email,
+        sellerShop: order.seller.sellerProfile?.shopName ?? order.seller.email,
+      }));
+
+      response.status(200).json({ data: { user: { name: role === 'CLIENT' ? user.clientProfile?.name ?? user.email : user.sellerProfile?.shopName ?? user.email }, requests, orders } });
+    } catch (caught) { next(caught); }
+  });
+
   router.patch('/host/users/:userId/status', hostOnly, async (request, response, next) => {
     const parsed = z.object({ isActive: z.boolean(), reason: z.string().trim().min(1).max(1000) }).strict().safeParse(request.body); const prisma = database(response); if (!prisma) return;
     if (!parsed.success) { fail(response, 400, 'VALIDATION_ERROR', 'User status is invalid.'); return; }
@@ -112,104 +182,50 @@ export function createHostCompatRouter(config: AppConfig, dependencies: { authSt
   router.get('/host/sellers', hostOnly, async (request, response, next) => {
     const prisma = database(response); if (!prisma) return;
     const search = typeof request.query.search === 'string' ? request.query.search.trim().slice(0, 120) : '';
-    const status = typeof request.query.status === 'string' ? request.query.status.toUpperCase() : '';
-    const statusAliases: Record<string, SellerVerificationState> = { PENDING_VERIFICATION: 'PENDING_REVIEW', VERIFIED: 'APPROVED' };
-    const canonicalStatus = status ? statusAliases[status] ?? status : '';
-    if (canonicalStatus && !['NOT_SUBMITTED', 'PENDING_REVIEW', 'UNDER_REVIEW', 'ADDITIONAL_INFORMATION_REQUIRED', 'APPROVED', 'REJECTED', 'REVOKED'].includes(canonicalStatus)) { fail(response, 400, 'VALIDATION_ERROR', 'Seller verification status is invalid.'); return; }
     try {
-      const rows = await prisma.sellerProfile.findMany({ where: { ...(canonicalStatus ? { verificationStatus: canonicalStatus as never } : {}), ...(search ? { OR: [{ name: { contains: search, mode: 'insensitive' } }, { shopName: { contains: search, mode: 'insensitive' } }, { user: { email: { contains: search, mode: 'insensitive' } } }] } : {}) }, orderBy: { createdAt: 'desc' }, take: 100, include: { user: { select: { id: true, email: true, phone: true, isActive: true, createdAt: true, _count: { select: { orders: true } } } }, _count: { select: { documents: true } } } });
+      const rows = await prisma.sellerProfile.findMany({ where: search ? { OR: [{ name: { contains: search, mode: 'insensitive' } }, { shopName: { contains: search, mode: 'insensitive' } }, { user: { email: { contains: search, mode: 'insensitive' } } }] } : {}, orderBy: { createdAt: 'desc' }, take: 100, include: { user: { select: { id: true, email: true, phone: true, isActive: true, createdAt: true, _count: { select: { orders: true } } } } } });
       const items = await Promise.all(rows.map(async ({ user, ...profile }) => {
         const aggregate = await prisma.order.aggregate({ where: { sellerId: user.id }, _sum: { totalMinor: true } });
-        return { ...user, profile: { ...profile, verificationStatus: canonicalSellerVerificationState(profile.verificationStatus).toLowerCase() }, _count: { orders: user._count.orders, documents: profile._count.documents }, orderValueTnd: millimesToTnd(aggregate._sum.totalMinor ?? 0n) };
+        return { ...user, profile: { ...profile, verificationStatus: canonicalSellerVerificationState(profile.verificationStatus).toLowerCase() }, _count: { orders: user._count.orders }, orderValueTnd: millimesToTnd(aggregate._sum.totalMinor ?? 0n) };
       }));
       response.status(200).json({ data: items });
     } catch (caught) { next(caught); }
   });
 
-  router.patch('/host/sellers/:sellerId/verification', hostOnly, async (request, response, next) => {
-    const parsed = z.object({ status: z.enum(['under_review', 'approved', 'verified', 'rejected', 'additional_information_required', 'revoked']), rejectionReason: z.string().trim().max(1000).optional() }).strict().safeParse(request.body);
+  router.get('/host/sellers/inactivity', hostOnly, async (request, response, next) => {
     const prisma = database(response); if (!prisma) return;
-    if (!parsed.success || ['rejected', 'additional_information_required', 'revoked'].includes(parsed.data.status) && !parsed.data.rejectionReason) { fail(response, 400, 'VALIDATION_ERROR', 'Provide a valid seller decision and its reason.'); return; }
-    const sellerId = id(request, 'sellerId'); const requestedStatus = parsed.data.status === 'verified' ? 'approved' : parsed.data.status;
-    const nextStatus = requestedStatus.toUpperCase() as SellerVerificationState;
+    const parsed = pageSchema.safeParse(request.query);
+    const beforeValue = typeof request.query.before === 'string' ? request.query.before : '';
+    const before = beforeValue ? new Date(beforeValue) : null;
+    if (!parsed.success || !before || !Number.isFinite(before.getTime()) || before > new Date()) {
+      fail(response, 400, 'VALIDATION_ERROR', 'Choose a valid date that is not in the future.'); return;
+    }
+    const where = {
+      user: {
+        isActive: true,
+        identityStatus: 'ACTIVE' as const,
+        roles: { some: { role: 'SELLER' as const } },
+        auditEvents: { none: { action: 'LOGIN_SUCCEEDED', createdAt: { gte: before } } },
+      },
+    };
     try {
-      const result = await prisma.$transaction(async (tx) => {
-        const seller = await tx.sellerProfile.findUnique({ where: { userId: sellerId }, select: { verificationStatus: true } });
-        if (!seller) return 'missing' as const;
-        if (seller.verificationStatus === nextStatus) return nextStatus;
-        if (!canTransitionSellerVerification(seller.verificationStatus, nextStatus)) return 'invalid-transition' as const;
-        if (nextStatus === 'UNDER_REVIEW' || nextStatus === 'APPROVED') {
-          const required = ['RNE_DOC', 'TAX_DOC', 'ADDRESS_DOC', 'AUTHORIZATION_DOC'] as const;
-          const versions = await tx.sellerDocument.findMany({ where: { sellerId, kind: { in: [...required] } }, orderBy: { version: 'desc' }, select: { kind: true, status: true } });
-          const latest = new Map<string, string>();
-          for (const row of versions) if (!latest.has(row.kind)) latest.set(row.kind, row.status);
-          if (!required.every((kind) => latest.has(kind) && (nextStatus !== 'APPROVED' || latest.get(kind) === 'APPROVED'))) return 'documents' as const;
-        }
-        const reason = parsed.data.rejectionReason?.trim() || null;
-        await tx.sellerProfile.update({ where: { userId: sellerId }, data: { verificationStatus: nextStatus, verificationRejectionReason: ['REJECTED', 'ADDITIONAL_INFORMATION_REQUIRED', 'REVOKED'].includes(nextStatus) ? reason : null } });
-        await tx.sellerVerificationEvent.create({ data: { sellerId, actorId: request.auth!.userId, fromState: seller.verificationStatus, toState: nextStatus, reason } });
-        await tx.auditEvent.create({ data: { actorId: request.auth!.userId, action: `SELLER_VERIFICATION_${nextStatus}`, entityType: 'SellerProfile', entityId: sellerId, details: { reason }, ipAddress: request.ip, userAgent: request.get('User-Agent'), correlationId: request.get('X-Correlation-Id') } });
-        await tx.notification.create({ data: { userId: sellerId, type: `SELLER_VERIFICATION_${nextStatus}`, title: `Seller verification: ${nextStatus.toLowerCase().replaceAll('_', ' ')}`, message: reason ?? `Your Seller verification moved to ${nextStatus.toLowerCase().replaceAll('_', ' ')}.`, link: '/seller/status' } });
-        return nextStatus;
-      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
-      if (result === 'missing') { fail(response, 404, 'SELLER_NOT_FOUND', 'Seller was not found.'); return; }
-      if (result === 'invalid-transition') { fail(response, 409, 'INVALID_VERIFICATION_TRANSITION', 'This Seller verification status transition is not allowed.'); return; }
-      if (result === 'documents') { fail(response, 409, 'DOCUMENTS_NOT_READY', 'All four required document kinds must be submitted before review, and approved before approval.'); return; }
-      response.status(200).json({ data: { userId: sellerId, verificationStatus: result.toLowerCase() } });
-    } catch (caught) { next(caught); }
-  });
-
-  router.get('/host/sellers/:sellerId/documents', hostOnly, async (request, response, next) => {
-    const prisma = database(response); if (!prisma) return;
-    const sellerId = id(request, 'sellerId');
-    try {
-      const seller = await prisma.sellerProfile.findUnique({ where: { userId: sellerId }, select: { userId: true } });
-      if (!seller) { fail(response, 404, 'SELLER_NOT_FOUND', 'Seller was not found.'); return; }
-      const rows = await prisma.sellerDocument.findMany({ where: { sellerId }, orderBy: { submittedAt: 'desc' }, include: { reviewer: { select: { email: true } } } });
-      response.status(200).json({ data: rows.map(({ storageKey: _storageKey, sha256: _sha256, reviewerId: _reviewerId, status, ...row }) => ({ ...row, status: status.toLowerCase() })) });
-    } catch (caught) { next(caught); }
-  });
-
-  router.get('/host/sellers/:sellerId/documents/:documentId/file', hostOnly, async (request, response, next) => {
-    const prisma = database(response); if (!prisma) return;
-    try {
-      const document = await prisma.sellerDocument.findFirst({ where: { id: id(request, 'documentId'), sellerId: id(request, 'sellerId') }, select: { storageKey: true, sha256: true, mimeType: true, originalName: true, sizeBytes: true } });
-      if (!document) { fail(response, 404, 'DOCUMENT_NOT_FOUND', 'Document was not found.'); return; }
-      if (!DOCUMENT_MIME_TYPES.includes(document.mimeType as typeof DOCUMENT_MIME_TYPES[number])) { fail(response, 410, 'DOCUMENT_UNAVAILABLE', 'The stored document is unavailable.'); return; }
-      const bytes = await createLocalPrivateDocumentStorage(config.DOCUMENT_STORAGE_DIR).read(document.storageKey);
-      if (bytes.length !== document.sizeBytes || createHash('sha256').update(bytes).digest('hex') !== document.sha256 || sniffDocumentMime(bytes) !== document.mimeType) { fail(response, 410, 'DOCUMENT_UNAVAILABLE', 'The stored document is unavailable.'); return; }
-      const safeName = document.originalName.split(/[\\/]/).at(-1)!.replace(/[^A-Za-z0-9._ -]/g, '_').replace(/\s+/g, '_') || 'document';
-      response.setHeader('Cache-Control', 'private, no-store'); response.setHeader('X-Content-Type-Options', 'nosniff'); response.setHeader('Content-Type', document.mimeType); response.setHeader('Content-Disposition', `attachment; filename="${safeName}"`); response.status(200).send(bytes);
-    } catch (caught) { next(caught); }
-  });
-
-  router.patch('/host/sellers/:sellerId/documents/:documentId/review', hostOnly, async (request, response, next) => {
-    const parsed = z.object({ status: z.enum(['approved', 'rejected']), rejectionReason: z.string().trim().max(1000).optional() }).strict().safeParse(request.body);
-    const prisma = database(response); if (!prisma) return;
-    if (!parsed.success || (parsed.data.status === 'rejected' && !parsed.data.rejectionReason)) { fail(response, 400, 'VALIDATION_ERROR', 'Provide a valid document decision and rejection reason.'); return; }
-    const documentId = id(request, 'documentId'); const sellerId = id(request, 'sellerId'); const nextStatus = parsed.data.status === 'approved' ? 'APPROVED' : 'REJECTED';
-    try {
-      const result = await prisma.$transaction(async (tx) => {
-        const document = await tx.sellerDocument.findFirst({ where: { id: documentId, sellerId }, select: { id: true, sellerId: true, status: true } });
-        if (!document) return 'missing' as const;
-        if (document.status !== 'PENDING') return 'conflict' as const;
-        const changed = await tx.sellerDocument.updateMany({ where: { id: documentId, sellerId, status: 'PENDING' }, data: { status: nextStatus, rejectionReason: nextStatus === 'REJECTED' ? parsed.data.rejectionReason : null, reviewerId: request.auth!.userId, reviewedAt: new Date() } });
-        if (!changed.count) return 'conflict' as const;
-        await tx.auditEvent.create({ data: { actorId: request.auth!.userId, action: `SELLER_DOCUMENT_${nextStatus}`, entityType: 'SellerDocument', entityId: documentId, details: { sellerId, reason: parsed.data.rejectionReason ?? null }, ipAddress: request.ip, userAgent: request.get('User-Agent'), correlationId: request.get('X-Correlation-Id') } });
-        if (nextStatus === 'REJECTED') {
-          const profile = await tx.sellerProfile.findUnique({ where: { userId: sellerId }, select: { verificationStatus: true } });
-          if (profile && profile.verificationStatus !== 'ADDITIONAL_INFORMATION_REQUIRED') {
-            await tx.sellerProfile.update({ where: { userId: sellerId }, data: { verificationStatus: 'ADDITIONAL_INFORMATION_REQUIRED', verificationRejectionReason: parsed.data.rejectionReason } });
-            await tx.sellerVerificationEvent.create({ data: { sellerId, actorId: request.auth!.userId, fromState: profile.verificationStatus, toState: 'ADDITIONAL_INFORMATION_REQUIRED', reason: parsed.data.rejectionReason } });
-          }
-        }
-        await tx.notification.create({ data: { userId: sellerId, type: `SELLER_DOCUMENT_${nextStatus}`, title: nextStatus === 'APPROVED' ? 'Verification document approved' : 'Verification document rejected', message: nextStatus === 'APPROVED' ? 'A verification document was approved.' : parsed.data.rejectionReason!, link: '/seller/documents' } });
-        return 'updated' as const;
-      });
-      if (result === 'missing') { fail(response, 404, 'DOCUMENT_NOT_FOUND', 'Seller document was not found.'); return; }
-      if (result === 'conflict') { fail(response, 409, 'DOCUMENT_ALREADY_REVIEWED', 'This document has already been reviewed.'); return; }
-      const updated = await prisma.sellerDocument.findUnique({ where: { id: documentId }, select: { id: true, sellerId: true, kind: true, status: true, rejectionReason: true, reviewedAt: true } });
-      response.status(200).json({ data: updated ? { ...updated, status: updated.status.toLowerCase() } : null });
+      const [rows, total] = await Promise.all([
+        prisma.sellerProfile.findMany({
+          where,
+          orderBy: { createdAt: 'desc' },
+          skip: (parsed.data.page - 1) * parsed.data.limit,
+          take: parsed.data.limit,
+          select: {
+            userId: true, name: true, shopName: true,
+            user: { select: { email: true, auditEvents: { where: { action: 'LOGIN_SUCCEEDED' }, orderBy: { createdAt: 'desc' }, take: 1, select: { createdAt: true } } } },
+          },
+        }),
+        prisma.sellerProfile.count({ where }),
+      ]);
+      response.status(200).json({ data: {
+        items: rows.map((seller) => ({ id: seller.userId, name: seller.name, shopName: seller.shopName, email: seller.user.email, lastLoginAt: seller.user.auditEvents[0]?.createdAt ?? null })),
+        pagination: { page: parsed.data.page, limit: parsed.data.limit, total, totalPages: Math.ceil(total / parsed.data.limit) },
+      } });
     } catch (caught) { next(caught); }
   });
 
@@ -325,7 +341,7 @@ export function createHostCompatRouter(config: AppConfig, dependencies: { authSt
 
   router.get('/host/activity', hostOnly, async (_request, response, next) => {
     const prisma = database(response); if (!prisma) return;
-    try { const rows = await prisma.auditEvent.findMany({ orderBy: { createdAt: 'desc' }, take: 100, include: { actor: { select: { id: true, email: true, roles: { select: { role: true } } } } } }); response.status(200).json({ data: rows }); }
+    try { const rows = await prisma.auditEvent.findMany({ where: { actor: { is: { roles: { some: { role: 'SELLER' } } } } }, orderBy: { createdAt: 'desc' }, take: 100, include: { actor: { select: { id: true, email: true, roles: { select: { role: true } } } } } }); response.status(200).json({ data: rows }); }
     catch (caught) { next(caught); }
   });
 
@@ -337,9 +353,9 @@ export function createHostCompatRouter(config: AppConfig, dependencies: { authSt
 
   router.patch('/host/settings/:key', hostOnly, async (request, response, next) => {
     const parsed = z.object({ value: z.unknown() }).strict().safeParse(request.body); const prisma = database(response); if (!prisma) return;
-    const key = id(request, 'key'); const allowed = new Set(['platformName', 'supportEmail', 'currency', 'commissionRate', 'escrowHoldHours', 'restrictDirectContact', 'requireSellerVerification', 'emailAlerts']);
+    const key = id(request, 'key'); const allowed = new Set(['platformName', 'supportEmail', 'currency', 'commissionRate', 'escrowHoldHours', 'restrictDirectContact', 'emailAlerts']);
     if (!parsed.success || !allowed.has(key)) { fail(response, 400, 'VALIDATION_ERROR', 'Setting key or value is invalid.'); return; }
-    if ((key === 'commissionRate' && (typeof parsed.data.value !== 'number' || parsed.data.value < 0 || parsed.data.value > 25)) || (key === 'escrowHoldHours' && (typeof parsed.data.value !== 'number' || parsed.data.value < 0 || parsed.data.value > 720)) || (['restrictDirectContact', 'requireSellerVerification', 'emailAlerts'].includes(key) && typeof parsed.data.value !== 'boolean') || (['platformName', 'currency', 'supportEmail'].includes(key) && typeof parsed.data.value !== 'string')) { fail(response, 400, 'VALIDATION_ERROR', 'Setting value has an invalid type or range.'); return; }
+    if ((key === 'commissionRate' && (typeof parsed.data.value !== 'number' || parsed.data.value < 0 || parsed.data.value > 25)) || (key === 'escrowHoldHours' && (typeof parsed.data.value !== 'number' || parsed.data.value < 0 || parsed.data.value > 720)) || (['restrictDirectContact', 'emailAlerts'].includes(key) && typeof parsed.data.value !== 'boolean') || (['platformName', 'currency', 'supportEmail'].includes(key) && typeof parsed.data.value !== 'string')) { fail(response, 400, 'VALIDATION_ERROR', 'Setting value has an invalid type or range.'); return; }
     try { const row = await prisma.platformSetting.upsert({ where: { key }, create: { key, value: parsed.data.value as Prisma.InputJsonValue, editorId: request.auth!.userId }, update: { value: parsed.data.value as Prisma.InputJsonValue, editorId: request.auth!.userId } }); await prisma.auditEvent.create({ data: { actorId: request.auth!.userId, action: 'PLATFORM_SETTING_UPDATED', entityType: 'PlatformSetting', entityId: key } }); response.status(200).json({ data: { key: row.key, value: row.value } }); }
     catch (caught) { next(caught); }
   });

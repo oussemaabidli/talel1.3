@@ -12,13 +12,11 @@ type AuthShellProps = {
   centered?: boolean;
 };
 
-const marketplaceUrl = import.meta.env.VITE_MARKETPLACE_URL || '/client/';
-
 export function AuthShell({
   children,
   heroEyebrow,
-  heroTitle = 'Everything your vehicle needs. One trusted marketplace.',
-  heroSubtitle = 'Connect with trusted automotive businesses and find the parts you need, all in one place.',
+  heroTitle = 'Tout ce qu’il faut pour votre véhicule, sur une plateforme de confiance.',
+  heroSubtitle = 'Trouvez les pièces dont vous avez besoin auprès de professionnels de l’automobile de confiance, sur une seule plateforme.',
   onBrandClick,
   centered = false,
 }: AuthShellProps) {
@@ -37,15 +35,15 @@ export function AuthShell({
               Talel
             </a>
           )}
-          <a href={marketplaceUrl} className="auth-back-link">
+          <a href="/" className="auth-back-link">
             <ArrowLeftIcon width={15} height={15} aria-hidden="true" />
-            <span>Back to Marketplace</span>
+            <span>{"Retour à l’accueil"}</span>
           </a>
         </div>
       </header>
 
       <main className="auth-split">
-        <section className="auth-brand-panel" aria-label="Talel marketplace overview">
+        <section className="auth-brand-panel" aria-label={"Présentation de la plateforme Talel"}>
           <div className="auth-brand-top">
             <TalelLogo />
           </div>
@@ -62,19 +60,19 @@ export function AuthShell({
               <span className="auth-trust-icon" aria-hidden="true">
                 <ShieldCheckIcon width={16} height={16} />
               </span>
-              <span>Trusted businesses.</span>
+              <span>{"Professionnels de confiance."}</span>
             </div>
             <div className="auth-trust-item">
               <span className="auth-trust-icon" aria-hidden="true">
                 <BoltIcon width={16} height={16} />
               </span>
-              <span>Easy requests.</span>
+              <span>{"Des demandes simples."}</span>
             </div>
             <div className="auth-trust-item">
               <span className="auth-trust-icon" aria-hidden="true">
                 <SlidersSearchIcon width={16} height={16} />
               </span>
-              <span>A better way to find parts.</span>
+              <span>{"Trouvez plus facilement vos pièces."}</span>
             </div>
           </div>
         </section>
@@ -86,16 +84,16 @@ export function AuthShell({
 
       <footer className="auth-footer">
         <div className="auth-footer-inner">
-          <span className="auth-footer-copy">&copy; 2025 Talel. All rights reserved.</span>
-          <nav className="auth-footer-links" aria-label="Legal and support">
+          <span className="auth-footer-copy">{"© 2025 Talel. Tous droits réservés."}</span>
+          <nav className="auth-footer-links" aria-label={"Informations légales et assistance"}>
             <button type="button" className="auth-footer-link" onClick={() => setModal('privacy')}>
-              Privacy Policy
+              {"Politique de confidentialité"}
             </button>
             <button type="button" className="auth-footer-link" onClick={() => setModal('terms')}>
-              Terms of Service
+              {"Conditions d’utilisation"}
             </button>
             <button type="button" className="auth-footer-link" onClick={() => setModal('support')}>
-              Contact Support
+              {"Contacter l’assistance"}
             </button>
           </nav>
         </div>
@@ -111,20 +109,20 @@ export function AuthShell({
             onClick={(event) => event.stopPropagation()}
           >
             <h2 id="auth-info-modal-title" className="auth-modal-title">
-              {modal === 'privacy' && 'Privacy Policy'}
-              {modal === 'terms' && 'Terms of Service'}
-              {modal === 'support' && 'Contact Support'}
+              {modal === 'privacy' && "Politique de confidentialité"}
+              {modal === 'terms' && "Conditions d’utilisation"}
+              {modal === 'support' && "Contacter l’assistance"}
             </h2>
             <p className="auth-modal-body">
               {modal === 'privacy' &&
-                'Talel processes account credentials, verification challenges, and session tokens strictly for secure workspace authentication. Passwords and one-time verification codes are never shared with third parties.'}
+                'Talel traite les identifiants, les demandes de vérification et les jetons de session uniquement pour sécuriser l’authentification. Les mots de passe et les codes de vérification à usage unique ne sont jamais communiqués à des tiers.'}
               {modal === 'terms' &&
-                'Each Talel account carries a single permanent workspace role (Client, Seller, or Host). Seller business verification is reviewed before commercial marketplace actions are enabled.'}
+                "Chaque compte Talel possède un seul rôle permanent (client, vendeur ou administrateur). La vérification de l’entreprise vendeuse est examinée avant l’activation des fonctions commerciales."}
               {modal === 'support' &&
-                'Need help accessing your account? Use Forgot password for email recovery, or contact Talel support for further assistance.'}
+                "Vous avez des difficultés à accéder à votre compte ? Utilisez « Mot de passe oublié » pour le récupérer par e-mail ou contactez l’assistance Talel."}
             </p>
             <button type="button" className="btn-primary" onClick={() => setModal(null)}>
-              Close
+              {"Fermer"}
             </button>
           </section>
         </div>

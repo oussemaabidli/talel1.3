@@ -1,5 +1,4 @@
 export type AuthCapabilities = {
-  smsConfigured: boolean;
   emailConfigured: boolean;
 };
 
@@ -15,8 +14,8 @@ export function getAuthActionAvailability(
     return {
       available: false,
       message: action === 'password-recovery'
-        ? 'Checking email delivery availability…'
-        : 'Checking authentication service availability…',
+        ? 'Vérification de la disponibilité de l’envoi d’e-mails…'
+        : 'Vérification du service d’authentification…',
     };
   }
 
@@ -24,13 +23,13 @@ export function getAuthActionAvailability(
     return {
       available: false,
       message: action === 'password-recovery'
-        ? 'Email delivery availability could not be confirmed. Password recovery is unavailable.'
-        : 'Authentication service availability could not be confirmed. Sign-in and registration are unavailable.',
+        ? 'Impossible de confirmer la disponibilité de l’envoi d’e-mails. La récupération du mot de passe est indisponible.'
+        : 'Impossible de confirmer la disponibilité du service d’authentification. La connexion et l’inscription sont indisponibles.',
     };
   }
 
   if (action === 'password-recovery' && !capabilities.emailConfigured) {
-    return { available: false, message: 'Email delivery is not configured. Password recovery is unavailable.' };
+    return { available: false, message: "L’envoi d’e-mails n’est pas configuré. La réinitialisation du mot de passe est indisponible." };
   }
 
   return { available: true, message: '' };

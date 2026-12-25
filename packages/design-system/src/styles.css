@@ -1314,8 +1314,6 @@ body { font-family: var(--tds-font-sans); }
   .tds-workspace .tds-site-cta { min-height: 2.35rem; padding-inline: .65rem; font-size: .58rem; }
   .tds-workspace .tds-workspace__main { min-height: calc(100vh - 3.75rem); }
   .tds-workspace .page-enter > [class*="space-y-"] > :first-child:has(h1):not(.tds-page-banner) { padding: 2rem 1rem; margin-bottom: 1.5rem; }
-  .tds-workspace .page-enter > :is(div, section):not(:first-child),
-  .tds-workspace .page-enter > .space-y-6 > :not(:first-child) { width: calc(100% - 2rem); }
   .tds-workspace .page-enter h1 { font-size: clamp(1.85rem, 8vw, 2.6rem); }
   .tds-workspace .page-enter :is(.card, .stat-card, .tds-card) { min-width: 0; }
   .tds-workspace .page-enter table { min-width: 40rem; }
@@ -1464,4 +1462,105 @@ body { font-family: var(--tds-font-sans); }
   .tds-account-actions__buttons { display: grid; grid-template-columns: 1fr; }
   .tds-request-account-info dl { grid-template-columns: minmax(0, 1fr); }
   .tds-verification-profile > a { width: 100%; justify-content: center; }
+}
+
+
+/* Responsive workspace layout */
+.tds-workspace, .tds-workspace__main, .tds-workspace .page-enter {
+  min-width: 0;
+}
+.tds-workspace .tds-site-nav { overflow: visible; }
+.tds-workspace .tds-site-menu { display: none; }
+.tds-workspace .tds-site-mobile-nav { display: none; }
+
+/* Keep full-width banners inside their containing block, including with scrollbars. */
+.tds-workspace .page-enter .tds-page-banner,
+.tds-workspace .tds-search-page > header,
+.tds-workspace .page-enter > main[class*="space-y-"] > header:first-child:has(h1),
+.tds-workspace .page-enter > [class*="space-y-"] > :first-child:has(h1):not(.tds-page-banner) {
+  width: 100%;
+  margin-left: 0;
+  margin-right: 0;
+}
+.tds-workspace .page-enter :is(.grid, .card, .stat-card, .overflow-x-auto) {
+  min-width: 0;
+}
+.tds-workspace .page-enter .overflow-x-auto {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.tds-workspace .page-enter :is(input, select, textarea) { max-width: 100%; }
+.tds-workspace .page-enter :is(h1, h2, h3, p, dd) { overflow-wrap: anywhere; }
+
+@media (max-width: 1100px) {
+  .tds-workspace .tds-site-nav { display: none; }
+  .tds-workspace .tds-site-menu { display: inline-flex; }
+  .tds-workspace .tds-site-mobile-nav {
+    display: grid;
+    max-height: calc(100dvh - 4rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  }
+  .tds-workspace .tds-site-actions .tds-site-cta { display: none; }
+  .tds-workspace .tds-site-header__inner { gap: .75rem; }
+  .tds-workspace .tds-site-menu { min-height: 2.75rem; }
+}
+
+@media (max-width: 767px) {
+  .tds-workspace .tds-site-header__inner { padding-inline: .85rem; gap: .45rem; }
+  .tds-workspace .tds-site-actions { gap: .15rem; }
+  .tds-workspace .tds-site-icon-button { min-width: 2.5rem; min-height: 2.75rem; }
+  .tds-workspace .tds-site-profile { min-height: 2.75rem; }
+  .tds-workspace .tds-site-popover { max-width: calc(100vw - 1.5rem); }
+  .tds-workspace .page-enter > :is(div, section):not(:first-child),
+  .tds-workspace .page-enter > [class*="space-y-"] > :not(:first-child),
+  .tds-workspace .page-enter > main[class*="space-y-"] > :not(:first-child),
+  .tds-workspace .page-enter > .tds-dashboard,
+  .tds-workspace .tds-support-page {
+    width: calc(100% - 1.5rem);
+    margin-inline: auto;
+  }
+  .tds-workspace .page-enter > .tds-dashboard > :not(:first-child) { width: 100%; margin-inline: 0; }
+  .tds-workspace .page-enter .tds-page-banner,
+  .tds-workspace .page-enter > [class*="space-y-"] > :first-child:has(h1):not(.tds-page-banner),
+  .tds-workspace .page-enter > main[class*="space-y-"] > header:first-child:has(h1),
+  .tds-workspace .tds-search-page > header {
+    padding: 1.5rem 1rem;
+  }
+  .tds-workspace .page-enter :is(.tds-page-banner, .tds-request-detail__hero-content) {
+    min-width: 0;
+  }
+  .tds-workspace .page-enter :is(.card, .stat-card) { max-width: 100%; }
+  .tds-workspace .page-enter .tds-request-form > .space-y-6 { padding: 1rem; }
+  .tds-workspace .page-enter :is(.tds-dialog__header, .tds-dialog__content) { padding: 1rem; }
+  .tds-workspace .page-enter :is(.btn-primary, .btn-secondary, .btn-danger) { white-space: normal; }
+  .tds-workspace .page-enter :is(.flex.justify-between, .flex.items-center.justify-between) {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 380px) {
+  .tds-workspace .tds-site-menu { padding-inline: .35rem; }
+  .tds-workspace .tds-site-profile { gap: .15rem; padding-inline: .1rem; }
+  .tds-workspace .tds-site-header__inner { padding-inline: .6rem; }
+  .tds-workspace .page-enter .grid.grid-cols-2:not([class*="sm:grid-cols"]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 1280px) {
+  .tds-workspace .tds-site-actions > button[aria-label="Rechercher dans votre activité Talel"] {
+    display: none;
+  }
+}
+/* Allow translated action labels and form controls to wrap on narrow screens. */
+.tds-workspace .tds-account-actions__buttons,
+.tds-workspace .tds-dialog__header,
+.tds-workspace .page-enter :is(.btn-primary, .btn-secondary, .btn-danger) {
+  white-space: normal;
+}
+.tds-workspace .tds-account-actions__buttons { flex-wrap: wrap; }
+.tds-workspace .page-enter :is(.btn-primary, .btn-secondary, .btn-danger) {
+  overflow-wrap: anywhere;
 }

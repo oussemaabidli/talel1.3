@@ -67,6 +67,7 @@ export class PrismaAuthStore implements AuthStore {
           roles: { create: { role: 'SELLER' } }, credential: { create: { passwordHash } },
           sellerProfile: { create: {
             name: String(input.name).trim(), shopName: String(input.shopName).trim(),
+            verificationStatus: 'APPROVED',
             ...(typeof input.legalName === 'string' ? { legalName: input.legalName.trim() } : {}),
             ...(typeof input.commercialName === 'string' ? { commercialName: input.commercialName.trim() } : {}),
             ...(typeof input.legalForm === 'string' ? { legalForm: input.legalForm.trim() } : {}),

@@ -29,7 +29,6 @@ const envSchema = z.object({
   ALLOWED_ORIGINS: z.string().default('http://localhost:3001,http://localhost:3002,http://localhost:3003,http://localhost:3004,http://127.0.0.1:3001,http://127.0.0.1:3002,http://127.0.0.1:3003,http://127.0.0.1:3004'),
   DATABASE_URL: z.string().optional(),
   TEST_DATABASE_URL: z.string().optional(),
-  DOCUMENT_STORAGE_DIR: z.string().trim().min(1).optional(),
   REQUEST_IMAGE_STORAGE_DIR: z.string().trim().min(1).optional(),
   SESSION_INACTIVITY_DAYS: z.coerce.number().int().min(1).max(90).default(30),
   SESSION_ABSOLUTE_DAYS: z.coerce.number().int().min(1).max(365).default(90),
@@ -46,15 +45,11 @@ const envSchema = z.object({
   HOST_EMERGENCY_PUBLIC_KEY_2: z.string().optional(),
 }).transform((value) => ({
   ...value,
-  DOCUMENT_STORAGE_DIR: value.DOCUMENT_STORAGE_DIR ?? (value.NODE_ENV === 'production' ? '' : './var/private-documents'),
   REQUEST_IMAGE_STORAGE_DIR: value.REQUEST_IMAGE_STORAGE_DIR ?? (value.NODE_ENV === 'production' ? '' : './var/private-request-images'),
   allowedOrigins: value.ALLOWED_ORIGINS.split(',').map((origin) => origin.trim()),
 })).superRefine((value, context) => {
   if (value.NODE_ENV === 'production' && !value.DATABASE_URL) {
     context.addIssue({ code: z.ZodIssueCode.custom, path: ['DATABASE_URL'], message: 'DATABASE_URL is required in production.' });
-  }
-  if (value.NODE_ENV === 'production' && !value.DOCUMENT_STORAGE_DIR) {
-    context.addIssue({ code: z.ZodIssueCode.custom, path: ['DOCUMENT_STORAGE_DIR'], message: 'DOCUMENT_STORAGE_DIR is required in production.' });
   }
   if (value.NODE_ENV === 'production' && !value.REQUEST_IMAGE_STORAGE_DIR) {
     context.addIssue({ code: z.ZodIssueCode.custom, path: ['REQUEST_IMAGE_STORAGE_DIR'], message: 'REQUEST_IMAGE_STORAGE_DIR is required in production.' });
@@ -70,9 +65,6 @@ const envSchema = z.object({
   }
   if (value.NODE_ENV === 'production' && !value.NOTIFICATION_ENCRYPTION_KEY) {
     context.addIssue({ code: z.ZodIssueCode.custom, path: ['NOTIFICATION_ENCRYPTION_KEY'], message: 'NOTIFICATION_ENCRYPTION_KEY is required in production.' });
-  }
-  if (value.NODE_ENV === 'production' && (!value.SMS_DELIVERY_URL || !value.SMS_DELIVERY_TOKEN)) {
-    context.addIssue({ code: z.ZodIssueCode.custom, path: ['SMS_DELIVERY_URL'], message: 'A configured SMS provider is required in production.' });
   }
   if (value.NODE_ENV === 'production' && (!value.EMAIL_DELIVERY_URL || !value.EMAIL_DELIVERY_TOKEN)) {
     context.addIssue({ code: z.ZodIssueCode.custom, path: ['EMAIL_DELIVERY_URL'], message: 'A configured email provider is required in production.' });

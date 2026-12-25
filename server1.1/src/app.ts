@@ -15,7 +15,6 @@ import { createOfferRouter } from './marketplace/offer-routes.js';
 import { createOrderRouter } from './marketplace/order-routes.js';
 import { createCommunicationRouter } from './marketplace/communication-routes.js';
 import { createAdminRouter } from './marketplace/admin-routes.js';
-import { createSellerDocumentRouter } from './marketplace/seller-document-routes.js';
 import { createSellerBusinessRouter } from './marketplace/seller-business-routes.js';
 import { requireRole } from './auth/authorize.js';
 import { createRequestImageRouter } from './marketplace/request-image-routes.js';
@@ -49,7 +48,7 @@ export function createApp(config: AppConfig) {
     next();
   });
   app.use(createHealthRouter(config.DATABASE_URL));
-  app.use('/api/v1', createRequireTrustedOrigin(config.allowedOrigins), createAuthRouter(config), createCentralAuthRouter(config), createProfileRouter(config), createRequestRouter(config), createOfferRouter(config), createOrderRouter(config), createCommunicationRouter(config), createSellerDocumentRouter(config), createRequestImageRouter(config), createSellerBusinessRouter(config, { logger }), createAdminRouter(config), createHostCompatRouter(config));
+  app.use('/api/v1', createRequireTrustedOrigin(config.allowedOrigins), createAuthRouter(config), createCentralAuthRouter(config), createProfileRouter(config), createRequestRouter(config), createOfferRouter(config), createOrderRouter(config), createCommunicationRouter(config), createRequestImageRouter(config), createSellerBusinessRouter(config, { logger }), createAdminRouter(config), createHostCompatRouter(config));
   // The Client and Seller portals use role-prefixed notification URLs.
   // Keep those contracts while applying an explicit namespace role check.
   app.use('/api/v1/client', requireRole(config, 'CLIENT'), createCommunicationRouter(config));

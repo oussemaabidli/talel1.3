@@ -1,3 +1,4 @@
+import { frenchNotificationText } from '../../../../shared/frenchMessages.ts';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useStore } from '../../store/useStore';
@@ -6,7 +7,7 @@ import type { Notification } from '../../types';
 import { formatTimeAgo } from '../../utils/helpers';
 import {
   Bell, Check, CheckCheck, Package,
-  FileText, ArrowRight, ShieldCheck, LogOut
+  FileText, ArrowRight
 } from 'lucide-react';
 
 export const SellerNotifications: React.FC = () => {
@@ -20,9 +21,9 @@ export const SellerNotifications: React.FC = () => {
     setLoading(true);
     try {
       const result = await api.get<{ data: Array<{ id: string; type: string; title: string; message: string; link: string | null; readAt: string | null; createdAt: string }> }>('/seller/notifications');
-      const mapped = result.data.map((item) => ({ id: item.id, userId: '', type: item.type as Notification['type'], title: item.title, message: item.message, link: item.link || undefined, isRead: Boolean(item.readAt), createdAt: item.createdAt }));
+      const mapped = result.data.map((item) => ({ id: item.id, userId: '', type: item.type as Notification['type'], title: frenchNotificationText(item.title), message: frenchNotificationText(item.message), link: item.link || undefined, isRead: Boolean(item.readAt), createdAt: item.createdAt }));
       setNotifications(mapped); useStore.setState({ sellerNotifications: mapped }); setError('');
-    } catch (cause) { setError(cause instanceof ApiError ? cause.message : 'Unable to load notifications.'); }
+    } catch (cause) { setError(cause instanceof ApiError ? cause.message : "Impossible de charger les notifications."); }
     finally { setLoading(false); }
   }, []);
 
@@ -31,21 +32,21 @@ export const SellerNotifications: React.FC = () => {
   const markNotificationRead = async (id: string) => {
     if (sellerNotifications.find((item) => item.id === id)?.isRead) return;
     try { await api.patch(`/seller/notifications/${id}/read`, {}); setNotifications((items) => items.map((item) => item.id === id ? { ...item, isRead: true } : item)); }
-    catch (error) { addToast('error', error instanceof ApiError ? error.message : 'Could not update notification.'); }
+    catch (error) { addToast('error', error instanceof ApiError ? error.message : "Impossible de mettre à jour la notification."); }
   };
 
   const handleMarkAll = async () => {
-    try { await api.patch('/seller/notifications/read-all', {}); setNotifications((items) => items.map((item) => ({ ...item, isRead: true }))); addToast('success', 'All notifications marked as read'); }
-    catch (error) { addToast('error', error instanceof ApiError ? error.message : 'Could not mark notifications as read.'); }
+    try { await api.patch('/seller/notifications/read-all', {}); setNotifications((items) => items.map((item) => ({ ...item, isRead: true }))); addToast('success', "Toutes les notifications ont été marquées comme lues"); }
+    catch (error) { addToast('error', error instanceof ApiError ? error.message : "Impossible de marquer les notifications comme lues."); }
   };
 
   return (
     <div className="max-w-4xl mx-auto space-y-6 pb-16">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold text-navy-900">Seller Notifications</h1>
+          <h1 className="text-2xl font-extrabold text-navy-900">{"Notifications du vendeur"}</h1>
           <p className="text-sm text-text-secondary">
-            Updates about requests matching your selected vehicle makes, offers, orders, and account sign-in activity.
+            {"Suivez les demandes correspondant à vos marques, les offres, les commandes et les connexions au compte."}
           </p>
         </div>
 
@@ -54,18 +55,18 @@ export const SellerNotifications: React.FC = () => {
             onClick={handleMarkAll}
             className="btn-secondary text-xs flex items-center gap-1.5 self-start sm:self-auto"
           >
-            <CheckCheck size={15} /> Mark All as Read
+            <CheckCheck size={15} /> {"Tout marquer comme lu"}
           </button>
         )}
       </div>
 
-      {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}<button className="ml-3 font-semibold underline" onClick={() => void loadNotifications()}>Retry</button></div>}
+      {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}<button className="ml-3 font-semibold underline" onClick={() => void loadNotifications()}>{"Réessayer"}</button></div>}
       <div className="card overflow-hidden">
-        {loading ? <div className="p-12 text-center text-sm text-text-secondary">Loading notifications…</div> : sellerNotifications.length === 0 ? (
+        {loading ? <div className="p-12 text-center text-sm text-text-secondary">{"Chargement des notifications…"}</div> : sellerNotifications.length === 0 ? (
           <div className="py-16 text-center">
             <Bell size={36} className="text-slate-300 mx-auto mb-2" />
-            <h3 className="text-sm font-bold text-navy-900">No new alerts</h3>
-            <p className="text-xs text-text-secondary mt-0.5">Your shop is all caught up.</p>
+            <h3 className="text-sm font-bold text-navy-900">{"Aucune nouvelle alerte"}</h3>
+            <p className="text-xs text-text-secondary mt-0.5">{"Votre boutique est à jour."}</p>
           </div>
         ) : (
           <div className="divide-y divide-border">
@@ -78,11 +79,7 @@ export const SellerNotifications: React.FC = () => {
               >
                 <div className="flex items-start gap-3.5 flex-1 min-w-0">
                   <div className="w-9 h-9 rounded-xl bg-surface-tertiary flex items-center justify-center shrink-0 mt-0.5">
-                    {n.type === 'DEVICE_SIGNED_IN' ? (
-                      <ShieldCheck size={16} className="text-blue-600" />
-                    ) : n.type === 'DEVICE_SIGNED_OUT' || n.type === 'DEVICE_SESSION_REVOKED' ? (
-                      <LogOut size={16} className="text-amber-600" />
-                    ) : n.type.toUpperCase() === 'OFFER_ACCEPTED' ? (
+                    {n.type.toUpperCase() === 'OFFER_ACCEPTED' ? (
                       <Package size={16} className="text-primary" />
                     ) : (
                       <FileText size={16} className="text-accent" />
@@ -113,14 +110,14 @@ export const SellerNotifications: React.FC = () => {
                       }}
                       className="px-3 py-1.5 rounded-lg border border-border text-xs font-semibold text-accent hover:bg-accent-light transition-colors flex items-center gap-1"
                     >
-                      View <ArrowRight size={13} />
+                      {"Voir"} <ArrowRight size={13} />
                     </button>
                   )}
 
                   {!n.isRead && (
                     <button
                       onClick={() => void markNotificationRead(n.id)}
-                      title="Mark as read"
+                      title={"Marquer comme lu"}
                       className="p-1.5 rounded-lg text-text-tertiary hover:text-navy-900 hover:bg-surface-secondary"
                     >
                       <Check size={16} />
