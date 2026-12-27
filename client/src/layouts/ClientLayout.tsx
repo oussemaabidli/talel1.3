@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { useStore } from '../store/useStore';
+import { useClientWorkspace as useStore } from '../data/useClientWorkspace';
+import { useWorkspaceGuest } from '../../../packages/guest-exploration/src/WorkspaceGuest';
 import { CLIENT_API_BASE, clearClientApiGetCache } from '../api/client';
 import { finishClientLogout } from '../utils/sessionLogout';
 import { Avatar } from '../components/ui';
@@ -22,6 +23,7 @@ const navItems = [
 ];
 
 export const ClientLayout: React.FC = () => {
+  const guest = useWorkspaceGuest();
   const { currentClient, clientNotifications, logout, addToast } = useStore();
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -38,6 +40,14 @@ export const ClientLayout: React.FC = () => {
       () => window.location.replace(centralAuthUrl(authBase)),
       (message) => { setSigningOut(false); addToast('error', message); },
     );
+  };
+
+  const handleLeaveWorkspace = () => {
+    if (guest) {
+      window.location.assign(new URL('/', new URL(authBase, window.location.origin)).toString());
+      return;
+    }
+    void handleLogout();
   };
 
   return (
@@ -71,17 +81,24 @@ export const ClientLayout: React.FC = () => {
             <div className="relative">
               <button type="button" onClick={() => setProfileMenuOpen(!profileMenuOpen)} className="tds-site-profile" aria-expanded={profileMenuOpen}>
                 <Avatar name={currentClient.name} size="sm" />
-                <span className="hidden lg:inline max-w-32 truncate">{currentClient.name}</span><ChevronDown size={14} aria-hidden="true" />
+                <span className="hidden lg:inline max-w-32 truncate">{guest ? 'Mode découverte' : currentClient.name}</span><ChevronDown size={14} aria-hidden="true" />
               </button>
               {profileMenuOpen && <>
                 <button type="button" className="fixed inset-0 z-40 cursor-default" aria-label={"Fermer le menu du profil"} onClick={() => setProfileMenuOpen(false)} />
                 <div className="tds-site-popover">
                   <NavLink to="/client/profile" onClick={() => setProfileMenuOpen(false)}><User size={15} /> {"Profil et garage"}</NavLink>
                   <NavLink to="/client/support" onClick={() => setProfileMenuOpen(false)}><LifeBuoy size={15} /> {"Assistance Talel"}</NavLink>
-                  <button type="button" onClick={handleLogout} disabled={signingOut} aria-busy={signingOut}><LogOut size={15} /> {signingOut ? "Déconnexion…" : "Se déconnecter"}</button>
+                  {guest?.otherExplorer && <a href={guest.otherExplorer}>Explorer en tant que vendeur</a>}
+                  {guest ? <button type="button" onClick={() => guest.ask('general')}><LogOut size={15} /> Se connecter</button> :
+                    <button type="button" onClick={handleLogout} disabled={signingOut} aria-busy={signingOut}><LogOut size={15} /> {signingOut ? "Déconnexion…" : "Se déconnecter"}</button>}
                 </div>
               </>}
             </div>
+            <button type="button" onClick={handleLeaveWorkspace} disabled={signingOut} aria-busy={signingOut}
+              aria-label={signingOut ? 'Déconnexion en cours' : 'Se déconnecter et revenir à l’accueil'}
+              title="Se déconnecter et revenir à l’accueil" className="tds-site-icon-button">
+              <LogOut size={17} aria-hidden="true" /><span className="hidden xl:inline">{signingOut ? 'Déconnexion…' : 'Se déconnecter'}</span>
+            </button>
             <button type="button" onClick={() => navigate('/client/requests/new')} className="tds-site-cta hidden sm:inline-flex">{"Nouvelle demande +"}</button>
           </div>
         </div>

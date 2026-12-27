@@ -1,3 +1,4 @@
+import { useSellerWorkspaceReads } from '../../data/useSellerWorkspaceReads';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Car, Check, Loader2, Search } from 'lucide-react';
 import { vehicleMakes } from '../../../../shared/vehicleMakes.ts';
@@ -7,6 +8,7 @@ import { useStore } from '../../store/useStore';
 type SellerProfileData = { supportedMakes?: string[] };
 
 export const SellerInventory: React.FC = () => {
+  const reads = useSellerWorkspaceReads();
   const addToast = useStore((state) => state.addToast);
   const [selectedMakes, setSelectedMakes] = useState<string[]>([]);
   const [search, setSearch] = useState('');
@@ -18,7 +20,7 @@ export const SellerInventory: React.FC = () => {
   const loadProfile = useCallback(async () => {
     setLoading(true);
     try {
-      const result = await api.get<{ data: SellerProfileData }>('/seller/profile');
+      const result = await reads.get<{ data: SellerProfileData }>('/seller/profile');
       const savedMakes = Array.isArray(result.data.supportedMakes) ? result.data.supportedMakes : [];
       setSelectedMakes([...new Set(savedMakes.filter((make) => typeof make === 'string' && make.trim().length > 0))]);
       setLoadError('');
@@ -122,6 +124,7 @@ export const SellerInventory: React.FC = () => {
                 >
                   <input
                     type="checkbox"
+                    data-guest-action="inventory"
                     checked={selected}
                     disabled={savingMake !== null}
                     onChange={() => void toggleMake(make)}

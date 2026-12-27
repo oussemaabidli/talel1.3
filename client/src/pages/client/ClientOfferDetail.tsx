@@ -1,7 +1,8 @@
 import { frenchLabel } from '../../../../shared/frenchLabels.ts';
 import React, { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useStore } from '../../store/useStore';
+import { useClientWorkspace as useStore } from '../../data/useClientWorkspace';
+import { useStore as authenticatedStore } from '../../store/useStore';
 import { clientApiRoutes } from '../../api/client';
 import { getClientSessionSnapshot, invalidateClientResource, isClientSessionCurrent, markClientResourceChanged } from '../../utils/clientDataRuntime';
 import { StatusBadge, Avatar, ConfirmModal } from '../../components/ui';
@@ -50,7 +51,7 @@ export const ClientOfferDetail: React.FC = () => {
 
   const handleConfirmReject = async () => {
     const session = getClientSessionSnapshot();
-    try { const rejected = await clientApiRoutes.rejectOffer(offer.id); if (!isClientSessionCurrent(session)) return; useStore.getState().updateOfferStatus(rejected.id, String(rejected.status).toLowerCase() as any); markClientResourceChanged('offers'); addToast('info', "Offre refusée."); setIsRejectModalOpen(false); }
+    try { const rejected = await clientApiRoutes.rejectOffer(offer.id); if (!isClientSessionCurrent(session)) return; authenticatedStore.getState().updateOfferStatus(rejected.id, String(rejected.status).toLowerCase() as any); markClientResourceChanged('offers'); addToast('info', "Offre refusée."); setIsRejectModalOpen(false); }
     catch (e) { addToast('error', e instanceof Error ? e.message : "Impossible de refuser cette offre."); setIsRejectModalOpen(false); }
   };
 
@@ -191,6 +192,7 @@ export const ClientOfferDetail: React.FC = () => {
             {canSelectOffer || (offer.status === 'pending' && !offerExpired && !requestCanSelectOffer && requestStatus === 'offer_accepted') ? (
               <div className="space-y-2.5 pt-2">
                 {canSelectOffer && <button
+                  data-guest-action="general"
                   onClick={() => setIsAcceptModalOpen(true)}
                   className="w-full btn-primary py-3 rounded-xl font-bold flex items-center justify-center gap-2 shadow"
                 >
@@ -198,6 +200,7 @@ export const ClientOfferDetail: React.FC = () => {
                 </button>}
 
                 {requestCanSelectOffer && <button
+                  data-guest-action="general"
                   onClick={() => setIsRejectModalOpen(true)}
                   className="w-full btn-secondary text-xs py-2.5 text-danger hover:bg-red-50 flex items-center justify-center gap-1.5"
                 >

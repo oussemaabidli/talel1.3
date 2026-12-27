@@ -2,11 +2,13 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, LifeBuoy, Loader2, Send } from 'lucide-react';
 import { clientApiRoutes } from '../../api/client';
-import { useStore } from '../../store/useStore';
+import { useClientWorkspace as useStore } from '../../data/useClientWorkspace';
+import { useWorkspaceGuest } from '../../../../packages/guest-exploration/src/WorkspaceGuest';
 
 type SupportMessage = { id: string; senderId: string; body: string; createdAt: string; sender: { id: string; role: 'CLIENT' | 'HOST'; clientProfile?: { name: string } | null } };
 
 export const ClientSupport: React.FC = () => {
+  const guest = useWorkspaceGuest();
   const { currentClient } = useStore();
   const [conversationId, setConversationId] = useState('');
   const [messages, setMessages] = useState<SupportMessage[]>([]);
@@ -22,6 +24,11 @@ export const ClientSupport: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    if (guest) {
+      setMessages([{ id: 'example-support', senderId: 'example-support', body: 'Bonjour, comment pouvons-nous vous aider ?', createdAt: '2026-12-20T09:00:00Z', sender: { id: 'example-support', role: 'HOST' } }]);
+      setLoading(false);
+      return;
+    }
     let active = true;
     clientApiRoutes.supportConversation().then(async (conversation) => {
       if (!active) return;
@@ -33,7 +40,7 @@ export const ClientSupport: React.FC = () => {
     }).catch((e) => { if (active) setError(e instanceof Error ? e.message : "L’assistance est indisponible. Réessayez dans un instant."); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, []);
+  }, [guest]);
 
   useEffect(() => {
     if (!conversationId) return;
@@ -72,7 +79,7 @@ export const ClientSupport: React.FC = () => {
         <div ref={bottomRef} />
       </div>
       {error && <p role="alert" className="mx-5 mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
-      <form onSubmit={submit} className="flex items-end gap-3 border-t border-border bg-white p-4 sm:p-5">
+      <form data-guest-action="message" onSubmit={submit} className="flex items-end gap-3 border-t border-border bg-white p-4 sm:p-5">
         <label className="sr-only" htmlFor="support-message">{"Votre message"}</label>
         <textarea id="support-message" value={message} onChange={(event) => setMessage(event.target.value)} maxLength={4000} rows={2} placeholder={"Écrivez un message…"} disabled={loading || sending} required className="input-field min-h-12 flex-1 resize-y" />
         <button type="submit" disabled={loading || sending || !message.trim()} className="btn-primary inline-flex h-12 items-center gap-2 px-4 disabled:cursor-not-allowed disabled:opacity-50">{sending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}<span className="hidden sm:inline">{"Envoyer"}</span></button>

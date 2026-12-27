@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useStore } from '../store/useStore';
+import { useWorkspaceGuest } from '../../../packages/guest-exploration/src/WorkspaceGuest';
 import { api, API_BASE_URL } from '../api/client';
 import { Avatar } from '../components/ui';
 import { centralAuthApiBase, centralAuthUrl, signOutEverywhere } from '../../../shared/unifiedAuth';
@@ -21,6 +22,7 @@ const navItems = [
 ];
 
 export const SellerLayout: React.FC<React.PropsWithChildren> = ({ children }) => {
+  const guest = useWorkspaceGuest();
   const { currentSeller, logout, addToast } = useStore();
   const navigate = useNavigate();
   const location = useLocation();
@@ -29,8 +31,9 @@ export const SellerLayout: React.FC<React.PropsWithChildren> = ({ children }) =>
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   useEffect(() => {
+    if (guest) return;
     api.get<{ data: unknown[] }>('/seller/notifications?unread=true').then(({ data }) => setUnreadNotifs(data.length)).catch(() => setUnreadNotifs(0));
-  }, [location.pathname]);
+  }, [location.pathname, guest]);
 
   const handleLogout = async () => {
     if (signingOut) return;
@@ -43,6 +46,14 @@ export const SellerLayout: React.FC<React.PropsWithChildren> = ({ children }) =>
       setSigningOut(false);
       addToast('error', error instanceof Error ? error.message : "Impossible de fermer votre session Talel. Réessayez avant de changer d’espace.");
     }
+  };
+
+  const handleLeaveWorkspace = () => {
+    if (guest) {
+      window.location.assign(new URL('/', new URL(authBase, window.location.origin)).toString());
+      return;
+    }
+    void handleLogout();
   };
 
   return (
@@ -64,17 +75,24 @@ export const SellerLayout: React.FC<React.PropsWithChildren> = ({ children }) =>
             </button>
             <div className="relative">
               <button type="button" onClick={() => setProfileMenuOpen(!profileMenuOpen)} className="tds-site-profile" aria-expanded={profileMenuOpen}>
-                <Avatar name={currentSeller.shopName} size="sm" /><span className="hidden lg:inline max-w-32 truncate">{currentSeller.shopName}</span><ChevronDown size={14} aria-hidden="true" />
+                <Avatar name={guest ? 'Atelier du Lac' : currentSeller.shopName} size="sm" /><span className="hidden lg:inline max-w-32 truncate">{guest ? 'Mode découverte' : currentSeller.shopName}</span><ChevronDown size={14} aria-hidden="true" />
               </button>
               {profileMenuOpen && <>
                 <button type="button" className="fixed inset-0 z-40 cursor-default" aria-label={"Fermer le menu de la boutique"} onClick={() => setProfileMenuOpen(false)} />
                 <div className="tds-site-popover">
                   <NavLink to="/seller/profile" onClick={() => setProfileMenuOpen(false)}><Store size={15} /> {"Profil de la boutique"}</NavLink>
                   <NavLink to="/seller/sales" onClick={() => setProfileMenuOpen(false)}><BarChart3 size={15} /> {"Rapports des ventes"}</NavLink>
-                  <button type="button" onClick={handleLogout} disabled={signingOut} aria-busy={signingOut}><LogOut size={15} /> {signingOut ? "Déconnexion…" : "Se déconnecter"}</button>
+                  {guest?.otherExplorer && <a href={guest.otherExplorer}>Explorer en tant que client</a>}
+                  {guest ? <button type="button" onClick={() => guest.ask('general')}><LogOut size={15} /> Se connecter</button> :
+                    <button type="button" onClick={handleLogout} disabled={signingOut} aria-busy={signingOut}><LogOut size={15} /> {signingOut ? "Déconnexion…" : "Se déconnecter"}</button>}
                 </div>
               </>}
             </div>
+            <button type="button" onClick={handleLeaveWorkspace} disabled={signingOut} aria-busy={signingOut}
+              aria-label={signingOut ? 'Déconnexion en cours' : 'Se déconnecter et revenir à l’accueil'}
+              title="Se déconnecter et revenir à l’accueil" className="tds-site-icon-button">
+              <LogOut size={17} aria-hidden="true" /><span className="hidden xl:inline">{signingOut ? 'Déconnexion…' : 'Se déconnecter'}</span>
+            </button>
             <button type="button" onClick={() => navigate('/seller/requests')} className="tds-site-cta hidden sm:inline-flex">{"Créer une offre +"}</button>
           </div>
         </div>

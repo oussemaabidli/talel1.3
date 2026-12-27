@@ -1,3 +1,4 @@
+import { useSellerWorkspaceReads } from '../../data/useSellerWorkspaceReads';
 import { frenchCatalogText } from '../../../../shared/frenchLabels.ts';
 import { frenchLabel } from '../../../../shared/frenchLabels.ts';
 import React, { useCallback, useEffect, useState } from 'react';
@@ -16,6 +17,7 @@ type RequestFilters = { search: string; category: string; vehicleMake: string; c
 type RequestListRow = { id: string; partName: string; category: string | { id: string; name: string }; oemReference: string | null; referenceUnavailable: boolean; vehicleMake: string | null; vehicleModel: string | null; vehicleYear: number | null; condition: string; quantity: number; minBudget: string | null; maxBudget: string | null; governorate?: { name: string } | null; deliveryMethod: string | null; description: string; status: string; createdAt: string; updatedAt: string; _count: { offers: number } };
 
 export const SellerRequests: React.FC = () => {
+  const reads = useSellerWorkspaceReads();
   const navigate = useNavigate();
   const [requests, setRequests] = useState<SparePartRequest[]>([]);
   const [loading, setLoading] = useState(true);
@@ -28,7 +30,7 @@ export const SellerRequests: React.FC = () => {
 
   const loadFilterOptions = useCallback(async () => {
     try {
-      const result = await api.get<{ data: { categories: string[] } }>('/seller/request-filter-options');
+      const result = await reads.get<{ data: { categories: string[] } }>('/seller/request-filter-options');
       setCategories(result.data.categories);
       setFilterError('');
     } catch (cause) {
@@ -45,12 +47,12 @@ export const SellerRequests: React.FC = () => {
         vehicleMake: filters.vehicleMake === 'all' ? undefined : filters.vehicleMake,
         condition: filters.condition === 'all' ? undefined : filters.condition,
       });
-      const result = await api.get<{ data: { items: RequestListRow[]; pagination: PageState } }>(url);
+      const result = await reads.get<{ data: { items: RequestListRow[]; pagination: PageState } }>(url);
       if (page > Math.max(1, result.data.pagination.totalPages)) { setPage(Math.max(1, result.data.pagination.totalPages)); return; }
       const mapped = result.data.items.map((req) => ({ id: req.id, clientId: '', clientName: 'Demande de la plateforme', vehicle: { id: '', brand: req.vehicleMake || '', model: req.vehicleModel || '', year: req.vehicleYear || 0, engine: '' }, category: typeof req.category === 'string' ? req.category : req.category.name, partName: req.partName, referenceNumber: req.oemReference || undefined, referenceUnavailable: req.referenceUnavailable, quantity: req.quantity, condition: req.condition.toLowerCase() as SparePartRequest['condition'], description: req.description, images: [], minBudget: normalizeTndAmount(req.minBudget), maxBudget: normalizeTndAmount(req.maxBudget), deliveryMethod: (req.deliveryMethod?.toLowerCase() || 'unknown') as SparePartRequest['deliveryMethod'], location: req.governorate?.name || '', status: req.status.toLowerCase() as SparePartRequest['status'], offersCount: req._count.offers, createdAt: req.createdAt, updatedAt: req.updatedAt }));
       setRequests(mapped);
       setPagination(result.data.pagination);
-      useStore.setState({ requests: mapped });
+      if (!reads.isExample) useStore.setState({ requests: mapped });
       setError('');
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : "Impossible de charger les demandes de la plateforme.");

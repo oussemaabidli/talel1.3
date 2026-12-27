@@ -1,7 +1,7 @@
 import { frenchCatalogText } from '../../../../shared/frenchLabels.ts';
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useStore } from '../../store/useStore';
+import { useClientWorkspace as useStore } from '../../data/useClientWorkspace';
 import { clientApiRoutes } from '../../api/client';
 import { getClientSessionSnapshot, invalidateClientResource, isClientSessionCurrent, markClientResourceChanged } from '../../utils/clientDataRuntime';
 import { StatusBadge, SearchInput, Tabs, Modal } from '../../components/ui';
@@ -186,7 +186,8 @@ export const ClientRequests: React.FC = () => {
                         </button>
                         {['published', 'offers_received'].includes(req.status) && (
                           <button
-                            onClick={() => { setCancelReason(''); setCancelReasonDetails(''); setCancelModalId(req.id); }}
+                    data-guest-action="request"
+                    onClick={() => { setCancelReason(''); setCancelReasonDetails(''); setCancelModalId(req.id); }}
                             title={"Annuler la demande"}
                             className="p-1.5 rounded-lg border border-border hover:bg-red-50 text-danger transition-colors"
                           >

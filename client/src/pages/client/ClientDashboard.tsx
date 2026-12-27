@@ -1,6 +1,7 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useStore } from '../../store/useStore';
+import { useClientWorkspace as useStore } from '../../data/useClientWorkspace';
+import { useWorkspaceGuest } from '../../../../packages/guest-exploration/src/WorkspaceGuest';
 import { StatusBadge, Avatar } from '../../components/ui';
 import { formatDate, formatCurrency, formatTimeAgo } from '../../utils/helpers';
 import { isClientResourcePending } from '../../utils/clientDataLoading';
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react';
 
 export const ClientDashboard: React.FC = () => {
+  const guest = useWorkspaceGuest();
   const navigate = useNavigate();
   const { currentClient, requests, orders, offers, clientNotifications, clientDataLoadState, clientDataLoadErrors } = useStore();
 
@@ -50,7 +52,7 @@ export const ClientDashboard: React.FC = () => {
       <div className="grid grid-cols-1 gap-6">
         <div className="tds-page-banner bg-gradient-to-r from-white via-slate-50 to-blue-50/40 rounded-2xl border border-border p-6 lg:p-8 flex flex-col justify-between relative overflow-hidden shadow-sm">
           <div className="max-w-xl z-10">
-            <p className="tds-eyebrow mb-3">{"Compte client ·"} {currentClient.name}</p>
+            <p className="tds-eyebrow mb-3">{guest ? 'Mode découverte · Client' : <>{"Compte client ·"} {currentClient.name}</>}</p>
             <h1 className="text-2xl lg:text-3xl font-extrabold text-navy-900 tracking-tight">
               {"Trouvez facilement des pièces adaptées."}
             </h1>

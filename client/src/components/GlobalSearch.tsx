@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Search } from 'lucide-react';
-import { useStore } from '../store/useStore';
+import { useClientWorkspace as useStore } from '../data/useClientWorkspace';
 import { clientOfferLabel } from '../utils/clientOfferLabel';
 
 type SearchItem = { kind: string; title: string; detail: string; to: string; id: string };

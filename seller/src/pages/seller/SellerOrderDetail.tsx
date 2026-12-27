@@ -1,3 +1,4 @@
+import { useSellerWorkspaceReads } from '../../data/useSellerWorkspaceReads';
 import { frenchLabel } from '../../../../shared/frenchLabels.ts';
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -8,6 +9,7 @@ import type { Order } from '../../types';
 import { ChevronLeft, AlertCircle } from 'lucide-react';
 
 export const SellerOrderDetail: React.FC = () => {
+  const reads = useSellerWorkspaceReads();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const addToast = useStore((state) => state.addToast);
@@ -17,14 +19,14 @@ export const SellerOrderDetail: React.FC = () => {
 
   useEffect(() => {
     if (!id) return;
-    api.get<{ data: Record<string, unknown> }>(`/seller/orders/${id}`)
+    reads.get<{ data: Record<string, unknown> }>(`/seller/orders/${id}`)
       .then((orderResult) => {
         const raw = orderResult.data;
         const offer = raw.offer as Record<string, unknown>;
         const request = raw.request as Record<string, unknown>;
         const client = raw.client as { clientProfile?: { name?: string | null } | null } | undefined;
         const mapped: Order = { id: String(raw.id), requestId: String(raw.requestId), offerId: String(raw.offerId), clientId: '', clientName: client?.clientProfile?.name || 'Client Talel', sellerId: '', sellerName: '', sellerShop: '', partName: String(offer.partName), partBrand: String(offer.brand), referenceNumber: String(offer.referenceNumber), condition: String(offer.condition).toLowerCase() as Order['condition'], quantity: Number(offer.quantity), price: Number(offer.price), deliveryCost: Number(offer.deliveryFee), totalAmount: Number(raw.total ?? raw.totalAmount), deliveryMethod: String(request.deliveryMethod || 'unknown') as Order['deliveryMethod'], location: String(request.location || ''), deliveryPhone: String(request.deliveryPhone || ''), createdAt: String(raw.createdAt) };
-        setOrder(mapped); useStore.setState((state) => ({ orders: [mapped, ...state.orders.filter((item) => item.id !== mapped.id)] })); setLoadError('');
+        setOrder(mapped); if (!reads.isExample) useStore.setState((state) => ({ orders: [mapped, ...state.orders.filter((item) => item.id !== mapped.id)] })); setLoadError('');
       }).catch((error) => {
         setOrder(null);
         setLoadError(error instanceof ApiError ? error.message : 'Impossible de charger la commande. Vérifiez votre connexion et réessayez.');

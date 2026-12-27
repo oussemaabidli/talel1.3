@@ -1,6 +1,7 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useStore } from '../../store/useStore';
+import { useClientWorkspace as useStore } from '../../data/useClientWorkspace';
+import { useWorkspaceGuest } from '../../../../packages/guest-exploration/src/WorkspaceGuest';
 import { clientApiRoutes } from '../../api/client';
 import { clientNotificationDestination } from '../../utils/notificationDestination';
 import { isClientResourcePending } from '../../utils/clientDataLoading';
@@ -11,6 +12,7 @@ import {
 } from 'lucide-react';
 
 export const ClientNotifications: React.FC = () => {
+  const guest = useWorkspaceGuest();
   const navigate = useNavigate();
   const { clientNotifications, markNotificationRead, markAllNotificationsRead, clientDataLoadState, clientDataLoadErrors, addToast } = useStore();
 
@@ -19,6 +21,7 @@ export const ClientNotifications: React.FC = () => {
     catch (e) { addToast('error', e instanceof Error ? e.message : "Impossible de mettre à jour les notifications."); }
   };
   const handleMarkRead = async (id: string) => {
+    if (guest) return;
     try { await clientApiRoutes.markRead(id); markNotificationRead(id); }
     catch (e) { addToast('error', e instanceof Error ? e.message : "Impossible de mettre à jour la notification."); }
   };
@@ -45,6 +48,7 @@ export const ClientNotifications: React.FC = () => {
 
         {clientNotifications.length > 0 && (
           <button
+            data-guest-action="general"
             onClick={handleMarkAll}
             className="btn-secondary text-xs flex items-center gap-1.5 self-start sm:self-auto"
           >
@@ -106,6 +110,7 @@ export const ClientNotifications: React.FC = () => {
 
                   {!n.isRead && (
                     <button
+                      data-guest-action="general"
                       onClick={() => void handleMarkRead(n.id)}
                       title={"Marquer comme lu"}
                       className="p-1.5 rounded-lg text-text-tertiary hover:text-navy-900 hover:bg-surface-secondary"

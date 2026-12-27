@@ -1,3 +1,4 @@
+import { useSellerWorkspaceReads } from '../../data/useSellerWorkspaceReads';
 import React, { useEffect, useState } from 'react';
 import { formatCurrency, formatDate } from '../../utils/helpers';
 import { api, ApiError } from '../../api/client';
@@ -8,6 +9,7 @@ type Sale = { id: string; totalAmount: string; createdAt: string; offer: { partN
 type SalesResponse = { orderCount: number; orderValueTnd: string; averageOrderValueTnd: string; history: Sale[] };
 
 export const SellerSales: React.FC = () => {
+  const reads = useSellerWorkspaceReads();
   const [dateRange, setDateRange] = useState<'7d' | '30d' | '90d' | 'all'>('30d');
   const [report, setReport] = useState<SalesResponse | null>(null);
   const [chart, setChart] = useState<Array<{ name: string; value: number }>>([]);
@@ -23,7 +25,7 @@ export const SellerSales: React.FC = () => {
     if (dateRange === '90d') start.setDate(end.getDate() - 90);
     const range = dateRange === 'all' ? '' : `?from=${encodeURIComponent(start.toISOString())}&to=${encodeURIComponent(end.toISOString())}`;
     setLoading(true);
-    api.get<{ data: SalesResponse }>(`/seller/sales${range}`).then(({ data }) => {
+    reads.get<{ data: SalesResponse }>(`/seller/sales${range}`).then(({ data }) => {
       if (!active) return;
       setReport(data);
       const monthly = new Map<string, number>();

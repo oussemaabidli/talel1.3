@@ -1,3 +1,4 @@
+import { useSellerWorkspaceReads } from '../../data/useSellerWorkspaceReads';
 import { frenchApiMessage } from '../../../../shared/frenchMessages.ts';
 import { frenchCatalogText } from '../../../../shared/frenchLabels.ts';
 import React, { useCallback, useEffect, useState } from 'react';
@@ -27,6 +28,7 @@ type SalesData = { history: Array<{ id: string; totalAmount: string; createdAt: 
 const apiErrorMessage = (error: unknown, fallback: string) => error instanceof ApiError ? error.message : fallback;
 
 export const SellerDashboard: React.FC = () => {
+  const reads = useSellerWorkspaceReads();
   const navigate = useNavigate();
   const [data, setData] = useState<DashboardData | null>(null);
   const [chart, setChart] = useState<Array<{ name: string; value: number }>>([]);
@@ -37,7 +39,7 @@ export const SellerDashboard: React.FC = () => {
 
   const loadDashboard = useCallback(async () => {
     setDashboardLoading(true);
-    const result = await loadSection(() => api.get<{ data: DashboardData }>('/seller/dashboard'));
+    const result = await loadSection(() => reads.get<{ data: DashboardData }>('/seller/dashboard'));
     if (result.status === 'success') {
       setData(result.data.data);
       setDashboardError('');
@@ -49,7 +51,7 @@ export const SellerDashboard: React.FC = () => {
 
   const loadSales = useCallback(async () => {
     setSalesLoading(true);
-    const result = await loadSection(() => api.get<{ data: SalesData }>('/seller/sales'));
+    const result = await loadSection(() => reads.get<{ data: SalesData }>('/seller/sales'));
     if (result.status === 'success') {
       const months = new Map<string, number>();
       for (const row of result.data.data.history) {

@@ -1,3 +1,4 @@
+import { useSellerWorkspaceReads } from '../../data/useSellerWorkspaceReads';
 import { frenchLabel } from '../../../../shared/frenchLabels.ts';
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -14,6 +15,7 @@ import {
 type RequestAttachment = { id: string; kind: 'PART_PHOTO' | 'REGISTRATION_PHOTO'; originalName: string; url: string };
 
 export const SellerRequestDetail: React.FC = () => {
+  const reads = useSellerWorkspaceReads();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [request, setRequest] = useState<SparePartRequest | null>(null);
@@ -29,7 +31,7 @@ export const SellerRequestDetail: React.FC = () => {
     let objectUrls: string[] = [];
     setAttachments([]);
     setAttachmentError('');
-    Promise.all([api.get<{ data: { id: string; partName: string; category: string | { id: string; name: string }; oemReference: string | null; referenceUnavailable: boolean; vehicleMake: string | null; vehicleModel: string | null; vehicleYear: number | null; vehicleEngine: string | null; condition: string; quantity: number; minBudget: string | null; maxBudget: string | null; governorate?: { name: string } | null; deliveryMethod: string | null; description: string; status: string; createdAt: string; updatedAt: string; images?: Array<{ id: string; kind: 'PART_PHOTO' | 'REGISTRATION_PHOTO'; originalName: string }>; _count: { offers: number } } }>(`/seller/requests/${id}`), api.get<{ data: unknown[] }>(`/seller/offers?requestId=${encodeURIComponent(id)}&status=PENDING&limit=1`)])
+    Promise.all([reads.get<{ data: { id: string; partName: string; category: string | { id: string; name: string }; oemReference: string | null; referenceUnavailable: boolean; vehicleMake: string | null; vehicleModel: string | null; vehicleYear: number | null; vehicleEngine: string | null; condition: string; quantity: number; minBudget: string | null; maxBudget: string | null; governorate?: { name: string } | null; deliveryMethod: string | null; description: string; status: string; createdAt: string; updatedAt: string; images?: Array<{ id: string; kind: 'PART_PHOTO' | 'REGISTRATION_PHOTO'; originalName: string }>; _count: { offers: number } } }>(`/seller/requests/${id}`), reads.get<{ data: unknown[] }>(`/seller/offers?requestId=${encodeURIComponent(id)}&status=PENDING&limit=1`)])
       .then(([result, offers]) => {
         const data = result.data;
         const mapped: SparePartRequest = { id: data.id, clientId: '', clientName: 'Demande de la plateforme', vehicle: { id: '', brand: data.vehicleMake || '', model: data.vehicleModel || '', year: data.vehicleYear || 0, engine: data.vehicleEngine || '' }, category: typeof data.category === 'string' ? data.category : data.category.name, partName: data.partName, referenceNumber: data.oemReference || undefined, referenceUnavailable: data.referenceUnavailable, quantity: data.quantity, condition: data.condition.toLowerCase() as SparePartRequest['condition'], description: data.description, images: (data.images ?? []).map((image) => image.id), minBudget: normalizeTndAmount(data.minBudget), maxBudget: normalizeTndAmount(data.maxBudget), deliveryMethod: (data.deliveryMethod?.toLowerCase() || 'unknown') as SparePartRequest['deliveryMethod'], location: data.governorate?.name || '', status: data.status.toLowerCase() as SparePartRequest['status'], offersCount: data._count?.offers ?? 0, createdAt: data.createdAt, updatedAt: data.updatedAt };

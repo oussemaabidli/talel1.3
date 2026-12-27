@@ -1,3 +1,4 @@
+import { useSellerWorkspaceReads } from '../../data/useSellerWorkspaceReads';
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useStore } from '../../store/useStore';
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react';
 
 export const SellerCreateOffer: React.FC = () => {
+  const reads = useSellerWorkspaceReads();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const addToast = useStore((state) => state.addToast);
@@ -34,7 +36,7 @@ export const SellerCreateOffer: React.FC = () => {
 
   useEffect(() => {
     if (!id) return;
-    api.get<{ data: { id: string; partName: string; category: string | { id: string; name: string }; oemReference: string | null; referenceUnavailable: boolean; vehicleMake: string | null; vehicleModel: string | null; vehicleYear: number | null; condition: string; quantity: number; minBudget: string | null; maxBudget: string | null; governorate?: { name: string } | null; deliveryMethod: string | null; description: string; status: string; createdAt: string; updatedAt: string; _count: { offers: number } } }>(`/seller/requests/${id}`)
+    reads.get<{ data: { id: string; partName: string; category: string | { id: string; name: string }; oemReference: string | null; referenceUnavailable: boolean; vehicleMake: string | null; vehicleModel: string | null; vehicleYear: number | null; condition: string; quantity: number; minBudget: string | null; maxBudget: string | null; governorate?: { name: string } | null; deliveryMethod: string | null; description: string; status: string; createdAt: string; updatedAt: string; _count: { offers: number } } }>(`/seller/requests/${id}`)
       .then(({ data }) => {
         const mapped: SparePartRequest = { id: data.id, clientId: '', clientName: 'Demande de la plateforme', vehicle: { id: '', brand: data.vehicleMake || '', model: data.vehicleModel || '', year: data.vehicleYear || 0, engine: '' }, category: typeof data.category === 'string' ? data.category : data.category.name, partName: data.partName, referenceNumber: data.oemReference || undefined, referenceUnavailable: data.referenceUnavailable, quantity: data.quantity, condition: data.condition.toLowerCase() as SparePartRequest['condition'], description: data.description, images: [], minBudget: normalizeTndAmount(data.minBudget), maxBudget: normalizeTndAmount(data.maxBudget), deliveryMethod: (data.deliveryMethod?.toLowerCase() || 'unknown') as DeliveryMethod, location: data.governorate?.name || '', status: data.status.toLowerCase() as SparePartRequest['status'], offersCount: data._count?.offers ?? 0, createdAt: data.createdAt, updatedAt: data.updatedAt };
         setRequest(mapped); setPartName(mapped.partName); setReferenceNumber(mapped.referenceNumber || ''); setQuantity(mapped.quantity);
@@ -96,7 +98,7 @@ export const SellerCreateOffer: React.FC = () => {
       </div>
 
       {/* Offer Form */}
-      <form onSubmit={handleSubmit} className="card p-6 sm:p-8 space-y-6">
+      <form data-guest-action="offer" onSubmit={handleSubmit} className="card p-6 sm:p-8 space-y-6">
         <h2 className="text-sm font-bold text-navy-900 uppercase tracking-wider pb-2 border-b border-border">
           {"Caractéristiques de la pièce"}
         </h2>
@@ -254,6 +256,7 @@ export const SellerCreateOffer: React.FC = () => {
 
           <button
             type="submit"
+            data-guest-action="offer"
             disabled={busy}
             className="btn-primary py-3 px-6 rounded-xl font-bold flex items-center gap-2 shadow disabled:opacity-60"
           >

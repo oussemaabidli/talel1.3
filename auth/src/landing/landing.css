@@ -171,6 +171,11 @@
   line-height: 1.7;
 }
 .landing-hero__actions { gap: .75rem; flex-wrap: wrap; margin-top: 2rem; }
+.landing-explore { margin-top: 1.75rem; display: grid; gap: .9rem; }
+.landing-explore__label { color: #fca5a5; font-weight: 700; margin: 0; }
+.landing-explore__choice { display: grid; justify-items: start; gap: .35rem; }
+.landing-explore__choice p { margin: 0; color: #d4d4d4; font-size: .88rem; line-height: 1.5; max-width: 35rem; }
+.landing-explore__auth { justify-self: start; color: #fff; text-decoration: underline !important; text-underline-offset: .2em; padding: .4rem 0; font-size: .9rem; }
 .landing-button--outline {
   color: white;
   border-color: #737373;
@@ -381,6 +386,7 @@
   .landing-eyebrow { font-size: .62rem; gap: .5rem; letter-spacing: .08em; }
   .landing-eyebrow span { width: 18px; }
   .landing-hero__actions { align-items: stretch; flex-direction: column; }
+  .landing-explore__choice { justify-items: stretch; }
   .landing-benefits { grid-template-columns: 1fr; gap: 1.25rem; }
   .landing-hero__visual figcaption { font-size: .53rem; padding: .6rem .75rem; }
 }

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useStore } from '../../store/useStore';
+import { useClientWorkspace as useStore } from '../../data/useClientWorkspace';
 import { SearchInput } from '../../components/ui';
 import { formatCurrency, formatDate } from '../../utils/helpers';
 import { isClientResourcePending } from '../../utils/clientDataLoading';

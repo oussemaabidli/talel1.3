@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { useStore } from '../../store/useStore';
+import { useClientWorkspace as useStore } from '../../data/useClientWorkspace';
 import { clientApiRoutes } from '../../api/client';
 import { createMutationGate } from '../../utils/mutationGate';
 import { getClientSessionSnapshot, isClientSessionCurrent } from '../../utils/clientDataRuntime';
@@ -147,7 +147,7 @@ export const ClientProfile: React.FC = () => {
       </div>
 
       {/* Main Settings Form */}
-      <form onSubmit={handleSaveProfile} className="card p-6 space-y-6">
+        <form data-guest-action="general" onSubmit={handleSaveProfile} className="card p-6 space-y-6">
         <h3 className="text-sm font-bold text-navy-900 uppercase tracking-wider pb-2 border-b border-border">
           {"Informations personnelles"}
         </h3>
@@ -217,14 +217,14 @@ export const ClientProfile: React.FC = () => {
         </div>
       </form>
 
-      <AccountActions
+      <div data-guest-action="general"><AccountActions
         api={{
           requestStepUp: clientApiRoutes.requestAccountStepUp,
           changePassword: clientApiRoutes.changeAccountPassword,
           requestClosure: clientApiRoutes.requestAccountClosure,
         }}
         onSessionEnded={handleAccountSessionEnded}
-      />
+      /></div>
 
       {/* Saved Vehicles Garage */}
       <div className="card p-6 space-y-4">
@@ -238,10 +238,10 @@ export const ClientProfile: React.FC = () => {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => void handleSaveVehicles()} disabled={isSaving} className="btn-secondary text-xs py-2 px-3 flex items-center gap-1.5">
+                <button type="button" data-guest-action="general" onClick={() => void handleSaveVehicles()} disabled={isSaving} className="btn-secondary text-xs py-2 px-3 flex items-center gap-1.5">
               <Save size={15} /> {isSaving ? "Enregistrement…" : "Enregistrer les véhicules"}
             </button>
-            <button type="button" onClick={() => setIsAddVehicleOpen(true)} disabled={isSaving} className="btn-accent text-xs py-2 px-3 flex items-center gap-1.5">
+                <button type="button" data-guest-action="general" onClick={() => setIsAddVehicleOpen(true)} disabled={isSaving} className="btn-accent text-xs py-2 px-3 flex items-center gap-1.5">
               <Plus size={15} /> {"Ajouter un véhicule"}
             </button>
           </div>

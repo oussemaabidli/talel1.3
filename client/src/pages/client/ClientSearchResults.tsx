@@ -2,7 +2,7 @@ import { frenchLabel } from '../../../../shared/frenchLabels.ts';
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Search } from 'lucide-react';
-import { useStore } from '../../store/useStore';
+import { useClientWorkspace as useStore } from '../../data/useClientWorkspace';
 import { clientOfferLabel } from '../../utils/clientOfferLabel';
 import { retryClientResource } from '../../utils/clientDataRuntime';
 

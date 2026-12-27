@@ -1,3 +1,4 @@
+import { useSellerWorkspaceReads } from '../../data/useSellerWorkspaceReads';
 import React, { useEffect, useState } from 'react';
 import { Avatar } from '../../components/ui';
 import { Save } from 'lucide-react';
@@ -9,6 +10,7 @@ import { centralAuthUrl } from '../../../../shared/unifiedAuth';
 type Profile = { name: string; shopName: string; description: string; address: string | null; city: string | null; specialties: string[]; businessPhone: string | null; user: { email: string; phone: string | null } };
 
 export const SellerProfile: React.FC = () => {
+  const reads = useSellerWorkspaceReads();
   const { addToast, updateSeller, logout } = useStore();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
@@ -25,7 +27,7 @@ export const SellerProfile: React.FC = () => {
   const loadProfile = async () => {
     setLoading(true);
     try {
-      const result = await api.get<{ data: Profile }>('/seller/profile');
+      const result = await reads.get<{ data: Profile }>('/seller/profile');
       const data = result.data;
       setProfile(data);
       setName(data.name);
@@ -75,7 +77,7 @@ export const SellerProfile: React.FC = () => {
     <div><h1 className="text-2xl font-extrabold text-navy-900">{"Profil et paramètres de la boutique"}</h1><p className="text-sm text-text-secondary">{"Gérez le profil professionnel enregistré par Talel."}</p></div>
     {loadError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{loadError}</p>}
     <div className="card flex flex-col items-center gap-5 p-6 sm:flex-row"><Avatar name={profile.shopName} size="lg" className="h-16 w-16 text-xl" /><div className="flex-1 text-center sm:text-left"><div className="flex items-center gap-2"><h2 className="text-lg font-bold text-navy-900">{profile.shopName}</h2><span className="badge badge-success">{"Vérifié automatiquement"}</span></div><p className="mt-1 text-xs text-text-secondary">{profile.city ? `${profile.city}, Tunisie` : "Tunisie"} · {profile.user.email}</p></div></div>
-    <form onSubmit={handleSave} className="card space-y-6 p-6 sm:p-8">
+      <form data-guest-action="general" onSubmit={handleSave} className="card space-y-6 p-6 sm:p-8">
       <h3 className="border-b border-border pb-2 text-sm font-bold uppercase tracking-wider text-navy-900">{"Profil de l’entreprise"}</h3>
       <div className="grid gap-4 sm:grid-cols-2">
         <div><label className="label" htmlFor="shopName">{"Nom de la boutique *"}</label><input id="shopName" value={shopName} onChange={(e) => setShopName(e.target.value)} className="input-field" required /></div>
@@ -87,9 +89,9 @@ export const SellerProfile: React.FC = () => {
       </div>
       <div><label className="label" htmlFor="specialties">{"Spécialités (séparées par des virgules)"}</label><input id="specialties" value={specialties} onChange={(e) => setSpecialties(e.target.value)} className="input-field" placeholder={"Systèmes de freinage, pièces moteur"} /></div>
       <div><label className="label" htmlFor="description">{"Description professionnelle"}</label><textarea id="description" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} className="input-field resize-none" /></div>
-      <div className="flex justify-end border-t border-border pt-3"><button type="submit" disabled={saving} className="btn-primary flex items-center gap-2 disabled:opacity-60"><Save size={16} />{saving ? "Enregistrement…" : "Enregistrer le profil de la boutique"}</button></div>
+        <div className="flex justify-end border-t border-border pt-3"><button type="submit" data-guest-action="general" disabled={saving} className="btn-primary flex items-center gap-2 disabled:opacity-60"><Save size={16} />{saving ? "Enregistrement…" : "Enregistrer le profil de la boutique"}</button></div>
     </form>
-    <AccountActions
+      <div data-guest-action="general"><AccountActions
       api={{
         requestStepUp: async (action, password) => (await api.post<{ data: { challengeId: string } }>('/account/step-up/challenge', { action, password })).data,
         changePassword: async (input) => (await api.post<{ data: { message?: string } }>('/account/password/change', input)).data,
@@ -97,7 +99,7 @@ export const SellerProfile: React.FC = () => {
       }}
       onSessionEnded={handleAccountSessionEnded}
       closureReviewRequired
-    />
+      /></div>
   </div>;
 };
 

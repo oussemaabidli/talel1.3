@@ -1,3 +1,4 @@
+import { useSellerWorkspaceReads } from '../../data/useSellerWorkspaceReads';
 import { frenchNotificationText } from '../../../../shared/frenchMessages.ts';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -11,6 +12,7 @@ import {
 } from 'lucide-react';
 
 export const SellerNotifications: React.FC = () => {
+  const reads = useSellerWorkspaceReads();
   const navigate = useNavigate();
   const addToast = useStore((state) => state.addToast);
   const [sellerNotifications, setNotifications] = useState<Notification[]>([]);
@@ -20,9 +22,9 @@ export const SellerNotifications: React.FC = () => {
   const loadNotifications = useCallback(async () => {
     setLoading(true);
     try {
-      const result = await api.get<{ data: Array<{ id: string; type: string; title: string; message: string; link: string | null; readAt: string | null; createdAt: string }> }>('/seller/notifications');
+      const result = await reads.get<{ data: Array<{ id: string; type: string; title: string; message: string; link: string | null; readAt: string | null; createdAt: string }> }>('/seller/notifications');
       const mapped = result.data.map((item) => ({ id: item.id, userId: '', type: item.type as Notification['type'], title: frenchNotificationText(item.title), message: frenchNotificationText(item.message), link: item.link || undefined, isRead: Boolean(item.readAt), createdAt: item.createdAt }));
-      setNotifications(mapped); useStore.setState({ sellerNotifications: mapped }); setError('');
+      setNotifications(mapped); if (!reads.isExample) useStore.setState({ sellerNotifications: mapped }); setError('');
     } catch (cause) { setError(cause instanceof ApiError ? cause.message : "Impossible de charger les notifications."); }
     finally { setLoading(false); }
   }, []);
@@ -30,6 +32,7 @@ export const SellerNotifications: React.FC = () => {
   useEffect(() => { void loadNotifications(); }, [loadNotifications]);
 
   const markNotificationRead = async (id: string) => {
+    if (reads.isExample) return;
     if (sellerNotifications.find((item) => item.id === id)?.isRead) return;
     try { await api.patch(`/seller/notifications/${id}/read`, {}); setNotifications((items) => items.map((item) => item.id === id ? { ...item, isRead: true } : item)); }
     catch (error) { addToast('error', error instanceof ApiError ? error.message : "Impossible de mettre à jour la notification."); }
@@ -52,7 +55,7 @@ export const SellerNotifications: React.FC = () => {
 
         {sellerNotifications.length > 0 && (
           <button
-            onClick={handleMarkAll}
+            data-guest-action="general" onClick={handleMarkAll}
             className="btn-secondary text-xs flex items-center gap-1.5 self-start sm:self-auto"
           >
             <CheckCheck size={15} /> {"Tout marquer comme lu"}
@@ -116,6 +119,7 @@ export const SellerNotifications: React.FC = () => {
 
                   {!n.isRead && (
                     <button
+                      data-guest-action="general"
                       onClick={() => void markNotificationRead(n.id)}
                       title={"Marquer comme lu"}
                       className="p-1.5 rounded-lg text-text-tertiary hover:text-navy-900 hover:bg-surface-secondary"

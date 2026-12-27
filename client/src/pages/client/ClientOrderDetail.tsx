@@ -1,7 +1,9 @@
 import { frenchLabel } from '../../../../shared/frenchLabels.ts';
 import React, { useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useStore } from '../../store/useStore';
+import { useClientWorkspace as useStore } from '../../data/useClientWorkspace';
+import { useStore as authenticatedStore } from '../../store/useStore';
+import { useWorkspaceGuest } from '../../../../packages/guest-exploration/src/WorkspaceGuest';
 import { clientApiRoutes } from '../../api/client';
 import { Avatar } from '../../components/ui';
 import { formatCurrency, formatDate } from '../../utils/helpers';
@@ -10,6 +12,7 @@ import { getClientResourceRevision, isClientResourceRevisionCurrent, retryClient
 import { ChevronLeft, Package, ShieldCheck, MapPin, AlertCircle, Download } from 'lucide-react';
 
 export const ClientOrderDetail: React.FC = () => {
+  const guest = useWorkspaceGuest();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { orders, currentClient, clientSessionGeneration, clientDataLoadState, clientDataLoadErrors, updateOrder, addToast } = useStore();
@@ -17,13 +20,13 @@ export const ClientOrderDetail: React.FC = () => {
   const order = orders.find((o) => o.id === id);
 
   useEffect(() => {
-    if (!id) return;
+    if (!id || guest) return;
     let current = true;
     const sessionId = currentClient.id;
     const sessionGeneration = clientSessionGeneration;
     const revision = getClientResourceRevision('orders');
     clientApiRoutes.order(id).then((raw: any) => {
-      const session = useStore.getState();
+      const session = authenticatedStore.getState();
       if (!current || session.currentClient.id !== sessionId || session.clientSessionGeneration !== sessionGeneration || !isClientResourceRevisionCurrent('orders', revision)) return;
       updateOrder(id, {
         totalAmount: Number(raw.total ?? raw.totalAmount),
@@ -33,7 +36,7 @@ export const ClientOrderDetail: React.FC = () => {
       if (current) addToast('error', error instanceof Error ? error.message : "Impossible de charger les derniers détails de la commande.");
     });
     return () => { current = false; };
-  }, [id, updateOrder, addToast, currentClient.id, clientSessionGeneration]);
+  }, [id, updateOrder, addToast, currentClient.id, clientSessionGeneration, guest]);
 
   if (!order) {
     if (isClientResourcePending(clientDataLoadState.orders)) return <div role="status" className="card mx-auto my-12 max-w-lg p-12 text-center text-sm text-text-secondary">{"Chargement de la commande…"}</div>;

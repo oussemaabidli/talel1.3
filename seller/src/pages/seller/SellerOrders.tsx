@@ -1,3 +1,4 @@
+import { useSellerWorkspaceReads } from '../../data/useSellerWorkspaceReads';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useStore } from '../../store/useStore';
@@ -9,6 +10,7 @@ import { buildSellerListUrl, pageRange, type PageState } from '../../utils/selle
 import { Package, ArrowRight, ArrowUpDown } from 'lucide-react';
 
 export const SellerOrders: React.FC = () => {
+  const reads = useSellerWorkspaceReads();
   const navigate = useNavigate();
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
@@ -22,7 +24,7 @@ export const SellerOrders: React.FC = () => {
     setLoading(true);
     try {
       const url = buildSellerListUrl('/seller/orders', page, 20, { search, sort: sortBy });
-      const result = await api.get<{ data: { items: Array<Record<string, unknown>>; pagination: PageState } }>(url);
+      const result = await reads.get<{ data: { items: Array<Record<string, unknown>>; pagination: PageState } }>(url);
       if (page > Math.max(1, result.data.pagination.totalPages)) { setPage(Math.max(1, result.data.pagination.totalPages)); return; }
       const mapped = result.data.items.map((raw) => {
         const offer = raw.offer as Record<string, unknown>;
@@ -30,7 +32,7 @@ export const SellerOrders: React.FC = () => {
         const client = raw.client as { clientProfile?: { name?: string | null } | null } | undefined;
         return { id: String(raw.id), requestId: String(raw.requestId), offerId: String(raw.offerId), clientId: '', clientName: client?.clientProfile?.name || 'Client Talel', sellerId: '', sellerName: '', sellerShop: '', partName: String(offer.partName), partBrand: String(offer.brand), referenceNumber: String(offer.referenceNumber), condition: String(offer.condition).toLowerCase() as Order['condition'], quantity: Number(offer.quantity), price: Number(offer.price), deliveryCost: Number(offer.deliveryFee), totalAmount: Number(raw.total ?? raw.totalAmount), deliveryMethod: 'unknown' as Order['deliveryMethod'], location: String(request.location || ''), createdAt: String(raw.createdAt) };
       });
-      setOrders(mapped); setPagination(result.data.pagination); useStore.setState({ orders: mapped }); setError('');
+      setOrders(mapped); setPagination(result.data.pagination); if (!reads.isExample) useStore.setState({ orders: mapped }); setError('');
     } catch (cause) { setError(cause instanceof ApiError ? cause.message : "Impossible de charger les commandes."); }
     finally { setLoading(false); }
   }, [page, search, sortBy]);

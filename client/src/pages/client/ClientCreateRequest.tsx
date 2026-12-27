@@ -2,7 +2,8 @@ import { catalogValue, frenchCatalogText } from '../../../../shared/frenchLabels
 import { frenchLabel } from '../../../../shared/frenchLabels.ts';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useStore } from '../../store/useStore';
+import { useClientWorkspace as useStore } from '../../data/useClientWorkspace';
+import { useWorkspaceGuest } from '../../../../packages/guest-exploration/src/WorkspaceGuest';
 import { clientApiRoutes } from '../../api/client';
 import { getClientSessionSnapshot, isClientSessionCurrent, markClientResourceChanged } from '../../utils/clientDataRuntime';
 import { formatTndBudgetRange, normalizeTndAmount, validateRequestBudgetRange } from '../../../../shared/money.ts';
@@ -13,6 +14,7 @@ import { vehicleMakes } from '../../../../shared/vehicleMakes.ts';
 import { CheckCircle2, ChevronLeft, Upload, Camera, X, FileText, Check } from 'lucide-react';
 
 export const ClientCreateRequest: React.FC = () => {
+  const guest = useWorkspaceGuest();
   const navigate = useNavigate();
   const { currentClient, requests, updateClient, addRequest, addToast } = useStore();
 
@@ -64,6 +66,7 @@ export const ClientCreateRequest: React.FC = () => {
   const [governoratesError, setGovernoratesError] = useState('');
 
   const loadGovernorates = useCallback(async () => {
+    if (guest) { setGovernorates(['Tunis', 'Ariana', 'Sfax', 'Sousse']); setGovernoratesLoading(false); return; }
     setGovernoratesLoading(true);
     setGovernoratesError('');
     try {
@@ -76,11 +79,12 @@ export const ClientCreateRequest: React.FC = () => {
     } finally {
       setGovernoratesLoading(false);
     }
-  }, []);
+  }, [guest]);
 
   useEffect(() => { void loadGovernorates(); }, [loadGovernorates]);
 
   useEffect(() => {
+    if (guest) return;
     let active = true;
     const session = getClientSessionSnapshot();
     void clientApiRoutes.getClientProfile().then((profile) => {
@@ -96,15 +100,19 @@ export const ClientCreateRequest: React.FC = () => {
       if (!deliveryPhoneTouched.current) setDeliveryPhone(profile.phone ?? currentClient.phone ?? '');
     }).catch(() => undefined);
     return () => { active = false; };
-  }, []);
+  }, [guest]);
 
   useEffect(() => {
+    if (guest) {
+      setCategories([{ id: 'example-1', name: 'Freinage' }, { id: 'example-2', name: 'Filtration' }, { id: 'example-3', name: 'Suspension' }]);
+      return;
+    }
     let active = true;
     clientApiRoutes.categories().then((items) => {
       if (active) setCategories(items.filter((item) => typeof item.name === 'string' && item.name.trim()).map(({ id, name }) => ({ id, name })));
     }).catch(() => { if (active) setCategories([]); });
     return () => { active = false; };
-  }, []);
+  }, [guest]);
 
   useEffect(() => {
     photoLifecycle.activate();
@@ -435,7 +443,7 @@ export const ClientCreateRequest: React.FC = () => {
                 <div className="mt-3 flex flex-wrap items-center gap-3">
                   <label className={`btn-secondary cursor-pointer text-xs ${!shareRegistrationPhoto || isUploadingPhotos || requestPhotos.some((photo) => photo.kind === 'REGISTRATION_PHOTO') ? 'pointer-events-none opacity-50' : ''}`}>
                     <Camera size={14} /> {"Ajouter une photo de la carte grise"}
-                    <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" disabled={!shareRegistrationPhoto || isUploadingPhotos || requestPhotos.some((photo) => photo.kind === 'REGISTRATION_PHOTO')} onChange={(event) => handlePhotoSelection(event, 'REGISTRATION_PHOTO')} className="sr-only" />
+                    <input data-guest-action="request" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" disabled={!shareRegistrationPhoto || isUploadingPhotos || requestPhotos.some((photo) => photo.kind === 'REGISTRATION_PHOTO')} onChange={(event) => handlePhotoSelection(event, 'REGISTRATION_PHOTO')} className="sr-only" />
                   </label>
                   {requestPhotos.filter((photo) => photo.kind === 'REGISTRATION_PHOTO').map((photo) => <div key={photo.id} className="flex items-center gap-2 rounded-lg border border-border bg-white px-3 py-2 text-xs"><CheckCircle2 size={14} className="text-green-700" /><span className="max-w-48 truncate">{photo.originalName}</span><button type="button" disabled={removingPhotoIds.includes(photo.id)} onClick={() => void handleRemovePhoto(photo)} aria-label={"Retirer la photo de la carte grise"} className="text-red-700 disabled:opacity-50"><X size={14} /></button></div>)}
                 </div>
@@ -445,7 +453,7 @@ export const ClientCreateRequest: React.FC = () => {
           <div className="flex flex-col-reverse gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
             <button type="button" onClick={() => scrollToStep(1)} className="btn-secondary px-5">{"← Retour au véhicule"}</button>
             <div className="flex flex-col gap-2 sm:flex-row">
-              <button type="button" onClick={() => void saveVehicleToGarage()} disabled={isSavingVehicle || !customVehicle.brand.trim() || !customVehicle.model.trim()} className="btn-secondary">{isSavingVehicle ? "Enregistrement du véhicule…" : "Enregistrer le véhicule dans le garage"}</button>
+              <button type="button" data-guest-action="request" onClick={() => void saveVehicleToGarage()} disabled={isSavingVehicle || !customVehicle.brand.trim() || !customVehicle.model.trim()} className="btn-secondary">{isSavingVehicle ? "Enregistrement du véhicule…" : "Enregistrer le véhicule dans le garage"}</button>
               <button type="button" onClick={continueToNextStep} className="btn-primary px-6">{"Suivant : préciser la pièce →"}</button>
             </div>
           </div>
@@ -556,11 +564,11 @@ export const ClientCreateRequest: React.FC = () => {
                 <div className="mt-3 flex flex-wrap justify-center gap-2">
                   <label className="btn-secondary cursor-pointer text-xs">
                     <Upload size={14} /> {"Choisir les photos"}
-                    <input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={isUploadingPhotos || requestPhotos.length >= 5} onChange={(event) => handlePhotoSelection(event, 'PART_PHOTO')} className="sr-only" />
+                    <input data-guest-action="request" type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={isUploadingPhotos || requestPhotos.length >= 5} onChange={(event) => handlePhotoSelection(event, 'PART_PHOTO')} className="sr-only" />
                   </label>
                   <label className="btn-secondary cursor-pointer text-xs">
                     <Camera size={14} /> {"Prendre une photo"}
-                    <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" disabled={isUploadingPhotos || requestPhotos.length >= 5} onChange={(event) => handlePhotoSelection(event, 'PART_PHOTO')} className="sr-only" />
+                    <input data-guest-action="request" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" disabled={isUploadingPhotos || requestPhotos.length >= 5} onChange={(event) => handlePhotoSelection(event, 'PART_PHOTO')} className="sr-only" />
                   </label>
                 </div>
                 {isUploadingPhotos && <p role="status" className="mt-3 text-xs text-accent">{"Vérification et transfert sécurisé de la photo…"}</p>}
@@ -674,7 +682,7 @@ export const ClientCreateRequest: React.FC = () => {
           <button type="button" onClick={() => scrollToStep(2)} className="btn-secondary px-5">{"← Retour aux détails du véhicule"}</button>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <p className="max-w-lg text-xs leading-relaxed text-text-secondary">{"Les offres et les détails des commandes restent dans votre compte Talel. Le traitement des paiements n’est pas connecté."}</p>
-            <button type="button" onClick={() => void handlePublish()} disabled={isUploadingPhotos || removingPhotoIds.length > 0 || isPublishing || governoratesLoading} className="btn-primary shrink-0 px-6">
+    <button type="button" data-guest-action={guest ? 'request' : undefined} onClick={() => void handlePublish()} disabled={isUploadingPhotos || removingPhotoIds.length > 0 || isPublishing || governoratesLoading} className="btn-primary shrink-0 px-6">
               {isPublishing ? "Envoi de la demande…" : "Demander disponibilité et devis"}
             </button>
           </div>

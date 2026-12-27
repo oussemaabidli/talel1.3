@@ -4,6 +4,11 @@ import './landing.css';
 
 const loginUrl = '/?mode=login';
 const registerUrl = '/?mode=register';
+const standaloneAuth = window.location.port === '3004';
+const clientExplore = import.meta.env.VITE_CLIENT_EXPLORER_URL ||
+  (standaloneAuth ? `${window.location.protocol}//${window.location.hostname}:3001/decouvrir` : '/client/decouvrir');
+const sellerExplore = import.meta.env.VITE_SELLER_EXPLORER_URL ||
+  (standaloneAuth ? `${window.location.protocol}//${window.location.hostname}:3002/decouvrir` : '/seller/decouvrir');
 
 function Arrow() {
   return <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6" /></svg>;
@@ -65,7 +70,7 @@ export function LandingPage() {
           </nav>
           <div className="landing-header__actions">
             <a className="landing-sign-in" href={loginUrl}>Se connecter</a>
-            <a className="landing-button landing-button--red" href={registerUrl}>Commencer <Arrow /></a>
+            <a className="landing-button landing-button--red" href={registerUrl}>Créer un compte <Arrow /></a>
           </div>
         </div>
       </header>
@@ -77,9 +82,17 @@ export function LandingPage() {
               <p className="landing-eyebrow"><span aria-hidden="true" />La nouvelle façon de trouver vos pièces auto</p>
               <h1 id="landing-title">Votre voiture en a besoin.<br />{' '}Nous les trouvons pour vous<span className="landing-period">.</span></h1>
               <p className="landing-hero__description">Trouvez les bonnes pièces automobiles auprès de professionnels vérifiés. Comparez les offres et commandez en toute confiance, sur une seule plateforme.</p>
-              <div className="landing-hero__actions">
-                <a className="landing-button landing-button--red" href={registerUrl}>Commencer <Arrow /></a>
-                <a className="landing-button landing-button--outline" href="#how-it-works">Découvrir le fonctionnement</a>
+              <div className="landing-explore">
+                <p className="landing-explore__label">Découvrir Talel</p>
+                <div className="landing-explore__choice">
+                  <a className="landing-button landing-button--red" href={clientExplore}>Explorer en tant que client <Arrow /></a>
+                  <p>Découvrez les pièces automobiles, explorez les demandes et comprenez comment trouver les bonnes pièces.</p>
+                </div>
+                <div className="landing-explore__choice">
+                  <a className="landing-button landing-button--outline" href={sellerExplore}>Explorer en tant que vendeur <Arrow /></a>
+                  <p>Découvrez votre espace professionnel et comment développer votre activité avec Talel.</p>
+                </div>
+                <a className="landing-explore__auth" href={loginUrl}>Se connecter / Créer un compte</a>
               </div>
             </div>
           </div>

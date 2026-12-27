@@ -1,3 +1,4 @@
+import { useSellerWorkspaceReads } from '../../data/useSellerWorkspaceReads';
 import { frenchLabel } from '../../../../shared/frenchLabels.ts';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -14,6 +15,7 @@ import {
 import type { Offer, SparePartRequest } from '../../types';
 
 export const SellerOffers: React.FC = () => {
+  const reads = useSellerWorkspaceReads();
   const navigate = useNavigate();
   const [offers, setOffers] = useState<Offer[]>([]);
   const [requests, setRequests] = useState<SparePartRequest[]>([]);
@@ -34,7 +36,7 @@ export const SellerOffers: React.FC = () => {
     try {
       const status = activeTab === 'all' ? undefined : activeTab.toUpperCase();
       const url = buildSellerListUrl('/seller/offers', page, 20, { search, status, sort: sortBy });
-      const result = await api.get<{ data: Array<Record<string, unknown>>; pagination: PageState; statusCounts: Record<string, number> }>(url);
+      const result = await reads.get<{ data: Array<Record<string, unknown>>; pagination: PageState; statusCounts: Record<string, number> }>(url);
       if (page > Math.max(1, result.pagination.totalPages)) { setPage(Math.max(1, result.pagination.totalPages)); return; }
       const requestMap = new Map<string, SparePartRequest>();
       const mapped = result.data.map((raw) => {
@@ -42,7 +44,7 @@ export const SellerOffers: React.FC = () => {
         if (req) requestMap.set(String(req.id), { id: String(req.id), clientId: '', clientName: 'Demande de la plateforme', vehicle: { id: '', brand: String(req.vehicleMake || ''), model: String(req.vehicleModel || ''), year: Number(req.vehicleYear || 0), engine: '' }, category: String(req.category || ''), partName: String(req.partName || ''), referenceNumber: req.oemReference ? String(req.oemReference) : undefined, quantity: Number(req.quantity || 0), condition: String(req.condition || 'EITHER').toLowerCase() as SparePartRequest['condition'], description: String(req.description || ''), images: [], minBudget: normalizeTndAmount(req.minBudget), maxBudget: normalizeTndAmount(req.maxBudget), deliveryMethod: String(req.deliveryMethod || 'unknown').toLowerCase() as SparePartRequest['deliveryMethod'], location: String(req.location || ''), status: String(req.status || 'PUBLISHED').toLowerCase() as SparePartRequest['status'], offersCount: Number((req._count as { offers?: number } | undefined)?.offers || 0), createdAt: String(req.createdAt || ''), updatedAt: String(req.updatedAt || '') });
         return { id: String(raw.id), requestId: String(raw.requestId), sellerId: '', sellerName: '', sellerShop: '', sellerRating: 0, sellerReviews: 0, sellerVerified: true, sellerAvatar: '', partName: String(raw.partName), partBrand: String(raw.brand), referenceNumber: String(raw.referenceNumber), condition: String(raw.condition).toLowerCase() as Offer['condition'], price: Number(raw.price), quantity: Number(raw.quantity), availability: '', warranty: String(raw.warranty), deliveryMethod: 'unknown' as Offer['deliveryMethod'], deliveryCost: Number(raw.deliveryFee), deliveryTime: String(raw.estimatedDelivery), description: String(raw.description), images: [], status: String(raw.status).toLowerCase() as Offer['status'], createdAt: String(raw.createdAt), expiresAt: '' };
       });
-      setOffers(mapped); setRequests([...requestMap.values()]); setPagination(result.pagination); setStatusCounts(result.statusCounts); useStore.setState({ offers: mapped, requests: [...requestMap.values()] }); setError('');
+      setOffers(mapped); setRequests([...requestMap.values()]); setPagination(result.pagination); setStatusCounts(result.statusCounts); if (!reads.isExample) useStore.setState({ offers: mapped, requests: [...requestMap.values()] }); setError('');
     } catch (cause) { setError(cause instanceof ApiError ? cause.message : "Impossible de charger les offres."); }
     finally { setLoading(false); }
   }, [activeTab, page, search, sortBy]);
@@ -202,8 +204,8 @@ export const SellerOffers: React.FC = () => {
                             </span>
                           ) : (
                             <>
-                              <button onClick={() => { setEditingOfferId(o.id); setEditPrice(String(o.price)); setActionError(''); }} className="border border-border px-2 py-1 text-[9px] font-semibold text-navy-800 hover:bg-surface-secondary">{"Modifier"}</button>
-                              <button onClick={() => void withdrawOffer(o.id)} className="border border-red-200 px-2 py-1 text-[9px] font-semibold text-red-700 hover:bg-red-50">{"Retirer"}</button>
+                              <button data-guest-action="offer" onClick={() => { setEditingOfferId(o.id); setEditPrice(String(o.price)); setActionError(''); }} className="border border-border px-2 py-1 text-[9px] font-semibold text-navy-800 hover:bg-surface-secondary">{"Modifier"}</button>
+                              <button data-guest-action="offer" onClick={() => void withdrawOffer(o.id)} className="border border-red-200 px-2 py-1 text-[9px] font-semibold text-red-700 hover:bg-red-50">{"Retirer"}</button>
                             </>
                           ))}
                         </div>

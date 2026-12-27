@@ -1,0 +1,8 @@
+{
+  "name": "@talel/guest-exploration",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test --test-force-exit tests/*.test.mjs"
+  }
+}

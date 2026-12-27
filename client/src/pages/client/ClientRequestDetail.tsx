@@ -3,7 +3,7 @@ import { frenchCatalogText } from '../../../../shared/frenchLabels.ts';
 import { frenchLabel } from '../../../../shared/frenchLabels.ts';
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useStore } from '../../store/useStore';
+import { useClientWorkspace as useStore } from '../../data/useClientWorkspace';
 import { clientApiRoutes } from '../../api/client';
 import { getClientSessionSnapshot, invalidateClientResource, isClientSessionCurrent, markClientResourceChanged, retryClientResource } from '../../utils/clientDataRuntime';
 import { formatTndBudgetRange, normalizeTndAmount, validateRequestBudgetRange } from '../../../../shared/money.ts';
@@ -121,6 +121,7 @@ export const ClientRequestDetail: React.FC = () => {
             <div className="tds-request-detail__actions">
               <span className="tds-request-detail__created"><Calendar size={14} aria-hidden="true" /> {"Créé le"} {formatDate(request.createdAt)}</span>
               {canEdit && <button
+                data-guest-action="request"
                 type="button"
                 aria-expanded={editing}
                 aria-controls={editing ? 'request-edit-form' : undefined}

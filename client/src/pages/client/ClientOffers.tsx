@@ -1,7 +1,7 @@
 import { frenchLabel } from '../../../../shared/frenchLabels.ts';
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useStore } from '../../store/useStore';
+import { useClientWorkspace as useStore } from '../../data/useClientWorkspace';
 import { StatusBadge, SearchInput, Avatar, Tabs, Modal } from '../../components/ui';
 import { formatCurrency, formatDate } from '../../utils/helpers';
 import type { Offer } from '../../types';

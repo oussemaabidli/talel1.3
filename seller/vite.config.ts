@@ -9,9 +9,12 @@ const unifiedPort = Number(nodeEnvironment.TALEL_UNIFIED_PORT || 3000);
 export default defineConfig({
   base: unifiedDev ? '/seller/' : '/',
   plugins: [react()],
-  resolve: { dedupe: ['react', 'react-dom'] },
+  resolve: { dedupe: ['react', 'react-dom', 'react-router-dom'] },
+  // Charts are used by lazy workspace pages. Pre-bundle them at startup so
+  // opening discovery does not invalidate the dependency URL mid-navigation.
+  optimizeDeps: { include: ['recharts'] },
   server: {
-    fs: { allow: [appRoot, designSystemRoot] },
+    fs: { allow: [appRoot, designSystemRoot, appRoot + '/../packages/guest-exploration'] },
     ...(unifiedDev ? { host: '127.0.0.1' } : {}),
     proxy: { '/api/v1': 'http://localhost:4101' },
     ...(unifiedDev ? { hmr: { host: 'localhost', protocol: 'ws' as const, clientPort: unifiedPort, path: '/__hmr/seller' } } : {}),
