@@ -33,7 +33,7 @@ function app() {
 describe('password-only normal sign-in', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it.each(['CLIENT', 'SELLER'] as const)('records a device sign-in for the %s workspace without SMS delivery', async (role) => {
+  it.each(['CLIENT', 'SELLER'] as const)('records and audits a device sign-in for the %s workspace without user notifications', async (role) => {
     const user = {
       id: `${role.toLowerCase()}_1`,
       isActive: true,
@@ -46,15 +46,19 @@ describe('password-only normal sign-in', () => {
     };
     prismaMock.user.findFirst.mockResolvedValue(user);
     const ssoCreate = vi.fn().mockResolvedValue({ id: 'sso_1' });
+    const deviceUpsert = vi.fn().mockResolvedValue({ id: 'device_1' });
+    const notificationCreate = vi.fn();
+    const notificationOutboxCreate = vi.fn();
     const tx = {
       device: {
-        upsert: vi.fn().mockResolvedValue({ id: 'device_1' }),
+        upsert: deviceUpsert,
         findMany: vi.fn().mockResolvedValue([{ id: 'device_1' }]),
         update: vi.fn(),
       },
       ssoSession: { create: ssoCreate, updateMany: vi.fn() },
       session: { updateMany: vi.fn() },
-      notification: { create: vi.fn() },
+      notification: { create: notificationCreate },
+      notificationOutbox: { create: notificationOutboxCreate },
       auditEvent: { create: vi.fn() },
     };
     prismaMock.$transaction.mockImplementation(async (operation: (transaction: typeof tx) => Promise<unknown>) => operation(tx));
@@ -74,6 +78,11 @@ describe('password-only normal sign-in', () => {
     expect(ssoCookie).not.toMatch(/Domain=/i);
     const token = decodeURIComponent(ssoCookie.split(';', 1)[0]!.split('=', 2)[1]!);
     expect(cookies.some((cookie: string) => cookie.startsWith('talel_device='))).toBe(true);
+    expect(deviceUpsert).toHaveBeenCalledOnce();
+    expect(deviceUpsert.mock.calls[0]?.[0].where.userId_fingerprintHash).toEqual({
+      userId: user.id,
+      fingerprintHash: hashOpaqueToken(deviceToken),
+    });
     expect(ssoCreate).toHaveBeenCalledOnce();
     expect(ssoCreate.mock.calls[0]?.[0].data).toMatchObject({
       userId: user.id,
@@ -87,14 +96,9 @@ describe('password-only normal sign-in', () => {
     expect(tx.auditEvent.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ action: 'LOGIN_SUCCEEDED', details: { result: 'SUCCESS' } }),
     }));
-    const workspace = role === 'CLIENT' ? 'Client' : 'Seller';
-    expect(tx.notification.create).toHaveBeenCalledWith({ data: {
-      userId: user.id,
-      type: 'DEVICE_SIGNED_IN',
-      title: 'New sign-in detected',
-      message: `Your account signed in to the ${workspace} interface on a device. If this was not you, update your password.`,
-      link: role === 'CLIENT' ? '/client/profile' : '/seller/profile',
-    } });
+    expect(tx.auditEvent.create).toHaveBeenCalledTimes(2);
+    expect(notificationCreate).not.toHaveBeenCalled();
+    expect(notificationOutboxCreate).not.toHaveBeenCalled();
   });
 
   it('rejects the retired login OTP endpoint', async () => {

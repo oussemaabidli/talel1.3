@@ -4,10 +4,10 @@ import { sealNotificationPayload } from '../src/notifications/envelope.js';
 import { startNotificationOutboxWorker } from '../src/notifications/outbox-worker.js';
 import { createNotificationChannels, RESEND_EMAIL_API_URL, UnconfiguredNotificationChannel } from '../src/notifications/provider.js';
 
-let stopWorker: (() => void) | undefined;
+let stopWorker: (() => Promise<void>) | undefined;
 
-afterEach(() => {
-  stopWorker?.();
+afterEach(async () => {
+  await stopWorker?.();
   stopWorker = undefined;
   vi.unstubAllGlobals();
 });
@@ -67,4 +67,56 @@ describe('notification outbox worker', () => {
     expect(JSON.stringify(retryData)).not.toContain('fake-token');
     expect(JSON.stringify(retryData)).not.toContain('private provider response');
   });
+
+  it('drains the current delivery and does not claim another outbox row after stop', async () => {
+    const encryptionKey = 'test-only-notification-encryption-key';
+    const deliveryStarted = deferred<void>();
+    const finishDelivery = deferred<void>();
+    const row = {
+      id: 'outbox-active',
+      dedupeKey: 'verify-email:challenge-active',
+      channel: 'email',
+      recipient: 'user@example.test',
+      template: 'VERIFY_EMAIL',
+      payload: sealNotificationPayload({ url: 'https://auth.example.test/verify-email?token=fake-token' }, encryptionKey),
+      attempts: 0,
+      challengeId: null,
+    };
+    const findFirst = vi.fn().mockResolvedValueOnce(row).mockResolvedValue(null);
+    const updateMany = vi.fn().mockResolvedValue({ count: 1 });
+    const tx = { notificationOutbox: { updateMany }, authChallenge: { updateMany: vi.fn() } };
+    const prisma = {
+      notificationOutbox: { findFirst, updateMany },
+      $transaction: (callback: (transaction: typeof tx) => Promise<unknown>) => callback(tx),
+    } as unknown as PrismaClient;
+    const email = {
+      send: vi.fn(async () => {
+        deliveryStarted.resolve();
+        await finishDelivery.promise;
+      }),
+    };
+    stopWorker = startNotificationOutboxWorker(prisma, {
+      sms: new UnconfiguredNotificationChannel('sms'),
+      email,
+    }, encryptionKey, vi.fn());
+
+    await deliveryStarted.promise;
+    let drained = false;
+    const drain = stopWorker().then(() => { drained = true; });
+    await Promise.resolve();
+    expect(drained).toBe(false);
+
+    finishDelivery.resolve();
+    await drain;
+
+    expect(email.send).toHaveBeenCalledOnce();
+    expect(findFirst).toHaveBeenCalledOnce();
+    expect(updateMany).toHaveBeenCalledTimes(3);
+  });
 });
+
+function deferred<T>() {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  const promise = new Promise<T>((settle) => { resolve = settle; });
+  return { promise, resolve };
+}

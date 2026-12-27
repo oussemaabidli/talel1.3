@@ -27,7 +27,7 @@ describe('support and notification routes', () => {
     expect(response.status).toBe(200);
     expect(response.body.data).toEqual([]);
     expect(findMany).toHaveBeenCalledWith({
-      where: { userId: 'client_1', type: { not: 'MESSAGE_RECEIVED' }, readAt: null },
+      where: { userId: 'client_1', type: { notIn: ['MESSAGE_RECEIVED', 'DEVICE_SIGNED_IN', 'DEVICE_SIGNED_OUT', 'DEVICE_SESSION_REVOKED'] }, readAt: null },
       orderBy: { createdAt: 'desc' }, take: 100,
     });
   });

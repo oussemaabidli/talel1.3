@@ -64,13 +64,15 @@ function mockLogoutTransaction(appCount = 2, ssoCount = 1) {
   const ssoUpdate = vi.fn().mockResolvedValue({ count: ssoCount });
   const auditCreate = vi.fn().mockResolvedValue({ id: 'audit_1' });
   const notificationCreate = vi.fn().mockResolvedValue({ id: 'notification_1' });
+  const notificationOutboxCreate = vi.fn().mockResolvedValue({ id: 'outbox_1' });
   prismaMock.$transaction.mockImplementation(async (callback: (tx: unknown) => Promise<unknown>) => callback({
     session: { updateMany: appUpdate },
     ssoSession: { updateMany: ssoUpdate },
     auditEvent: { create: auditCreate },
     notification: { create: notificationCreate },
+    notificationOutbox: { create: notificationOutboxCreate },
   }));
-  return { appUpdate, ssoUpdate, auditCreate, notificationCreate };
+  return { appUpdate, ssoUpdate, auditCreate, notificationCreate, notificationOutboxCreate };
 }
 
 function sellerAuthorizationQuery() {
@@ -89,9 +91,9 @@ describe('central SSO logout and workspace authorization', () => {
     prismaMock.$transaction.mockReset();
   });
 
-  it('revokes the active Client identity and its central and workspace sessions', async () => {
+  it('revokes the active Client identity and audits sign-out without creating user notifications', async () => {
     prismaMock.session.findFirst.mockResolvedValue({ userId: 'client_user' });
-    const { appUpdate, ssoUpdate, auditCreate, notificationCreate } = mockLogoutTransaction();
+    const { appUpdate, ssoUpdate, auditCreate, notificationCreate, notificationOutboxCreate } = mockLogoutTransaction();
     const response = await request(app())
       .post('/api/v1/sso/logout?application=CLIENT')
       .set('Cookie', `talel_client_session=${clientToken}; talel_seller_session=${sellerToken}`);
@@ -104,25 +106,30 @@ describe('central SSO logout and workspace authorization', () => {
     expect(appUpdate).toHaveBeenCalledWith({ where: { userId: 'client_user', revokedAt: null }, data: { revokedAt: expect.any(Date) } });
     expect(ssoUpdate).toHaveBeenCalledWith({ where: { userId: 'client_user', revokedAt: null }, data: { revokedAt: expect.any(Date) } });
     expect(auditCreate).toHaveBeenCalledOnce();
-    expect(notificationCreate).toHaveBeenCalledWith({ data: {
-      userId: 'client_user', type: 'DEVICE_SIGNED_OUT', title: 'Device signed out',
-      message: 'You signed out from the Client interface. All active sessions for this account were ended.',
-      link: '/client/profile',
-    } });
+    expect(auditCreate).toHaveBeenCalledWith({ data: expect.objectContaining({
+      actorId: 'client_user', action: 'GLOBAL_LOGOUT', entityType: 'User', entityId: 'client_user',
+      details: { sessionsRevoked: 3 },
+    }) });
+    expect(notificationCreate).not.toHaveBeenCalled();
+    expect(notificationOutboxCreate).not.toHaveBeenCalled();
   });
 
-  it('records a Seller device sign-out in the Seller notification feed', async () => {
+  it('revokes the active Seller identity and audits sign-out without creating user notifications', async () => {
     prismaMock.session.findFirst.mockResolvedValue({ userId: 'seller_user' });
-    const { notificationCreate } = mockLogoutTransaction();
+    const { appUpdate, ssoUpdate, auditCreate, notificationCreate, notificationOutboxCreate } = mockLogoutTransaction();
     const response = await request(app()).post('/api/v1/sso/logout?application=SELLER')
       .set('Cookie', `talel_seller_session=${sellerToken}`);
 
     expect(response.status).toBe(204);
-    expect(notificationCreate).toHaveBeenCalledWith({ data: {
-      userId: 'seller_user', type: 'DEVICE_SIGNED_OUT', title: 'Device signed out',
-      message: 'You signed out from the Seller interface. All active sessions for this account were ended.',
-      link: '/seller/profile',
-    } });
+    expect(appUpdate).toHaveBeenCalledWith({ where: { userId: 'seller_user', revokedAt: null }, data: { revokedAt: expect.any(Date) } });
+    expect(ssoUpdate).toHaveBeenCalledWith({ where: { userId: 'seller_user', revokedAt: null }, data: { revokedAt: expect.any(Date) } });
+    expect(auditCreate).toHaveBeenCalledOnce();
+    expect(auditCreate).toHaveBeenCalledWith({ data: expect.objectContaining({
+      actorId: 'seller_user', action: 'GLOBAL_LOGOUT', entityType: 'User', entityId: 'seller_user',
+      details: { sessionsRevoked: 3 },
+    }) });
+    expect(notificationCreate).not.toHaveBeenCalled();
+    expect(notificationOutboxCreate).not.toHaveBeenCalled();
   });
 
   it('returns 401 from central session lookup after Client logout', async () => {

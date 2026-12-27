@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
+import { startDrainableWorker } from '../worker-lifecycle.js';
 
 export async function runPendingRegistrationExpiryCycle(prisma: PrismaClient, now = new Date()) {
   const expired = await prisma.user.findMany({
@@ -63,17 +64,9 @@ export async function runPendingRegistrationExpiryCycle(prisma: PrismaClient, no
 }
 
 export function startPendingRegistrationExpiryWorker(prisma: PrismaClient, onError: (error: unknown) => void, intervalMs = 60_000) {
-  let stopped = false;
-  let running = false;
-  const tick = async () => {
-    if (stopped || running) return;
-    running = true;
-    try { await runPendingRegistrationExpiryCycle(prisma); }
-    catch (error) { onError(error); }
-    finally { running = false; }
-  };
-  const timer = setInterval(() => { void tick(); }, intervalMs);
-  timer.unref();
-  void tick();
-  return () => { stopped = true; clearInterval(timer); };
+  return startDrainableWorker(
+    async () => { await runPendingRegistrationExpiryCycle(prisma); },
+    onError,
+    intervalMs,
+  );
 }

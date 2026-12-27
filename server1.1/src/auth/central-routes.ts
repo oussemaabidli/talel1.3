@@ -465,11 +465,12 @@ export function createCentralAuthRouter(config: AppConfig) {
     if (!prisma) { fail(response, 503, 'AUTH_UNAVAILABLE', 'Verification is temporarily unavailable.'); return; }
     try {
       const challenge = await prisma.authChallenge.findUnique({ where: { id: challengeId }, include: { user: { select: { id: true, emailNormalized: true, emailVerifiedAt: true, pendingExpiresAt: true, identityStatus: true, isActive: true } } } });
+      const challengeUser = challenge?.user;
       // Keep the response generic for unknown, expired, or exhausted challenges.
       const emailContactChange = challenge?.purpose === 'CONTACT_CHANGE' && challenge.actionScope === 'EMAIL';
       const emailPhoneChange = challenge?.purpose === 'CONTACT_CHANGE' && challenge.actionScope === 'PHONE';
       const emailVerification = challenge?.purpose === 'VERIFY_EMAIL';
-      if (!challenge || !challenge.user || !(emailVerification || emailContactChange || emailPhoneChange) || !['SENT', 'CREATED', 'DELIVERY_FAILED'].includes(challenge.status) || !challenge.user.isActive || ['CLOSED', 'SUSPENDED', 'RESTRICTED'].includes(challenge.user.identityStatus) || (challenge.user.pendingExpiresAt && challenge.user.pendingExpiresAt <= new Date()) || (emailVerification && challenge.user.emailVerifiedAt)) {
+      if (!challenge || !challengeUser || !(emailVerification || emailContactChange || emailPhoneChange) || !['SENT', 'CREATED', 'DELIVERY_FAILED'].includes(challenge.status) || !challengeUser.isActive || ['CLOSED', 'SUSPENDED', 'RESTRICTED'].includes(challengeUser.identityStatus) || (challengeUser.pendingExpiresAt && challengeUser.pendingExpiresAt <= new Date()) || (emailVerification && challengeUser.emailVerifiedAt)) {
         response.status(202).json({ data: { accepted: true } }); return;
       }
       const channel = 'email';
@@ -484,7 +485,7 @@ export function createCentralAuthRouter(config: AppConfig) {
       if (!resendWindowExpired && challenge.resendCount >= 5) { response.status(202).json({ data: { accepted: true } }); return; }
       const nextCode = createOtp();
       const dedupeKey = `challenge-resend:${challenge.id}:${hashOpaqueToken(nextCode)}`;
-      const expiresAt = challenge.user.pendingExpiresAt ?? new Date(now.getTime() + 5 * 60_000);
+      const expiresAt = challengeUser.pendingExpiresAt ?? new Date(now.getTime() + 5 * 60_000);
       const template = emailPhoneChange ? 'CONTACT_CHANGE_PHONE' : emailContactChange ? 'CONTACT_CHANGE_EMAIL' : challenge.purpose;
       await prisma.$transaction(async (tx) => {
         const changed = await tx.authChallenge.updateMany({ where: {
@@ -501,7 +502,7 @@ export function createCentralAuthRouter(config: AppConfig) {
           codeHash: hashOtp(challenge.id, nextCode, config.AUTH_CHALLENGE_SECRET!),
         } });
         if (!changed.count) throw new Error('CHALLENGE_CHANGED');
-        const recipient = emailPhoneChange ? challenge.user.emailNormalized : challenge.identifier;
+        const recipient = emailPhoneChange ? challengeUser.emailNormalized : challenge.identifier;
         if (!recipient) throw new Error('VERIFICATION_RECIPIENT_MISSING');
         await queueNotification(tx, config, channel, recipient, template, { code: nextCode }, dedupeKey, challenge.id);
       }, { isolationLevel: 'Serializable' });

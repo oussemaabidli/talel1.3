@@ -1,6 +1,7 @@
 import type { PrismaClient } from '@prisma/client';
 import { openNotificationPayload } from './envelope.js';
 import type { NotificationChannel } from './provider.js';
+import { startDrainableWorker } from '../worker-lifecycle.js';
 
 type OutboxRow = { id: string; dedupeKey: string; channel: string; recipient: string; template: string; payload: unknown; attempts: number; challengeId: string | null };
 
@@ -11,17 +12,13 @@ export function startNotificationOutboxWorker(
   onError: (error: unknown) => void,
   intervalMs = 1_000,
 ) {
-  let stopped = false;
-  let running = false;
-  const tick = async () => {
-    if (stopped || running) return;
-    running = true;
-    try {
+  return startDrainableWorker(
+    async (isStopping) => {
       const staleBefore = new Date(Date.now() - 2 * 60_000);
       await prisma.notificationOutbox.updateMany({ where: { status: 'PROCESSING', processingAt: { lt: staleBefore } }, data: { status: 'PENDING', processingAt: null, availableAt: new Date() } });
-      for (let i = 0; i < 20 && !stopped; i += 1) {
+      for (let i = 0; i < 20 && !isStopping(); i += 1) {
         const row = await prisma.notificationOutbox.findFirst({ where: { status: 'PENDING', availableAt: { lte: new Date() } }, orderBy: { createdAt: 'asc' } }) as OutboxRow | null;
-        if (!row) break;
+        if (!row || isStopping()) break;
         const claimed = await prisma.notificationOutbox.updateMany({ where: { id: row.id, status: 'PENDING' }, data: { status: 'PROCESSING', processingAt: new Date(), attempts: { increment: 1 } } });
         if (!claimed.count) continue;
         try {
@@ -78,14 +75,8 @@ export function startNotificationOutboxWorker(
           onError(error);
         }
       }
-    } catch (error) {
-      onError(error);
-    } finally {
-      running = false;
-    }
-  };
-  const timer = setInterval(() => { void tick(); }, intervalMs);
-  timer.unref();
-  void tick();
-  return () => { stopped = true; clearInterval(timer); };
+    },
+    onError,
+    intervalMs,
+  );
 }

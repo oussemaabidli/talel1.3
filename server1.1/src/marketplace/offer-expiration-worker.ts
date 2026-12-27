@@ -1,6 +1,7 @@
 import { Prisma, PrismaClient } from '@prisma/client';
 import type { NotificationEmailConfig } from '../notifications/user-notification.js';
 import { createInAppNotification } from '../notifications/user-notification.js';
+import { startDrainableWorker } from '../worker-lifecycle.js';
 
 export async function expireOffersOnce(prisma: PrismaClient, now: Date, batchSize = 100, notificationConfig?: NotificationEmailConfig): Promise<number> {
   for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -26,16 +27,9 @@ export async function expireOffersOnce(prisma: PrismaClient, now: Date, batchSiz
 }
 
 export function startOfferExpirationWorker(prisma: PrismaClient, onError: (error: unknown) => void = () => undefined, intervalMs = 60_000, notificationConfig?: NotificationEmailConfig) {
-  let active = false;
-  let stopped = false;
-  const run = async () => {
-    if (active || stopped) return;
-    active = true;
-    try { await expireOffersOnce(prisma, new Date(), 100, notificationConfig); } catch (error) { onError(error); }
-    finally { active = false; }
-  };
-  const timer = setInterval(() => { void run(); }, intervalMs);
-  timer.unref();
-  void run();
-  return () => { stopped = true; clearInterval(timer); };
+  return startDrainableWorker(
+    async () => { await expireOffersOnce(prisma, new Date(), 100, notificationConfig); },
+    onError,
+    intervalMs,
+  );
 }

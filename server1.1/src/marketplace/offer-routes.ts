@@ -129,7 +129,7 @@ async function serializable<T>(operation: () => Promise<T>): Promise<T> {
   throw new Error('Serializable transaction retry limit reached.');
 }
 
-async function expireOffers(prisma: PrismaClient, where: Prisma.OfferWhereInput, now: Date) {
+async function expireOffers(prisma: PrismaClient, config: AppConfig, where: Prisma.OfferWhereInput, now: Date) {
   await serializable(() => prisma.$transaction(async (tx) => {
     const expired = await tx.offer.findMany({ where: { ...where, status: 'PENDING', expiresAt: { lte: now } }, select: { id: true, sellerId: true, request: { select: { clientId: true } } } });
     for (const offer of expired) {
@@ -264,7 +264,7 @@ export function createOfferRouter(config: AppConfig, dependencies: { authStore?:
       const parsed = sellerOffersQuery.safeParse(request.query);
       if (!parsed.success) { error(response, 400, 'VALIDATION_ERROR', 'Offer filters or pagination values are invalid.'); return; }
       const { page, limit, search, status, sort, requestId } = parsed.data;
-      await expireOffers(prisma, { sellerId }, now());
+      await expireOffers(prisma, config, { sellerId }, now());
       const where: Prisma.OfferWhereInput = {
         sellerId,
         ...(requestId ? { requestId } : {}),
@@ -360,7 +360,7 @@ export function createOfferRouter(config: AppConfig, dependencies: { authStore?:
     const prisma = db();
     if (!prisma) { error(response, 503, 'DATABASE_NOT_CONFIGURED', 'Offers are temporarily unavailable.'); return; }
     try {
-      await expireOffers(prisma, { request: { clientId: request.auth!.userId } }, now());
+      await expireOffers(prisma, config, { request: { clientId: request.auth!.userId } }, now());
       const rows = await prisma.offer.findMany({
         where: { request: { clientId: request.auth!.userId } }, orderBy: { createdAt: 'desc' }, take: 100,
         include: {

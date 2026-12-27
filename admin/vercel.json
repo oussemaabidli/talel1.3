@@ -1,5 +1,7 @@
 {
   "framework": "vite",
-  "buildCommand": "npm --prefix ../packages/design-system ci && npm --prefix ../packages/design-system run build && npm run build",
-  "outputDirectory": "dist"
+  "installCommand": "npm --prefix ../packages/design-system ci && npm --prefix ../packages/design-system run build && npm ci",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "rewrites": [{ "source": "/((?!api/).*)", "destination": "/index.html" }]
 }

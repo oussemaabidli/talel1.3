@@ -215,7 +215,7 @@ describe('client spare-part request routes', () => {
     const sellerQuery = vi.fn(async (_query: TemplateStringsArray, requestedMake: string) => sellerProfiles
       .filter((profile) => profile.supportedMakes.some((make) => make.trim().toLowerCase() === requestedMake.trim().toLowerCase()) && ['APPROVED', 'VERIFIED'].includes(profile.verificationStatus))
       .map(({ userId }) => ({ userId })));
-    const createMany = vi.fn(async (_input: { data: Array<Record<string, string>> }) => ({ count: 2 }));
+    const notificationCreate = vi.fn(async ({ data }: { data: Record<string, string> }) => ({ id: `notification_${data.userId}`, ...data }));
     const requestCreate = vi.fn(async () => ({ id: record.id }));
     const tx = {
       idempotencyRecord: {
@@ -225,7 +225,7 @@ describe('client spare-part request routes', () => {
       category: { findFirst: vi.fn(async () => ({ id: 'cat_1' })) },
       governorate: { findFirst: vi.fn(async () => ({ id: 'gov_1' })) },
       $queryRaw: sellerQuery,
-      notification: { createMany },
+      notification: { create: notificationCreate },
       marketplaceRequest: { create: requestCreate, findUnique: vi.fn(async () => record) },
       requestEvent: { create: vi.fn(async () => ({})) },
     };
@@ -242,10 +242,13 @@ describe('client spare-part request routes', () => {
     expect(sellerQuery).toHaveBeenCalledOnce();
     expect(sellerQuery.mock.calls[0]?.[0].join(' ')).toContain('lower(btrim(supported.make))');
     expect(sellerQuery.mock.calls[0]?.[1]).toBe('Peugeot');
-    expect(createMany).toHaveBeenCalledOnce();
-    const notificationData = createMany.mock.calls[0]?.[0].data ?? [];
+    expect(notificationCreate).toHaveBeenCalledTimes(2);
+    const notificationData = notificationCreate.mock.calls.map(([input]) => input.data);
     expect(notificationData).toHaveLength(2);
-    expect(notificationData[0]).toMatchObject({ userId: 'seller_peugeot', type: 'NEW_REQUEST', title: 'New Peugeot request', link: '/seller/requests/request_make' });
+    expect(notificationData).toMatchObject([
+      { userId: 'seller_peugeot', type: 'NEW_REQUEST', title: 'Nouvelle demande pour Peugeot', link: '/seller/requests/request_make' },
+      { userId: 'seller_multi_make', type: 'NEW_REQUEST', title: 'Nouvelle demande pour Peugeot', link: '/seller/requests/request_make' },
+    ]);
     expect(notificationData.map((item) => item.userId)).toEqual(['seller_peugeot', 'seller_multi_make']);
     expect(notificationData.filter((item) => item.userId === 'seller_multi_make')).toHaveLength(1);
     expect(JSON.stringify(notificationData)).not.toContain(privateVin);
@@ -261,7 +264,7 @@ describe('client spare-part request routes', () => {
     ['empty make preferences', [{ userId: 'seller_empty', supportedMakes: [], verificationStatus: 'APPROVED' }]],
     ['no sellers', []],
   ])('does not create a make notification for %s', async (_scenario, profiles) => {
-    const createMany = vi.fn(async (_input: { data: Array<Record<string, string>> }) => ({ count: 1 }));
+    const notificationCreate = vi.fn(async (_input: { data: Record<string, string> }) => ({ id: 'notification_no_match' }));
     const sellerQuery = vi.fn(async (_query: TemplateStringsArray, requestedMake: string) => profiles
       .filter((profile) => profile.supportedMakes.some((make) => make.trim().toLowerCase() === requestedMake.trim().toLowerCase()) && ['APPROVED', 'VERIFIED'].includes(profile.verificationStatus))
       .map(({ userId }) => ({ userId })));
@@ -270,7 +273,7 @@ describe('client spare-part request routes', () => {
       category: { findFirst: vi.fn(async () => ({ id: 'cat_1' })) },
       governorate: { findFirst: vi.fn(async () => ({ id: 'gov_1' })) },
       $queryRaw: sellerQuery,
-      notification: { createMany },
+      notification: { create: notificationCreate },
       marketplaceRequest: {
         create: vi.fn(async () => ({ id: 'request_no_match' })),
         findUnique: vi.fn(async () => ({ id: 'request_no_match', clientId: client.id, partName: validBody.partName, vehicleMake: 'Peugeot', minBudgetMinor: null, maxBudgetMinor: null, category: { id: 'cat_1', name: 'Brakes' }, images: [], _count: { offers: 0 } })),
@@ -283,7 +286,7 @@ describe('client spare-part request routes', () => {
       .send({ ...validBody, vehicleMake: 'Peugeot' });
     expect(response.status).toBe(201);
     expect(sellerQuery).toHaveBeenCalledOnce();
-    expect(createMany).not.toHaveBeenCalled();
+    expect(notificationCreate).not.toHaveBeenCalled();
   });
 
   it('rejects a malformed VIN before database work when one is provided', async () => {

@@ -1,5 +1,14 @@
 {
   "framework": "vite",
   "buildCommand": "npm run build",
-  "outputDirectory": "dist"
+  "outputDirectory": "dist",
+  "redirects": [
+    { "source": "/client/", "destination": "https://talel-client.vercel.app/client/", "permanent": false },
+    { "source": "/seller/", "destination": "https://talel-seller.vercel.app/seller/", "permanent": false },
+    { "source": "/admin/", "destination": "https://talel-admin.vercel.app/admin/", "permanent": false },
+    { "source": "/client/:path*", "destination": "https://talel-client.vercel.app/client/:path*", "permanent": false },
+    { "source": "/seller/:path*", "destination": "https://talel-seller.vercel.app/seller/:path*", "permanent": false },
+    { "source": "/admin/:path*", "destination": "https://talel-admin.vercel.app/admin/:path*", "permanent": false }
+  ],
+  "rewrites": [{ "source": "/((?!api/).*)", "destination": "/index.html" }]
 }
